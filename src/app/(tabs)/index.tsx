@@ -1,0 +1,995 @@
+// src/app/(tabs)/index.tsx
+// Tab 1: CRM Comercial y Embudo de Ventas de ObraFlow.
+// Implementa HU-01, HU-02 y HU-03 con Drag & Drop entre tableros y acciones de solo iconos.
+import React, { useState, useMemo } from 'react';
+import {
+  View,
+  Text,
+  ScrollView,
+  TouchableOpacity,
+  StyleSheet,
+  Linking,
+  Platform,
+} from 'react-native';
+import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { Colors, Spacing, Radii, Typography } from '@/theme/tokens';
+import { SelectChip } from '@/components/ui/SelectChip';
+import { Toast } from '@/components/ui/Toast';
+import {
+  useLeadStore,
+  LEAD_STAGES_CONFIG,
+  type Lead,
+  type LeadStage,
+} from '@/stores/lead-store';
+import { formatMoney } from '@/lib/budget-math';
+import { PublicCaptureModal } from '@/components/leads/PublicCaptureModal';
+import { StagePickerModal } from '@/components/leads/StagePickerModal';
+import { EditLeadModal } from '@/components/leads/EditLeadModal';
+import { KanbanCard } from '@/components/leads/KanbanCard';
+import { LeadActionMenuModal } from '@/components/leads/LeadActionMenuModal';
+import { LeadDeleteConfirmModal } from '@/components/leads/LeadDeleteConfirmModal';
+import { CreateBudgetModal } from '@/components/budgets/CreateBudgetModal';
+import type { Budget } from '@/stores/budget-store';
+
+export default function CRMScreen() {
+  const router = useRouter();
+  const { leads, updateLead, updateLeadStage, deleteLead } = useLeadStore();
+
+  // Filtros y modo de visualización (Lista vs Kanban)
+  const [selectedFilter, setSelectedFilter] = useState<string>('all');
+  const [viewMode, setViewMode] = useState<'kanban' | 'list'>('kanban');
+
+  // Estado de Drag and Drop entre tableros
+  const [draggedLeadId, setDraggedLeadId] = useState<string | null>(null);
+  const [hoveredColumnStage, setHoveredColumnStage] = useState<LeadStage | null>(null);
+  const [quickMoveLead, setQuickMoveLead] = useState<Lead | null>(null);
+
+  // Modales
+  const [publicCaptureModalVisible, setPublicCaptureModalVisible] = useState(false);
+  const [stageModalLead, setStageModalLead] = useState<Lead | null>(null);
+  const [editingLead, setEditingLead] = useState<Lead | null>(null);
+  const [createBudgetModalVisible, setCreateBudgetModalVisible] = useState(false);
+  const [budgetLead, setBudgetLead] = useState<Lead | null>(null);
+  const [actionMenuLead, setActionMenuLead] = useState<Lead | null>(null);
+  const [deleteConfirmLead, setDeleteConfirmLead] = useState<Lead | null>(null);
+
+  // Toast feedback
+  const [toastVisible, setToastVisible] = useState(false);
+  const [toastMessage, setToastMessage] = useState('');
+  const [toastType, setToastType] = useState<'success' | 'info' | 'warning' | 'danger'>('success');
+
+  const showToast = (message: string, type: 'success' | 'info' | 'warning' | 'danger' = 'success') => {
+    setToastMessage(message);
+    setToastType(type);
+    setToastVisible(true);
+  };
+
+  const handleDeleteLead = (lead: Lead) => {
+    setDeleteConfirmLead(lead);
+  };
+
+  const handleConfirmDeleteLead = () => {
+    if (!deleteConfirmLead) return;
+    const name = deleteConfirmLead.name;
+    deleteLead(deleteConfirmLead.id);
+    setDeleteConfirmLead(null);
+    showToast(`Prospecto "${name}" eliminado`, 'info');
+  };
+
+  const handleOpenCreateBudget = (lead: Lead) => {
+    setBudgetLead(lead);
+    setCreateBudgetModalVisible(true);
+  };
+
+  const handleBudgetCreated = (newBudget: Budget) => {
+    if (budgetLead) {
+      if (budgetLead.stage === 'new' || budgetLead.stage === 'visit_scheduled') {
+        updateLeadStage(budgetLead.id, 'in_budget');
+      }
+    }
+    setCreateBudgetModalVisible(false);
+    setBudgetLead(null);
+    showToast(`✓ Presupuesto para ${newBudget.client_name} creado`, 'success');
+    router.push(`/budgets/${newBudget.id}` as any);
+  };
+
+  // Conteo dinámico de prospectos
+  const countByStage = (stage: LeadStage) => leads.filter((l) => l.stage === stage).length;
+  const webLeadsCount = leads.filter((l) => l.origin === 'web').length;
+
+  // Chips de etapas con conteo en vivo
+  const filterOptions = [
+    { value: 'all', label: `Todos (${leads.length})` },
+    { value: 'new', label: `Nuevos (${countByStage('new')})` },
+    { value: 'visit_scheduled', label: `Visita (${countByStage('visit_scheduled')})` },
+    { value: 'in_budget', label: `En Presupuesto (${countByStage('in_budget')})` },
+    { value: 'proposal_sent', label: `Propuesta (${countByStage('proposal_sent')})` },
+    { value: 'negotiation', label: `Negociación (${countByStage('negotiation')})` },
+    { value: 'won', label: `Ganadas (${countByStage('won')})` },
+    { value: 'lost', label: `Perdidas (${countByStage('lost')})` },
+  ];
+
+  // Filtrado de prospectos
+  const filteredLeads = useMemo(() => {
+    if (selectedFilter === 'all') return leads;
+    return leads.filter((lead) => lead.stage === selectedFilter);
+  }, [leads, selectedFilter]);
+
+  // Cálculos de métricas del pipeline
+  const totalPipelineValue = useMemo(() => {
+    return leads
+      .filter((l) => l.stage !== 'lost')
+      .reduce((acc, l) => acc + (l.estimated_budget || 0), 0);
+  }, [leads]);
+
+  const activeLeadsCount = useMemo(() => {
+    return leads.filter((l) => l.stage !== 'lost' && l.stage !== 'won').length;
+  }, [leads]);
+
+  const filteredStageValue = useMemo(() => {
+    return filteredLeads
+      .filter((l) => l.stage !== 'lost')
+      .reduce((acc, l) => acc + (l.estimated_budget || 0), 0);
+  }, [filteredLeads]);
+
+  // Comunicación rápida (HU-02)
+  const handleCall = (phone: string) => {
+    const cleanNumber = phone.replace(/[^0-9+]/g, '');
+    Linking.openURL(`tel:${cleanNumber}`).catch(() => {
+      showToast('No se pudo iniciar la llamada en este dispositivo.', 'danger');
+    });
+  };
+
+  const handleWhatsApp = (phone: string, clientName: string, projectType: string, address: string) => {
+    const cleanPhone = phone.replace(/[^0-9]/g, '');
+    const msg = encodeURIComponent(
+      `Hola ${clientName}, te escribimos de ObraFlow respecto a tu solicitud de cotización para el proyecto de ${projectType} en ${address}. ¿Cuándo te vendría bien coordinar la visita técnica?`
+    );
+    Linking.openURL(`https://wa.me/${cleanPhone}?text=${msg}`).catch(() => {
+      showToast('No se pudo abrir WhatsApp en este dispositivo.', 'danger');
+    });
+  };
+
+  // Drag & Drop: Asignar prospecto a una nueva columna
+  const handleDropLead = (leadId: string, targetStage: LeadStage) => {
+    const lead = leads.find((l) => l.id === leadId);
+    if (!lead) return;
+
+    if (lead.stage === targetStage) {
+      setDraggedLeadId(null);
+      setHoveredColumnStage(null);
+      return;
+    }
+
+    updateLeadStage(leadId, targetStage);
+    const targetLabel = LEAD_STAGES_CONFIG[targetStage].label;
+    showToast(`✓ ${lead.name} movido a "${targetLabel}"`, 'success');
+
+    setDraggedLeadId(null);
+    setHoveredColumnStage(null);
+    setQuickMoveLead(null);
+  };
+
+  // Etapas del Tablero Kanban horizontal
+  const kanbanStages: LeadStage[] = [
+    'new',
+    'visit_scheduled',
+    'in_budget',
+    'proposal_sent',
+    'negotiation',
+    'won',
+    'lost',
+  ];
+
+  return (
+    <View style={styles.container}>
+      {/* Cabecera Superior: Métricas en Vivo */}
+      <View style={styles.topMetricsContainer}>
+        <View style={styles.metricsRow}>
+          <View style={styles.metricCard}>
+            <Text style={styles.metricLabel}>VALOR EN PIPELINE</Text>
+            <Text style={styles.metricValue}>{formatMoney(totalPipelineValue)}</Text>
+          </View>
+          <View style={styles.metricCard}>
+            <Text style={styles.metricLabel}>PROSPECTOS ACTIVOS</Text>
+            <Text style={styles.metricValue}>{activeLeadsCount}</Text>
+          </View>
+          {selectedFilter !== 'all' && (
+            <View style={[styles.metricCard, styles.metricCardHighlight]}>
+              <Text style={styles.metricLabel}>EN ESTA ETAPA</Text>
+              <Text style={[styles.metricValue, styles.metricValueHighlight]}>
+                {formatMoney(filteredStageValue)}
+              </Text>
+            </View>
+          )}
+        </View>
+
+        {/* Fila de Herramientas: Captación Web (HU-02) y Selector Kanban/Lista */}
+        <View style={styles.toolsRow}>
+          {/* Botón Captación Web */}
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => setPublicCaptureModalVisible(true)}
+            style={styles.webCaptureBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Enlace y captación web de prospectos"
+            testID="crm-web-capture-link-btn"
+          >
+            <Ionicons name="globe-outline" size={16} color={Colors.info} />
+            <Text style={styles.webCaptureBtnText}>Captación Web</Text>
+            <View style={styles.webLeadsPill}>
+              <Text style={styles.webLeadsPillText}>{webLeadsCount} Web</Text>
+            </View>
+          </TouchableOpacity>
+
+          {/* Toggle de Vista: Kanban vs Lista */}
+          <View style={styles.viewToggleGroup}>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => setViewMode('kanban')}
+              style={[
+                styles.viewToggleBtn,
+                viewMode === 'kanban' && styles.viewToggleBtnActive,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Ver en tablero Kanban"
+              testID="view-toggle-kanban"
+            >
+              <Ionicons
+                name="grid-outline"
+                size={14}
+                color={viewMode === 'kanban' ? Colors.textInverse : Colors.textMuted}
+              />
+              <Text
+                style={[
+                  styles.viewToggleText,
+                  viewMode === 'kanban' && styles.viewToggleTextActive,
+                ]}
+              >
+                Kanban
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => setViewMode('list')}
+              style={[
+                styles.viewToggleBtn,
+                viewMode === 'list' && styles.viewToggleBtnActive,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Ver en lista"
+              testID="view-toggle-list"
+            >
+              <Ionicons
+                name="list"
+                size={15}
+                color={viewMode === 'list' ? Colors.textInverse : Colors.textMuted}
+              />
+              <Text
+                style={[
+                  styles.viewToggleText,
+                  viewMode === 'list' && styles.viewToggleTextActive,
+                ]}
+              >
+                Lista
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Chips Horizontales de Etapas (HU-03) */}
+        <SelectChip
+          testID="crm-stage-filter-chips"
+          options={filterOptions}
+          selectedValue={selectedFilter}
+          onSelect={setSelectedFilter}
+          scrollable
+          containerStyle={styles.chipsFilter}
+        />
+      </View>
+
+      {/* Banner de Arrastre Activo si se está moviendo una tarjeta */}
+      {draggedLeadId && (
+        <View style={styles.dragNoticeBanner}>
+          <Ionicons name="move" size={16} color={Colors.primary} />
+          <Text style={styles.dragNoticeText}>
+            Arrastra y suelta la tarjeta sobre la columna de destino
+          </Text>
+        </View>
+      )}
+
+      {/* Vista de Tablero Kanban con Drag & Drop entre Columnas */}
+      {viewMode === 'kanban' ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.kanbanScrollContent}
+          testID="crm-kanban-board-scroll"
+        >
+          {kanbanStages.map((stageKey) => {
+            const stageConfig = LEAD_STAGES_CONFIG[stageKey];
+            const stageLeads = leads.filter((l) => l.stage === stageKey);
+            const stageSum = stageLeads.reduce((acc, l) => acc + (l.estimated_budget || 0), 0);
+
+            const isHovered = hoveredColumnStage === stageKey;
+            const isFilteredStage = selectedFilter === 'all' || selectedFilter === stageKey;
+
+            const columnContent = (
+              <>
+                {/* Cabecera de la Columna */}
+                <View
+                  style={[
+                    styles.kanbanColumnHeader,
+                    { borderTopColor: stageConfig.color },
+                    isHovered && styles.kanbanColumnHeaderHovered,
+                  ]}
+                >
+                  <View style={styles.kanbanHeaderTitleRow}>
+                    <View style={[styles.stageDot, { backgroundColor: stageConfig.color }]} />
+                    <Text style={styles.kanbanColumnTitle}>{stageConfig.label}</Text>
+                    <View style={[styles.columnCountBadge, { backgroundColor: stageConfig.bg }]}>
+                      <Text style={[styles.columnCountText, { color: stageConfig.color }]}>
+                        {stageLeads.length}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text style={styles.kanbanColumnSum}>
+                    {stageSum > 0 ? formatMoney(stageSum) : '$0'}
+                  </Text>
+                </View>
+
+                {/* Zona de Soltado / Drop Zone cuando hay un arrastre activo */}
+                {draggedLeadId && (
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => handleDropLead(draggedLeadId, stageKey)}
+                    style={[
+                      styles.dropZoneArea,
+                      isHovered && styles.dropZoneAreaActive,
+                    ]}
+                  >
+                    <Ionicons
+                      name="download-outline"
+                      size={16}
+                      color={isHovered ? Colors.primary : Colors.textMuted}
+                    />
+                    <Text
+                      style={[
+                        styles.dropZoneText,
+                        isHovered && styles.dropZoneTextActive,
+                      ]}
+                    >
+                      {isHovered ? '¡Soltar aquí!' : `Mover a ${stageConfig.label}`}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+
+                {/* Lista de Tarjetas en la Columna */}
+                <ScrollView
+                  style={styles.kanbanColumnList}
+                  showsVerticalScrollIndicator={false}
+                >
+                  {stageLeads.length === 0 ? (
+                    <View style={styles.kanbanEmptyBox}>
+                      <Ionicons name="file-tray-outline" size={28} color={Colors.borderMedium} />
+                      <Text style={styles.kanbanEmptyText}>Sin prospectos</Text>
+                    </View>
+                  ) : (
+                    stageLeads.map((lead) => (
+                      <KanbanCard
+                        key={lead.id}
+                        lead={lead}
+                        isKanbanCard
+                        isDragging={draggedLeadId === lead.id}
+                        onCall={handleCall}
+                        onWhatsApp={handleWhatsApp}
+                        onVisit={(id) => router.push(`/leads/${id}/visit` as any)}
+                        onEdit={(l) => setEditingLead(l)}
+                        onCreateBudget={handleOpenCreateBudget}
+                        onDelete={handleDeleteLead}
+                        onOpenMenu={(l) => setActionMenuLead(l)}
+                        onDragStart={(id) => setDraggedLeadId(id)}
+                        onDragEnd={() => {
+                          setDraggedLeadId(null);
+                          setHoveredColumnStage(null);
+                        }}
+                      />
+                    ))
+                  )}
+                </ScrollView>
+              </>
+            );
+
+            if (Platform.OS === 'web') {
+              return React.createElement(
+                'div',
+                {
+                  key: stageKey,
+                  'data-testid': `kanban-column-${stageKey}`,
+                  onDragOver: (e: any) => {
+                    e.preventDefault();
+                    if (e?.dataTransfer) {
+                      e.dataTransfer.dropEffect = 'move';
+                    }
+                    if (hoveredColumnStage !== stageKey) {
+                      setHoveredColumnStage(stageKey);
+                    }
+                  },
+                  onDragLeave: (e: any) => {
+                    if (!e.currentTarget.contains(e.relatedTarget)) {
+                      setHoveredColumnStage(null);
+                    }
+                  },
+                  onDrop: (e: any) => {
+                    e.preventDefault();
+                    const droppedId = e?.dataTransfer?.getData('text/plain') || draggedLeadId;
+                    if (droppedId) {
+                      handleDropLead(droppedId, stageKey);
+                    }
+                  },
+                  style: {
+                    display: 'flex',
+                    flexDirection: 'column',
+                    width: 295,
+                    maxHeight: '100%',
+                    marginRight: 12,
+                    borderRadius: 12,
+                    backgroundColor: isHovered ? '#EFF6FF' : Colors.surface,
+                    borderColor: isHovered ? Colors.primary : Colors.border,
+                    borderWidth: 1,
+                    borderStyle: isHovered ? 'dashed' : 'solid',
+                    padding: 8,
+                    transition: 'all 0.15s ease',
+                    boxShadow: isHovered
+                      ? '0 0 0 3px rgba(37, 99, 235, 0.25), 0 8px 16px -4px rgba(0, 0, 0, 0.1)'
+                      : '0 1px 3px 0 rgba(0, 0, 0, 0.05)',
+                  },
+                },
+                columnContent
+              );
+            }
+
+            return (
+              <View
+                key={stageKey}
+                style={[
+                  styles.kanbanColumn,
+                  !isFilteredStage && styles.kanbanColumnDimmed,
+                  isHovered && styles.kanbanColumnHovered,
+                ]}
+                testID={`kanban-column-${stageKey}`}
+              >
+                {columnContent}
+              </View>
+            );
+          })}
+        </ScrollView>
+      ) : (
+        /* Vista de Lista Tradicional */
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          testID="crm-leads-list-scroll"
+        >
+          {filteredLeads.length === 0 ? (
+            <View style={styles.emptyContainer} testID="crm-empty-state">
+              <Ionicons name="funnel-outline" size={42} color={Colors.textMuted} />
+              <Text style={styles.emptyTitle}>No hay prospectos en esta etapa</Text>
+              <Text style={styles.emptySubtitle}>
+                Usa el botón flotante (+) para registrar un lead o simula uno desde el módulo de
+                Captación Web.
+              </Text>
+              <TouchableOpacity
+                onPress={() => setSelectedFilter('all')}
+                style={styles.clearFilterBtn}
+              >
+                <Text style={styles.clearFilterText}>Ver Todos los Prospectos</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            filteredLeads.map((lead) => (
+              <KanbanCard
+                key={lead.id}
+                lead={lead}
+                onCall={handleCall}
+                onWhatsApp={handleWhatsApp}
+                onVisit={(id) => router.push(`/leads/${id}/visit` as any)}
+                onEdit={(l) => setEditingLead(l)}
+                onCreateBudget={handleOpenCreateBudget}
+                onDelete={handleDeleteLead}
+                onOpenMenu={(l) => setActionMenuLead(l)}
+              />
+            ))
+          )}
+        </ScrollView>
+      )}
+
+      {/* FAB: Captura Rápida de Lead (<15 segundos - HU-01) */}
+      <TouchableOpacity
+        activeOpacity={0.85}
+        onPress={() => router.push('/leads/new' as any)}
+        style={styles.fab}
+        accessibilityRole="button"
+        accessibilityLabel="Crear nuevo prospecto rápido"
+        testID="crm-fab-new-lead"
+      >
+        <Ionicons name="add" size={26} color={Colors.textInverse} />
+        <Text style={styles.fabText}>Nuevo Lead</Text>
+      </TouchableOpacity>
+
+      {/* Bandeja Táctil Rápida para Mover Tablero en Móvil */}
+      {quickMoveLead && (
+        <View style={styles.quickMoveTray}>
+          <View style={styles.quickMoveHeader}>
+            <Text style={styles.quickMoveTitle} numberOfLines={1}>
+              Mover &quot;{quickMoveLead.name}&quot; al tablero:
+            </Text>
+            <TouchableOpacity
+              onPress={() => setQuickMoveLead(null)}
+              style={styles.quickMoveCloseBtn}
+            >
+              <Ionicons name="close" size={20} color={Colors.text} />
+            </TouchableOpacity>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.quickMoveList}>
+            {kanbanStages.map((stageKey) => {
+              const conf = LEAD_STAGES_CONFIG[stageKey];
+              const isCurrent = quickMoveLead.stage === stageKey;
+              return (
+                <TouchableOpacity
+                  key={stageKey}
+                  activeOpacity={0.8}
+                  disabled={isCurrent}
+                  onPress={() => handleDropLead(quickMoveLead.id, stageKey)}
+                  style={[
+                    styles.quickMovePill,
+                    { borderLeftColor: conf.color },
+                    isCurrent && styles.quickMovePillCurrent,
+                  ]}
+                >
+                  <View style={[styles.stageDot, { backgroundColor: conf.color }]} />
+                  <Text style={[styles.quickMovePillText, isCurrent && styles.quickMovePillTextCurrent]}>
+                    {conf.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
+
+      {/* Modal de Captación y Enlace Web Público (HU-02) */}
+      <PublicCaptureModal
+        visible={publicCaptureModalVisible}
+        onClose={() => setPublicCaptureModalVisible(false)}
+        onShowToast={(msg) => showToast(msg, 'success')}
+      />
+
+      {/* Modal Selector de Etapa Comercial (HU-03) */}
+      <StagePickerModal
+        visible={!!stageModalLead}
+        lead={stageModalLead}
+        onClose={() => setStageModalLead(null)}
+        onSelectStage={(id, stage, reason) => {
+          updateLeadStage(id, stage, reason);
+          const stageName = LEAD_STAGES_CONFIG[stage].label;
+          showToast(`✓ Etapa actualizada a "${stageName}"`, 'success');
+        }}
+      />
+
+      {/* Modal de Edición Completa de Prospecto */}
+      <EditLeadModal
+        visible={!!editingLead}
+        lead={editingLead}
+        onClose={() => setEditingLead(null)}
+        onSave={(id, updates) => {
+          updateLead(id, updates);
+          showToast(`✓ Datos de "${updates.name || 'prospecto'}" actualizados`, 'success');
+        }}
+      />
+
+      {/* Modal de Creación de Presupuesto desde el CRM (HU-06) */}
+      <CreateBudgetModal
+        visible={createBudgetModalVisible}
+        prefillClientName={budgetLead?.name || ''}
+        prefillTitle={budgetLead ? `Presupuesto - ${budgetLead.project_type} ${budgetLead.name}` : ''}
+        prefillLeadId={budgetLead?.id}
+        onClose={() => {
+          setCreateBudgetModalVisible(false);
+          setBudgetLead(null);
+        }}
+        onCreated={handleBudgetCreated}
+        testID="crm-create-budget-modal"
+      />
+
+      {/* Modal de Acciones Rápidas del Prospecto (Bottom Sheet) */}
+      <LeadActionMenuModal
+        visible={Boolean(actionMenuLead)}
+        lead={actionMenuLead}
+        onClose={() => setActionMenuLead(null)}
+        onEdit={(l) => setEditingLead(l)}
+        onWhatsApp={(l) => handleWhatsApp(l.phone, l.name, l.project_type, l.address)}
+        onCall={(l) => handleCall(l.phone)}
+        onVisit={(id) => router.push(`/leads/${id}/visit` as any)}
+        onCreateBudget={handleOpenCreateBudget}
+        onDelete={handleDeleteLead}
+        testID="lead-action-menu-modal"
+      />
+
+      {/* Modal de Confirmación Segura para Eliminar Prospecto */}
+      <LeadDeleteConfirmModal
+        visible={Boolean(deleteConfirmLead)}
+        lead={deleteConfirmLead}
+        onClose={() => setDeleteConfirmLead(null)}
+        onConfirm={handleConfirmDeleteLead}
+        testID="lead-delete-confirm-modal"
+      />
+
+      {/* Toast Flotante no Bloqueante */}
+      <Toast
+        visible={toastVisible}
+        message={toastMessage}
+        type={toastType}
+        onDismiss={() => setToastVisible(false)}
+        testID="crm-action-toast"
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  topMetricsContainer: {
+    backgroundColor: Colors.surface,
+    paddingHorizontal: Spacing.md,
+    paddingTop: Spacing.sm,
+    paddingBottom: Spacing.xs,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+  },
+  metricsRow: {
+    flexDirection: 'row',
+    gap: Spacing.xs,
+    marginBottom: Spacing.xs,
+  },
+  metricCard: {
+    flex: 1,
+    backgroundColor: Colors.surfaceSubtle,
+    padding: Spacing.sm,
+    borderRadius: Radii.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  metricCardHighlight: {
+    backgroundColor: '#EFF6FF',
+    borderColor: '#BFDBFE',
+  },
+  metricLabel: {
+    ...Typography.caption,
+    fontSize: 9,
+    fontWeight: '800',
+    color: Colors.textMuted,
+    marginBottom: 2,
+    letterSpacing: 0.4,
+  },
+  metricValue: {
+    ...Typography.title,
+    fontSize: 14,
+    fontWeight: '800',
+    color: Colors.secondary,
+  },
+  metricValueHighlight: {
+    color: Colors.info,
+  },
+  toolsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginVertical: Spacing.xs,
+    gap: Spacing.sm,
+  },
+  webCaptureBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 7,
+    borderRadius: Radii.full,
+    backgroundColor: Colors.infoLight,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    minHeight: 40,
+  },
+  webCaptureBtnText: {
+    ...Typography.caption,
+    fontWeight: '700',
+    color: Colors.infoHover,
+  },
+  webLeadsPill: {
+    backgroundColor: Colors.info,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: Radii.full,
+  },
+  webLeadsPillText: {
+    ...Typography.caption,
+    fontSize: 10,
+    fontWeight: '800',
+    color: Colors.textInverse,
+  },
+  viewToggleGroup: {
+    flexDirection: 'row',
+    backgroundColor: Colors.surfaceSubtle,
+    borderRadius: Radii.full,
+    padding: 3,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  viewToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: Spacing.sm + 4,
+    paddingVertical: 5,
+    borderRadius: Radii.full,
+  },
+  viewToggleBtnActive: {
+    backgroundColor: Colors.secondary,
+  },
+  viewToggleText: {
+    ...Typography.caption,
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.textMuted,
+  },
+  viewToggleTextActive: {
+    color: Colors.textInverse,
+  },
+  chipsFilter: {
+    marginVertical: Spacing.xs,
+  },
+  dragNoticeBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.xs,
+    backgroundColor: '#FFF7ED',
+    paddingVertical: 6,
+    paddingHorizontal: Spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: '#FFEDD5',
+  },
+  dragNoticeText: {
+    ...Typography.caption,
+    color: Colors.primaryHover,
+    fontWeight: '700',
+  },
+  scrollContent: {
+    padding: Spacing.md,
+    paddingBottom: 95,
+  },
+  emptyContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 60,
+    paddingHorizontal: Spacing.lg,
+  },
+  emptyTitle: {
+    ...Typography.title,
+    color: Colors.secondary,
+    marginTop: Spacing.md,
+    marginBottom: Spacing.xs,
+  },
+  emptySubtitle: {
+    ...Typography.body,
+    color: Colors.textMuted,
+    textAlign: 'center',
+  },
+  clearFilterBtn: {
+    marginTop: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.sm,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+    borderRadius: Radii.md,
+  },
+  clearFilterText: {
+    ...Typography.caption,
+    fontWeight: '700',
+    color: Colors.primaryHover,
+  },
+  kanbanScrollContent: {
+    padding: Spacing.md,
+    gap: Spacing.md,
+    paddingBottom: 95,
+  },
+  kanbanColumn: {
+    width: 295,
+    backgroundColor: Colors.surfaceSubtle,
+    borderRadius: Radii.xl,
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+    maxHeight: '100%',
+  },
+  kanbanColumnDimmed: {
+    opacity: 0.65,
+  },
+  kanbanColumnHovered: {
+    borderColor: Colors.primary,
+    backgroundColor: '#FFF7ED',
+  },
+  kanbanColumnHeader: {
+    padding: Spacing.sm + 2,
+    backgroundColor: Colors.surface,
+    borderTopLeftRadius: Radii.xl,
+    borderTopRightRadius: Radii.xl,
+    borderTopWidth: 4,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+  },
+  kanbanColumnHeaderHovered: {
+    backgroundColor: '#FFEDD5',
+  },
+  kanbanHeaderTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 2,
+  },
+  kanbanColumnTitle: {
+    ...Typography.bodyBold,
+    fontSize: 13,
+    color: Colors.secondary,
+    flex: 1,
+  },
+  stageDot: {
+    width: 6,
+    height: 6,
+    borderRadius: Radii.full,
+  },
+  columnCountBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: Radii.full,
+  },
+  columnCountText: {
+    ...Typography.caption,
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  kanbanColumnSum: {
+    ...Typography.caption,
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.successDark,
+  },
+  dropZoneArea: {
+    margin: Spacing.xs,
+    paddingVertical: 8,
+    borderRadius: Radii.md,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: Colors.borderMedium,
+    backgroundColor: Colors.surface,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  dropZoneAreaActive: {
+    borderColor: Colors.primary,
+    backgroundColor: Colors.primaryLight,
+  },
+  dropZoneText: {
+    ...Typography.caption,
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.textMuted,
+  },
+  dropZoneTextActive: {
+    color: Colors.primaryHover,
+  },
+  kanbanColumnList: {
+    padding: Spacing.sm,
+  },
+  kanbanEmptyBox: {
+    paddingVertical: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  kanbanEmptyText: {
+    ...Typography.caption,
+    color: Colors.textMuted,
+  },
+  fab: {
+    position: 'absolute',
+    bottom: 20,
+    right: 16,
+    minHeight: 56,
+    minWidth: 135,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.primary,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+    borderRadius: Radii.full,
+    gap: Spacing.xs,
+    shadowColor: Colors.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    elevation: 6,
+  },
+  fabText: {
+    ...Typography.bodyBold,
+    color: Colors.textInverse,
+    fontWeight: '800',
+  },
+  quickMoveTray: {
+    position: 'absolute',
+    bottom: 80,
+    left: Spacing.md,
+    right: Spacing.md,
+    backgroundColor: Colors.surface,
+    borderRadius: Radii.lg,
+    padding: Spacing.md,
+    borderWidth: 1.5,
+    borderColor: Colors.primary,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 12,
+    elevation: 8,
+  },
+  quickMoveHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: Spacing.xs,
+  },
+  quickMoveTitle: {
+    ...Typography.caption,
+    fontWeight: '700',
+    color: Colors.secondary,
+    flex: 1,
+  },
+  quickMoveCloseBtn: {
+    padding: 2,
+  },
+  quickMoveList: {
+    marginTop: 4,
+  },
+  quickMovePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 7,
+    borderRadius: Radii.full,
+    backgroundColor: Colors.surfaceSubtle,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderLeftWidth: 3,
+    marginRight: Spacing.xs,
+  },
+  quickMovePillCurrent: {
+    opacity: 0.4,
+  },
+  quickMovePillText: {
+    ...Typography.caption,
+    fontWeight: '700',
+    color: Colors.text,
+    fontSize: 11,
+  },
+  quickMovePillTextCurrent: {
+    color: Colors.textMuted,
+  },
+});

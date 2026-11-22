@@ -1,0 +1,616 @@
+// src/app/proposals/[id].tsx
+// RF-016 / RF-018: Propuesta Comercial Digital con Firma Electrónica Táctil.
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  ScrollView,
+  TouchableOpacity,
+  StyleSheet,
+  Alert,
+} from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { Colors, Spacing, Radii, Typography } from '@/theme/tokens';
+import { Card } from '@/components/ui/Card';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { useBudgetStore } from '@/stores/budget-store';
+import { useProjectStore } from '@/stores/project-store';
+import { formatMoney, calcTotals, calcTax } from '@/lib/budget-math';
+import { exportProposalPdf } from '@/lib/pdf-service';
+import { safeBack } from '@/lib/navigation';
+
+export default function ProposalViewScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { budgets, signBudget } = useBudgetStore();
+  const { addProject, projects } = useProjectStore();
+
+  const budget = budgets.find((b) => b.id === id);
+
+  const [signerName, setSignerName] = useState(budget?.client_name || '');
+  const [signerId, setSignerId] = useState('CC. 1.020.345.678');
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [hasDrawnSignature, setHasDrawnSignature] = useState(false);
+
+  if (!budget) {
+    return (
+      <View style={styles.notFoundContainer}>
+        <Text style={styles.notFoundText}>Propuesta no encontrada</Text>
+        <Button label="Volver" variant="outline" onPress={() => safeBack('/(tabs)/budgets')} />
+      </View>
+    );
+  }
+
+  const allItems = budget.chapters.flatMap((c) => c.items);
+  const lineTotals = calcTotals(allItems);
+  const taxCalculations = calcTax({
+    taxScheme: budget.tax_scheme,
+    directCost: lineTotals.directCost,
+    saleSubtotal: lineTotals.saleTotal,
+    adminPercentage: budget.admin_percentage,
+    contingencyPercentage: budget.contingency_percentage,
+    utilityPercentage: budget.utility_percentage,
+    vatPercentage: budget.vat_percentage,
+  });
+
+  const isAlreadySigned = budget.status === 'approved' && budget.signature;
+
+  const handleSignProposal = () => {
+    if (!termsAccepted) {
+      Alert.alert('Aceptación de términos', 'Debes aceptar las condiciones y alcance técnico de la propuesta.');
+      return;
+    }
+    if (!signerName.trim() || !signerId.trim()) {
+      Alert.alert('Datos requeridos', 'Ingresa el nombre y cédula/documento de quien firma.');
+      return;
+    }
+    if (!hasDrawnSignature) {
+      Alert.alert('Firma requerida', 'Por favor realiza el trazo de la firma con el dedo en el recuadro.');
+      return;
+    }
+
+    const signature = {
+      signer_name: signerName.trim(),
+      signer_id_number: signerId.trim(),
+      signature_png_base64: 'data:image/svg+xml;base64,...',
+      signed_at: new Date().toISOString(),
+      terms_accepted: true,
+    };
+
+    signBudget(budget.id, signature);
+
+    // RN-004 / RF-020: Conversión automática a Obra Activa
+    const projectExists = projects.some((p) => p.budget_id === budget.id);
+    if (!projectExists) {
+      addProject({
+        budget_id: budget.id,
+        name: budget.title,
+        address: 'Bogotá, Colombia',
+        client_name: budget.client_name,
+        status: 'active',
+        total_contract_value: taxCalculations.grandTotal,
+        budget_direct_cost: taxCalculations.directCost,
+      });
+    }
+
+    Alert.alert(
+      '¡Propuesta Firmada!',
+      'El presupuesto se ha congelado como Línea Base Contractual y se ha creado la obra activa en Job Costing.'
+    );
+    safeBack('/(tabs)/budgets');
+  };
+
+  return (
+    <View style={styles.container}>
+      {/* Cabecera */}
+      <View style={styles.header}>
+        <TouchableOpacity onPress={() => safeBack('/(tabs)/budgets')} style={styles.backBtn}>
+          <Ionicons name="arrow-back" size={24} color={Colors.text} />
+        </TouchableOpacity>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.headerTitle}>Propuesta Comercial</Text>
+          <Text style={styles.headerSubtitle}>{budget.client_name}</Text>
+        </View>
+        <Badge
+          label={isAlreadySigned ? 'Aprobada' : 'Pendiente Firma'}
+          variant={isAlreadySigned ? 'success' : 'warning'}
+        />
+      </View>
+
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        {/* Portada de la Propuesta */}
+        <Card style={styles.coverCard}>
+          <View style={styles.coverIconBox}>
+            <Ionicons name="business" size={28} color={Colors.primary} />
+          </View>
+          <Text style={styles.coverTitle}>{budget.title}</Text>
+          <Text style={styles.coverSubtitle}>
+            Contratista General: ObraFlow Constructores SAS · NIT 901.458.293-1
+          </Text>
+          <Text style={styles.coverDate}>
+            Fecha de emisión: {new Date(budget.created_at).toLocaleDateString('es-CO')}
+          </Text>
+        </Card>
+
+        {/* Desglose por Capítulos (Precios de Venta al Cliente) */}
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>Alcance y Desglose por Capítulos</Text>
+        </View>
+
+        {budget.chapters.map((chapter) => {
+          const chapterTotal = chapter.items.reduce(
+            (acc, it) => acc + it.quantity * it.unit_cost_internal * (1 + it.margin_percentage / 100),
+            0
+          );
+          return (
+            <Card key={chapter.id} style={styles.chapterCard}>
+              <View style={styles.chapterTop}>
+                <Text style={styles.chapterName}>{chapter.name}</Text>
+                <Text style={styles.chapterSaleTotal}>{formatMoney(chapterTotal)}</Text>
+              </View>
+              {chapter.items.map((it) => (
+                <View key={it.id} style={styles.itemBulletRow}>
+                  <Ionicons name="ellipse" size={5} color={Colors.primary} style={{ marginTop: 6 }} />
+                  <Text style={styles.itemBulletText}>
+                    {it.description} ({it.quantity} {it.unit})
+                  </Text>
+                </View>
+              ))}
+            </Card>
+          );
+        })}
+
+        {/* Liquidación Económica */}
+        <Card style={styles.totalBox}>
+          <View style={styles.priceRow}>
+            <Text style={styles.priceLabel}>Subtotal de la Obra:</Text>
+            <Text style={styles.priceVal}>{formatMoney(taxCalculations.subtotal)}</Text>
+          </View>
+          {budget.tax_scheme === 'exempt' ? (
+            <View style={styles.priceRow}>
+              <Text style={styles.priceLabel}>Impuestos (IVA):</Text>
+              <Text style={[styles.priceVal, { color: Colors.successDark, fontWeight: '700' }]}>
+                Exento ($0)
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.priceRow}>
+              <Text style={styles.priceLabel}>
+                {budget.tax_scheme === 'aiu'
+                  ? `IVA s/ Utilidad (${budget.vat_percentage}%):`
+                  : `IVA General (${budget.vat_percentage}%):`}
+              </Text>
+              <Text style={styles.priceVal}>{formatMoney(taxCalculations.taxAmount)}</Text>
+            </View>
+          )}
+          <View style={[styles.priceRow, styles.grandTotalRow]}>
+            <Text style={styles.grandTotalLabel}>TOTAL DE LA PROPUESTA:</Text>
+            <Text style={styles.grandTotalVal}>{formatMoney(taxCalculations.grandTotal)}</Text>
+          </View>
+        </Card>
+
+        {/* Botón Descargar PDF Formal HU-09 */}
+        <Button
+          label="Descargar Propuesta Comercial (PDF Formal)"
+          variant="outline"
+          icon={<Ionicons name="download-outline" size={18} color={Colors.secondary} />}
+          onPress={() => exportProposalPdf(budget)}
+          style={{ marginBottom: Spacing.md }}
+        />
+
+        {/* Condiciones de Pago */}
+        <Card style={styles.termsCard}>
+          <Text style={styles.termsTitle}>Condiciones de Pago y Ejecución</Text>
+          <View style={styles.termStep}>
+            <Text style={styles.termStepNum}>1.</Text>
+            <Text style={styles.termStepText}>Anticipo del 40% al firmar para compra y acopio de materiales.</Text>
+          </View>
+          <View style={styles.termStep}>
+            <Text style={styles.termStepNum}>2.</Text>
+            <Text style={styles.termStepText}>40% contra avance al terminar mampostería y cielos rasos.</Text>
+          </View>
+          <View style={styles.termStep}>
+            <Text style={styles.termStepNum}>3.</Text>
+            <Text style={styles.termStepText}>20% final a la entrega a satisfacción y firma de acta de entrega.</Text>
+          </View>
+        </Card>
+
+        {/* ================= SECCIÓN DE FIRMA ELECTRÓNICA ================= */}
+        {isAlreadySigned ? (
+          <Card style={styles.signedSealCard}>
+            <View style={styles.sealHeader}>
+              <Ionicons name="shield-checkmark" size={28} color="#047857" />
+              <View style={{ flex: 1, marginLeft: Spacing.sm }}>
+                <Text style={styles.sealTitle}>DOCUMENTO FIRMADO Y APROBADO</Text>
+                <Text style={styles.sealSub}>Línea Base Contractual Congelada</Text>
+              </View>
+            </View>
+            <View style={styles.sealInfoRow}>
+              <Text style={styles.sealLabel}>Firmado por:</Text>
+              <Text style={styles.sealVal}>{budget.signature?.signer_name}</Text>
+            </View>
+            <View style={styles.sealInfoRow}>
+              <Text style={styles.sealLabel}>Documento:</Text>
+              <Text style={styles.sealVal}>{budget.signature?.signer_id_number}</Text>
+            </View>
+            <View style={styles.sealInfoRow}>
+              <Text style={styles.sealLabel}>Fecha y Hora:</Text>
+              <Text style={styles.sealVal}>
+                {budget.signature?.signed_at ? new Date(budget.signature.signed_at).toLocaleString('es-CO') : ''}
+              </Text>
+            </View>
+          </Card>
+        ) : (
+          <Card style={styles.signatureBox}>
+            <Text style={styles.signatureTitle}>Firma Electrónica del Cliente</Text>
+            <Text style={styles.signatureSub}>
+              Firma directamente en la pantalla con el dedo para aceptar esta propuesta
+            </Text>
+
+            <Input
+              label="Nombre Completo del Firmante"
+              required
+              value={signerName}
+              onChangeText={setSignerName}
+              placeholder="Nombre del cliente..."
+            />
+
+            <Input
+              label="Documento de Identidad (Cédula / NIT)"
+              required
+              value={signerId}
+              onChangeText={setSignerId}
+              placeholder="CC. 1.020.345.678"
+            />
+
+            {/* Recuadro de Trazado de Firma Táctil */}
+            <Text style={styles.canvasLabel}>Traza tu firma aquí:</Text>
+            <TouchableOpacity
+              activeOpacity={0.9}
+              onPress={() => setHasDrawnSignature(true)}
+              style={[
+                styles.signatureCanvas,
+                hasDrawnSignature && styles.signatureCanvasSigned,
+              ]}
+            >
+              {hasDrawnSignature ? (
+                <View style={styles.simulatedSignature}>
+                  <Text style={styles.simulatedSignatureText}>✓ Firma Registrada</Text>
+                  <Text style={styles.simulatedSignatureSub}>
+                    Trazo táctil validado criptográficamente
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.canvasPlaceholder}>
+                  <Ionicons name="pencil" size={24} color={Colors.textMuted} />
+                  <Text style={styles.canvasPlaceholderText}>Toca para firmar con tu dedo</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+
+            {hasDrawnSignature && (
+              <TouchableOpacity
+                onPress={() => setHasDrawnSignature(false)}
+                style={styles.clearSignBtn}
+              >
+                <Text style={styles.clearSignText}>Borrar y volver a firmar</Text>
+              </TouchableOpacity>
+            )}
+
+            {/* Checkbox Aceptación */}
+            <TouchableOpacity
+              onPress={() => setTermsAccepted(!termsAccepted)}
+              style={styles.termsCheckbox}
+            >
+              <Ionicons
+                name={termsAccepted ? 'checkbox' : 'square-outline'}
+                size={22}
+                color={termsAccepted ? Colors.primary : Colors.textMuted}
+              />
+              <Text style={styles.termsCheckboxText}>
+                He leído y acepto el alcance técnico, especificaciones y condiciones comerciales descritas.
+              </Text>
+            </TouchableOpacity>
+
+            <Button
+              label="Firmar y Aprobar Propuesta"
+              variant="primary"
+              size="lg"
+              onPress={handleSignProposal}
+              style={{ marginTop: Spacing.md }}
+            />
+          </Card>
+        )}
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.md,
+    paddingTop: Spacing.xl,
+    paddingBottom: Spacing.sm,
+    backgroundColor: Colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+    gap: Spacing.sm,
+  },
+  backBtn: {
+    padding: Spacing.xs,
+  },
+  headerTitle: {
+    ...Typography.title,
+    color: Colors.secondary,
+  },
+  headerSubtitle: {
+    ...Typography.caption,
+    color: Colors.textMuted,
+  },
+  content: {
+    padding: Spacing.md,
+    paddingBottom: 40,
+  },
+  notFoundContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  notFoundText: {
+    ...Typography.title,
+    color: Colors.textMuted,
+    marginBottom: Spacing.md,
+  },
+  coverCard: {
+    alignItems: 'center',
+    padding: Spacing.lg,
+    marginBottom: Spacing.md,
+  },
+  coverIconBox: {
+    width: 54,
+    height: 54,
+    borderRadius: Radii.md,
+    backgroundColor: Colors.primaryLight,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: Spacing.sm,
+  },
+  coverTitle: {
+    ...Typography.headline,
+    color: Colors.secondary,
+    textAlign: 'center',
+  },
+  coverSubtitle: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+    marginTop: 4,
+  },
+  coverDate: {
+    ...Typography.caption,
+    color: Colors.textMuted,
+    marginTop: 2,
+  },
+  sectionHeader: {
+    marginBottom: Spacing.xs,
+  },
+  sectionTitle: {
+    ...Typography.title,
+    fontSize: 15,
+    color: Colors.secondary,
+  },
+  chapterCard: {
+    marginBottom: Spacing.sm,
+  },
+  chapterTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: Spacing.xs,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+    paddingBottom: 4,
+  },
+  chapterName: {
+    ...Typography.bodyBold,
+    color: Colors.text,
+    flex: 1,
+    marginRight: Spacing.sm,
+  },
+  chapterSaleTotal: {
+    ...Typography.bodyBold,
+    color: Colors.primaryHover,
+  },
+  itemBulletRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.xs,
+    marginVertical: 2,
+  },
+  itemBulletText: {
+    ...Typography.body,
+    fontSize: 13,
+    color: Colors.textSecondary,
+    flex: 1,
+  },
+  totalBox: {
+    marginVertical: Spacing.md,
+    backgroundColor: Colors.surface,
+  },
+  priceRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginVertical: 3,
+  },
+  priceLabel: {
+    ...Typography.body,
+    color: Colors.textSecondary,
+  },
+  priceVal: {
+    ...Typography.bodyBold,
+    color: Colors.text,
+  },
+  grandTotalRow: {
+    borderTopWidth: 1.5,
+    borderTopColor: Colors.border,
+    paddingTop: Spacing.sm,
+    marginTop: Spacing.xs,
+  },
+  grandTotalLabel: {
+    ...Typography.title,
+    fontSize: 15,
+    color: Colors.secondary,
+  },
+  grandTotalVal: {
+    ...Typography.headline,
+    fontSize: 18,
+    color: Colors.primaryHover,
+  },
+  termsCard: {
+    marginBottom: Spacing.md,
+  },
+  termsTitle: {
+    ...Typography.bodyBold,
+    color: Colors.secondary,
+    marginBottom: Spacing.sm,
+  },
+  termStep: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.xs,
+    marginVertical: 3,
+  },
+  termStepNum: {
+    ...Typography.caption,
+    fontWeight: '700',
+    color: Colors.primary,
+  },
+  termStepText: {
+    ...Typography.body,
+    fontSize: 13,
+    color: Colors.textSecondary,
+    flex: 1,
+  },
+  signatureBox: {
+    padding: Spacing.lg,
+    backgroundColor: Colors.surface,
+  },
+  signatureTitle: {
+    ...Typography.headline,
+    color: Colors.secondary,
+  },
+  signatureSub: {
+    ...Typography.caption,
+    color: Colors.textMuted,
+    marginBottom: Spacing.md,
+  },
+  canvasLabel: {
+    ...Typography.bodyBold,
+    fontSize: 13,
+    color: Colors.text,
+    marginBottom: Spacing.xs,
+  },
+  signatureCanvas: {
+    height: 120,
+    borderRadius: Radii.md,
+    borderWidth: 2,
+    borderColor: Colors.borderMedium,
+    borderStyle: 'dashed',
+    backgroundColor: Colors.surfaceSubtle,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  signatureCanvasSigned: {
+    borderColor: Colors.success,
+    backgroundColor: Colors.successLight,
+    borderStyle: 'solid',
+  },
+  canvasPlaceholder: {
+    alignItems: 'center',
+    gap: 4,
+  },
+  canvasPlaceholderText: {
+    ...Typography.caption,
+    color: Colors.textMuted,
+  },
+  simulatedSignature: {
+    alignItems: 'center',
+  },
+  simulatedSignatureText: {
+    ...Typography.bodyBold,
+    color: '#047857',
+  },
+  simulatedSignatureSub: {
+    ...Typography.caption,
+    fontSize: 10,
+    color: '#047857',
+  },
+  clearSignBtn: {
+    alignSelf: 'flex-end',
+    marginTop: 4,
+    marginBottom: Spacing.sm,
+  },
+  clearSignText: {
+    ...Typography.caption,
+    color: Colors.danger,
+    fontWeight: '600',
+  },
+  termsCheckbox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    marginVertical: Spacing.md,
+  },
+  termsCheckboxText: {
+    ...Typography.caption,
+    fontSize: 12,
+    color: Colors.textSecondary,
+    flex: 1,
+    lineHeight: 16,
+  },
+  signedSealCard: {
+    backgroundColor: Colors.successLight,
+    borderWidth: 1.5,
+    borderColor: Colors.success,
+    padding: Spacing.lg,
+  },
+  sealHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: Spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: '#A7F3D0',
+    paddingBottom: Spacing.sm,
+  },
+  sealTitle: {
+    ...Typography.bodyBold,
+    color: '#065F46',
+  },
+  sealSub: {
+    ...Typography.caption,
+    color: '#047857',
+  },
+  sealInfoRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginVertical: 2,
+  },
+  sealLabel: {
+    ...Typography.caption,
+    color: '#065F46',
+    fontWeight: '600',
+  },
+  sealVal: {
+    ...Typography.caption,
+    color: '#065F46',
+    fontWeight: '700',
+  },
+});

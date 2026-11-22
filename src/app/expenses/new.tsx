@@ -1,0 +1,326 @@
+// src/app/expenses/new.tsx
+// HU-14 / RF-021: Registro Rápido de Gastos de Obra en 3 Toques con Foto de Recibo Obligatoria.
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  ScrollView,
+  TouchableOpacity,
+  StyleSheet,
+  Image,
+  Alert,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { Colors, Spacing, Radii, Typography } from '@/theme/tokens';
+import { Input } from '@/components/ui/Input';
+import { Button } from '@/components/ui/Button';
+import { SelectChip } from '@/components/ui/SelectChip';
+import { useCostingStore, type ExpenseCategory } from '@/stores/costing-store';
+import { useProjectStore } from '@/stores/project-store';
+import { useRoleStore } from '@/stores/role-store';
+import { captureOrPickPhoto } from '@/lib/image-utils';
+import { safeBack } from '@/lib/navigation';
+
+export default function NewExpenseModal() {
+  const { activeProjectId, getActiveProject } = useProjectStore();
+  const activeProject = getActiveProject();
+  const { chapters, addExpense } = useCostingStore();
+  const { roleConfig } = useRoleStore();
+
+  const [category, setCategory] = useState<ExpenseCategory>('material');
+  const [selectedChapterId, setSelectedChapterId] = useState(chapters[0]?.chapter_id || 'ch_01');
+  const [amount, setAmount] = useState('');
+  const [concept, setConcept] = useState('');
+  const [vendor, setVendor] = useState('');
+  const [receiptPhoto, setReceiptPhoto] = useState<string | null>(null);
+  const [isCapturing, setIsCapturing] = useState(false);
+
+  const categoryOptions: { value: ExpenseCategory; label: string }[] = [
+    { value: 'material', label: 'Material' },
+    { value: 'labor', label: 'Mano de Obra' },
+    { value: 'equipment', label: 'Equipo' },
+    { value: 'subcontract', label: 'Subcontrato' },
+  ];
+
+  const chapterOptions = chapters.map((ch) => ({
+    value: ch.chapter_id,
+    label: ch.name,
+  }));
+
+  const handleCaptureReceipt = async (source: 'camera' | 'library') => {
+    setIsCapturing(true);
+    const uri = await captureOrPickPhoto({ source, maxDimension: 1200, quality: 0.7 });
+    setIsCapturing(false);
+
+    if (uri) {
+      setReceiptPhoto(uri);
+    }
+  };
+
+  const handleSaveExpense = () => {
+    // Validación de RN-003: Soporte Fotográfico Obligatorio de Gasto
+    if (!receiptPhoto) {
+      Alert.alert(
+        'Foto requerida (RN-003)',
+        'Es obligatorio adjuntar la fotografía del comprobante o factura para auditar el gasto de obra.'
+      );
+      return;
+    }
+
+    const cleanAmount = parseInt(amount.replace(/[^0-9]/g, ''), 10);
+    if (!cleanAmount || cleanAmount <= 0) {
+      Alert.alert('Monto inválido', 'Por favor ingresa un monto mayor a cero.');
+      return;
+    }
+
+    if (!concept.trim()) {
+      Alert.alert('Concepto requerido', 'Indica qué insumo o servicio se pagó.');
+      return;
+    }
+
+    addExpense({
+      project_id: activeProjectId,
+      chapter_id: selectedChapterId,
+      concept: concept.trim(),
+      category,
+      registered_by: roleConfig.name,
+      amount: cleanAmount,
+      receipt_url: receiptPhoto,
+      vendor: vendor.trim() || 'Proveedor Local',
+      date: new Date().toISOString().split('T')[0],
+    });
+
+    Alert.alert('Éxito', 'Gasto registrado e imputado a la partida correctamente.');
+    safeBack('/(tabs)/costing');
+  };
+
+  return (
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <View style={styles.headerTextGroup}>
+          <Text style={styles.headerTitle}>Registrar Gasto de Obra</Text>
+          <Text style={styles.headerSubtitle} numberOfLines={1}>
+            {activeProject ? activeProject.name : 'Obra Activa'}
+          </Text>
+        </View>
+        <TouchableOpacity onPress={() => safeBack('/(tabs)/costing')} style={styles.closeBtn}>
+          <Ionicons name="close" size={24} color={Colors.text} />
+        </TouchableOpacity>
+      </View>
+
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        {/* Captura de Foto del Comprobante (RN-003) */}
+        <View style={styles.receiptContainer}>
+          <Text style={styles.receiptLabel}>
+            Foto del Recibo / Factura <Text style={{ color: Colors.danger }}>* Obligatorio</Text>
+          </Text>
+
+          {receiptPhoto ? (
+            <View style={styles.previewBox}>
+              <Image source={{ uri: receiptPhoto }} style={styles.previewImage} />
+              <TouchableOpacity
+                onPress={() => setReceiptPhoto(null)}
+                style={styles.retakeBtn}
+              >
+                <Ionicons name="camera-reverse" size={16} color={Colors.textInverse} />
+                <Text style={styles.retakeBtnText}>Tomar Otra</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <View style={styles.photoActionsBox}>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => handleCaptureReceipt('camera')}
+                style={styles.cameraBigBtn}
+              >
+                <Ionicons name="camera" size={32} color={Colors.primary} />
+                <Text style={styles.cameraBigBtnText}>Tomar Foto con Cámara</Text>
+                <Text style={styles.cameraBigBtnSub}>Compresión automática &lt;800 KB</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={() => handleCaptureReceipt('library')}
+                style={styles.gallerySmallBtn}
+              >
+                <Ionicons name="image-outline" size={18} color={Colors.secondary} />
+                <Text style={styles.gallerySmallBtnText}>Elegir de Galería</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
+
+        {/* Monto del Gasto */}
+        <Input
+          label="Monto Pagado en Efectivo / Transferencia"
+          required
+          keyboardType="numeric"
+          value={amount}
+          onChangeText={setAmount}
+          placeholder="$ 150000"
+          style={styles.amountInput}
+        />
+
+        {/* Concepto / Detalle */}
+        <Input
+          label="Concepto del Gasto"
+          required
+          value={concept}
+          onChangeText={setConcept}
+          placeholder="Ej: Compra 5 bultos de Cemento Gris Argos..."
+        />
+
+        {/* Proveedor / Almacén */}
+        <Input
+          label="Proveedor o Ferretería"
+          value={vendor}
+          onChangeText={setVendor}
+          placeholder="Ej: Homecenter, Ferretería El Punto..."
+        />
+
+        {/* Categoría de Gasto */}
+        <SelectChip
+          label="Categoría"
+          options={categoryOptions}
+          selectedValue={category}
+          onSelect={(val) => setCategory(val as ExpenseCategory)}
+        />
+
+        {/* Capítulo al que se imputa el gasto */}
+        <SelectChip
+          label="Capítulo de la Obra a Imputar"
+          options={chapterOptions}
+          selectedValue={selectedChapterId}
+          onSelect={setSelectedChapterId}
+          scrollable
+        />
+
+        {/* Botón Guardar */}
+        <Button
+          label="Imputar Gasto a Obra"
+          variant="primary"
+          size="lg"
+          onPress={handleSaveExpense}
+          loading={isCapturing}
+          style={styles.saveBtn}
+        />
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: Colors.surface,
+  },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.lg,
+    paddingBottom: Spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+  },
+  headerTextGroup: {
+    flex: 1,
+  },
+  headerTitle: {
+    ...Typography.headline,
+    color: Colors.secondary,
+  },
+  headerSubtitle: {
+    ...Typography.caption,
+    color: Colors.textMuted,
+  },
+  closeBtn: {
+    padding: 4,
+  },
+  content: {
+    padding: Spacing.lg,
+    paddingBottom: 40,
+  },
+  receiptContainer: {
+    marginBottom: Spacing.md,
+  },
+  receiptLabel: {
+    ...Typography.bodyBold,
+    fontSize: 13,
+    color: Colors.text,
+    marginBottom: Spacing.xs,
+  },
+  photoActionsBox: {
+    gap: Spacing.sm,
+  },
+  cameraBigBtn: {
+    backgroundColor: Colors.primaryLight,
+    borderWidth: 2,
+    borderColor: Colors.primary,
+    borderStyle: 'dashed',
+    borderRadius: Radii.lg,
+    padding: Spacing.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cameraBigBtnText: {
+    ...Typography.bodyBold,
+    color: Colors.primaryHover,
+    marginTop: Spacing.xs,
+  },
+  cameraBigBtnSub: {
+    ...Typography.caption,
+    color: Colors.textMuted,
+    fontSize: 11,
+  },
+  gallerySmallBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    borderRadius: Radii.md,
+    borderWidth: 1.5,
+    borderColor: Colors.borderMedium,
+    gap: Spacing.xs,
+  },
+  gallerySmallBtnText: {
+    ...Typography.bodyBold,
+    fontSize: 13,
+    color: Colors.secondary,
+  },
+  previewBox: {
+    position: 'relative',
+    height: 180,
+    borderRadius: Radii.md,
+    overflow: 'hidden',
+  },
+  previewImage: {
+    width: '100%',
+    height: '100%',
+  },
+  retakeBtn: {
+    position: 'absolute',
+    bottom: 8,
+    right: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(15, 23, 42, 0.8)',
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 4,
+    borderRadius: Radii.full,
+    gap: 4,
+  },
+  retakeBtnText: {
+    ...Typography.caption,
+    color: Colors.textInverse,
+    fontWeight: '700',
+  },
+  amountInput: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: Colors.secondary,
+  },
+  saveBtn: {
+    marginTop: Spacing.lg,
+  },
+});
