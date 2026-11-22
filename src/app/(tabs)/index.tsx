@@ -14,8 +14,7 @@ import {
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography } from '@/theme/tokens';
-import { SelectChip } from '@/components/ui/SelectChip';
-import { Toast } from '@/components/ui/Toast';
+import { Card, Badge, Button, SelectChip, Toast, XStack, YStack } from '@/components/ui';
 import {
   useLeadStore,
   LEAD_STAGES_CONFIG,
@@ -185,28 +184,28 @@ export default function CRMScreen() {
   return (
     <View style={styles.container}>
       {/* Cabecera Superior: Métricas en Vivo */}
-      <View style={styles.topMetricsContainer}>
-        <View style={styles.metricsRow}>
-          <View style={styles.metricCard}>
+      <YStack style={styles.topMetricsContainer}>
+        <XStack style={styles.metricsRow}>
+          <Card elevated={false} style={styles.metricCard}>
             <Text style={styles.metricLabel}>VALOR EN PIPELINE</Text>
             <Text style={styles.metricValue}>{formatMoney(totalPipelineValue)}</Text>
-          </View>
-          <View style={styles.metricCard}>
+          </Card>
+          <Card elevated={false} style={styles.metricCard}>
             <Text style={styles.metricLabel}>PROSPECTOS ACTIVOS</Text>
             <Text style={styles.metricValue}>{activeLeadsCount}</Text>
-          </View>
+          </Card>
           {selectedFilter !== 'all' && (
-            <View style={[styles.metricCard, styles.metricCardHighlight]}>
+            <Card elevated={false} style={[styles.metricCard, styles.metricCardHighlight]}>
               <Text style={styles.metricLabel}>EN ESTA ETAPA</Text>
               <Text style={[styles.metricValue, styles.metricValueHighlight]}>
                 {formatMoney(filteredStageValue)}
               </Text>
-            </View>
+            </Card>
           )}
-        </View>
+        </XStack>
 
         {/* Fila de Herramientas: Captación Web (HU-02) y Selector Kanban/Lista */}
-        <View style={styles.toolsRow}>
+        <XStack style={styles.toolsRow}>
           {/* Botón Captación Web */}
           <TouchableOpacity
             activeOpacity={0.8}
@@ -218,13 +217,15 @@ export default function CRMScreen() {
           >
             <Ionicons name="globe-outline" size={16} color={Colors.info} />
             <Text style={styles.webCaptureBtnText}>Captación Web</Text>
-            <View style={styles.webLeadsPill}>
-              <Text style={styles.webLeadsPillText}>{webLeadsCount} Web</Text>
-            </View>
+            <Badge
+              label={`${webLeadsCount} Web`}
+              variant="neutral"
+              size="sm"
+            />
           </TouchableOpacity>
 
           {/* Toggle de Vista: Kanban vs Lista */}
-          <View style={styles.viewToggleGroup}>
+          <XStack style={styles.viewToggleGroup}>
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={() => setViewMode('kanban')}
@@ -276,8 +277,8 @@ export default function CRMScreen() {
                 Lista
               </Text>
             </TouchableOpacity>
-          </View>
-        </View>
+          </XStack>
+        </XStack>
 
         {/* Chips Horizontales de Etapas (HU-03) */}
         <SelectChip
@@ -288,16 +289,16 @@ export default function CRMScreen() {
           scrollable
           containerStyle={styles.chipsFilter}
         />
-      </View>
+      </YStack>
 
       {/* Banner de Arrastre Activo si se está moviendo una tarjeta */}
       {draggedLeadId && (
-        <View style={styles.dragNoticeBanner}>
+        <XStack style={styles.dragNoticeBanner}>
           <Ionicons name="move" size={16} color={Colors.primary} />
           <Text style={styles.dragNoticeText}>
             Arrastra y suelta la tarjeta sobre la columna de destino
           </Text>
-        </View>
+        </XStack>
       )}
 
       {/* Vista de Tablero Kanban con Drag & Drop entre Columnas */}
@@ -326,15 +327,24 @@ export default function CRMScreen() {
                     isHovered && styles.kanbanColumnHeaderHovered,
                   ]}
                 >
-                  <View style={styles.kanbanHeaderTitleRow}>
+                  <XStack style={styles.kanbanHeaderTitleRow}>
                     <View style={[styles.stageDot, { backgroundColor: stageConfig.color }]} />
                     <Text style={styles.kanbanColumnTitle}>{stageConfig.label}</Text>
-                    <View style={[styles.columnCountBadge, { backgroundColor: stageConfig.bg }]}>
-                      <Text style={[styles.columnCountText, { color: stageConfig.color }]}>
-                        {stageLeads.length}
-                      </Text>
-                    </View>
-                  </View>
+                    <Badge
+                      label={String(stageLeads.length)}
+                      size="sm"
+                      style={{
+                        backgroundColor: stageConfig.bg,
+                        borderWidth: 0,
+                        paddingHorizontal: 7,
+                      }}
+                      textStyle={{
+                        color: stageConfig.color,
+                        fontWeight: '700',
+                        fontSize: 11,
+                      }}
+                    />
+                  </XStack>
                   <Text style={styles.kanbanColumnSum}>
                     {stageSum > 0 ? formatMoney(stageSum) : '$0'}
                   </Text>
@@ -372,10 +382,10 @@ export default function CRMScreen() {
                   showsVerticalScrollIndicator={false}
                 >
                   {stageLeads.length === 0 ? (
-                    <View style={styles.kanbanEmptyBox}>
+                    <YStack style={styles.kanbanEmptyBox}>
                       <Ionicons name="file-tray-outline" size={28} color={Colors.borderMedium} />
                       <Text style={styles.kanbanEmptyText}>Sin prospectos</Text>
-                    </View>
+                    </YStack>
                   ) : (
                     stageLeads.map((lead) => (
                       <KanbanCard
@@ -474,20 +484,22 @@ export default function CRMScreen() {
           testID="crm-leads-list-scroll"
         >
           {filteredLeads.length === 0 ? (
-            <View style={styles.emptyContainer} testID="crm-empty-state">
+            <YStack style={styles.emptyContainer} testID="crm-empty-state">
               <Ionicons name="funnel-outline" size={42} color={Colors.textMuted} />
               <Text style={styles.emptyTitle}>No hay prospectos en esta etapa</Text>
               <Text style={styles.emptySubtitle}>
                 Usa el botón flotante (+) para registrar un lead o simula uno desde el módulo de
                 Captación Web.
               </Text>
-              <TouchableOpacity
+              <Button
+                label="Ver Todos los Prospectos"
+                variant="outline"
+                size="md"
                 onPress={() => setSelectedFilter('all')}
                 style={styles.clearFilterBtn}
-              >
-                <Text style={styles.clearFilterText}>Ver Todos los Prospectos</Text>
-              </TouchableOpacity>
-            </View>
+                testID="clear-filter-btn"
+              />
+            </YStack>
           ) : (
             filteredLeads.map((lead) => (
               <KanbanCard
@@ -521,8 +533,8 @@ export default function CRMScreen() {
 
       {/* Bandeja Táctil Rápida para Mover Tablero en Móvil */}
       {quickMoveLead && (
-        <View style={styles.quickMoveTray}>
-          <View style={styles.quickMoveHeader}>
+        <YStack style={styles.quickMoveTray}>
+          <XStack style={styles.quickMoveHeader}>
             <Text style={styles.quickMoveTitle} numberOfLines={1}>
               Mover &quot;{quickMoveLead.name}&quot; al tablero:
             </Text>
@@ -532,7 +544,7 @@ export default function CRMScreen() {
             >
               <Ionicons name="close" size={20} color={Colors.text} />
             </TouchableOpacity>
-          </View>
+          </XStack>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.quickMoveList}>
             {kanbanStages.map((stageKey) => {
               const conf = LEAD_STAGES_CONFIG[stageKey];
@@ -557,7 +569,7 @@ export default function CRMScreen() {
               );
             })}
           </ScrollView>
-        </View>
+        </YStack>
       )}
 
       {/* Modal de Captación y Enlace Web Público (HU-02) */}

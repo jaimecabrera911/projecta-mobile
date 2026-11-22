@@ -25,6 +25,7 @@ export interface ButtonProps extends TouchableOpacityProps {
   iconPosition?: 'left' | 'right';
   style?: StyleProp<ViewStyle>;
   textStyle?: StyleProp<TextStyle>;
+  testID?: string;
 }
 
 export function Button({
@@ -37,6 +38,8 @@ export function Button({
   disabled,
   style,
   textStyle,
+  testID,
+  onPress,
   ...props
 }: ButtonProps) {
   const isDisabled = disabled || loading;
@@ -93,11 +96,13 @@ export function Button({
 
   return (
     <TouchableOpacity
+      testID={testID}
       accessibilityRole="button"
       accessibilityState={{ disabled: isDisabled, busy: loading }}
       activeOpacity={0.8}
       disabled={isDisabled}
       style={[getContainerStyle(), style]}
+      onPress={isDisabled ? undefined : onPress}
       {...props}
     >
       {loading ? (
@@ -129,7 +134,7 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.xs,
   },
   size_md: {
-    minHeight: 48, // 48dp touch target mínimo para ergonomía en obra
+    minHeight: 48, // 48dp touch target mínimo para ergonomía en obra (Operate Mode)
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.sm,
   },
@@ -180,7 +185,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   text_md: {
-    fontSize: 15,
+    fontSize: 14,
   },
   text_lg: {
     fontSize: 16,

@@ -147,9 +147,23 @@ export const INITIAL_LEADS: Lead[] = [
     visit_photos: [
       {
         id: 'vp_1',
-        url: 'https://images.unsplash.com/photo-1507089947368-19c1da9775ae?auto=format&fit=crop&w=800&q=80',
-        caption: 'Muro divisorio actual entre cocina y sala para demoler',
+        url: 'https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=1000&q=80',
+        caption: 'Sala y cocina abierta tipo loft con piso para cambio',
         area: 'Cocina',
+        created_at: new Date().toISOString(),
+      },
+      {
+        id: 'vp_2',
+        url: 'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=800&q=80',
+        caption: 'Muebles actuales de cocina para remodelación',
+        area: 'Cocina',
+        created_at: new Date().toISOString(),
+      },
+      {
+        id: 'vp_3',
+        url: 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=800&q=80',
+        caption: 'Pisos para cambio a porcelanato',
+        area: 'Pisos',
         created_at: new Date().toISOString(),
       },
     ],

@@ -24,7 +24,7 @@ import { CreateBudgetModal } from '@/components/budgets/CreateBudgetModal';
 import { CreateTemplateModal } from '@/components/budgets/CreateTemplateModal';
 import { BudgetActionMenuModal } from '@/components/budgets/BudgetActionMenuModal';
 import { BudgetDeleteConfirmModal } from '@/components/budgets/BudgetDeleteConfirmModal';
-import * as ContextMenu from 'zeego/context-menu';
+import { BudgetCard } from '@/components/budgets/BudgetCard';
 import { useBudgetStore, type Budget, type BudgetTemplate } from '@/stores/budget-store';
 import { useCatalogStore, type CatalogItem } from '@/stores/catalog-store';
 import { useRoleStore } from '@/stores/role-store';
@@ -35,7 +35,6 @@ export default function BudgetsScreen() {
   const {
     budgets,
     templates,
-    getBudgetTotals,
     getTemplateTotals,
     deleteBudget,
     deleteTemplate,
@@ -296,213 +295,19 @@ export default function BudgetsScreen() {
                 )}
               </View>
             ) : (
-              budgets.map((budget) => {
-                const totals = getBudgetTotals(budget.id);
-                const itemCount = budget.chapters.reduce(
-                  (acc, ch) => acc + ch.items.length,
-                  0
-                );
-
-                return (
-                  <ContextMenu.Root key={budget.id}>
-                    <ContextMenu.Trigger>
-                      <TouchableOpacity
-                        activeOpacity={0.88}
-                        onPress={() => router.push(`/budgets/${budget.id}` as any)}
-                        onLongPress={() => setActionMenuBudget(budget)}
-                        delayLongPress={350}
-                        style={styles.budgetCard}
-                        testID={`budget-card-${budget.id}`}
-                        accessibilityLabel={`Presupuesto ${budget.title}. Toca para abrir o mantén presionado para opciones.`}
-                      >
-                        {/* Cabecera de la Card */}
-                        <View style={styles.cardHeader}>
-                          <View style={{ flex: 1, marginRight: Spacing.sm }}>
-                            <Text style={styles.budgetTitle} numberOfLines={1}>
-                              {budget.title}
-                            </Text>
-                            <View style={styles.clientSubtitleRow}>
-                              <Ionicons name="person-outline" size={13} color={Colors.textMuted} />
-                              <Text style={styles.clientSubtitle} numberOfLines={1}>
-                                {budget.client_name}
-                              </Text>
-                              <Text style={styles.bulletSeparator}>·</Text>
-                              <Text style={styles.versionChipText}>v{budget.version}.0</Text>
-                            </View>
-                          </View>
-
-                          <View style={styles.badgeRow}>
-                            <Badge
-                              label={
-                                budget.tax_scheme === 'aiu'
-                                  ? 'AIU'
-                                  : budget.tax_scheme === 'exempt'
-                                  ? 'Exento'
-                                  : 'IVA'
-                              }
-                              variant={budget.tax_scheme === 'exempt' ? 'neutral' : 'primary'}
-                            />
-                            <Badge
-                              label={budget.status === 'approved' ? 'Aprobado' : 'Borrador'}
-                              variant={budget.status === 'approved' ? 'success' : 'warning'}
-                            />
-                          </View>
-                        </View>
-
-                        {/* Tira Informativa de Alcance */}
-                        <View style={styles.scopeStrip}>
-                          <Ionicons name="layers-outline" size={13} color={Colors.textMuted} />
-                          <Text style={styles.scopeText}>
-                            {budget.chapters.length} {budget.chapters.length === 1 ? 'Capítulo' : 'Capítulos'} · {itemCount} {itemCount === 1 ? 'Partida' : 'Partidas'}
-                          </Text>
-                        </View>
-
-                        {/* Métricas Financieras (Enmascaradas si es Residente según RN-001) */}
-                        <View style={styles.financeBox}>
-                          {roleConfig.canViewFinancialMargins && totals ? (
-                            <View style={styles.financeRow}>
-                              <View style={styles.financeCol}>
-                                <Text style={styles.financeLabel}>COSTO DIRECTO</Text>
-                                <Text style={styles.financeValueMuted}>
-                                  {formatMoney(totals.directCost)}
-                                </Text>
-                              </View>
-                              <View style={styles.financeCol}>
-                                <Text style={styles.financeLabel}>PRECIO TOTAL</Text>
-                                <Text style={styles.financeValueHighlight}>
-                                  {formatMoney(totals.grandTotal)}
-                                </Text>
-                              </View>
-                              <View style={styles.financeCol}>
-                                <Text style={styles.financeLabel}>MARGEN BRUTO</Text>
-                                <View style={styles.profitPill}>
-                                  <Ionicons name="trending-up" size={11} color="#047857" />
-                                  <Text style={styles.financeProfit}>
-                                    {totals.marginPercentage}% ({formatMoney(totals.profit)})
-                                  </Text>
-                                </View>
-                              </View>
-                            </View>
-                          ) : (
-                            <View style={styles.maskedBox}>
-                              <Ionicons name="eye-off-outline" size={16} color="#1D4ED8" />
-                              <Text style={styles.maskedText}>
-                                Valores unitarios y márgenes enmascarados para personal de campo (RN-001)
-                              </Text>
-                            </View>
-                          )}
-                        </View>
-
-                        {/* Footer de la Card: Hint de apertura y Botones de SOLO ICONOS */}
-                        <View style={styles.cardFooter}>
-                          <View style={styles.cardHintGroup}>
-                            <Text style={styles.cardHintText}>Toca para abrir</Text>
-                            <Ionicons name="chevron-forward" size={12} color={Colors.textMuted} />
-                          </View>
-
-                          {/* Botones de Acción (Solo Iconos según requerimiento de diseño) */}
-                          <View style={styles.iconButtonsGroup}>
-                            {/* 1. Botón Editar Partidas (Icon Only) */}
-                            <TouchableOpacity
-                              onPress={() => router.push(`/budgets/${budget.id}` as any)}
-                              style={styles.iconBtn}
-                              testID={`budget-edit-${budget.id}`}
-                              accessibilityLabel={`Editar partidas de ${budget.title}`}
-                              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                            >
-                              <Ionicons name="pencil-outline" size={17} color={Colors.secondary} />
-                            </TouchableOpacity>
-
-                            {/* 2. Botón Propuesta Comercial y Firma (Icon Only) */}
-                            <TouchableOpacity
-                              onPress={() => router.push(`/proposals/${budget.id}` as any)}
-                              style={[styles.iconBtn, styles.iconBtnProposal]}
-                              testID={`budget-proposal-${budget.id}`}
-                              accessibilityLabel={`Ver propuesta y firma de ${budget.title}`}
-                              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                            >
-                              <Ionicons name="document-text-outline" size={17} color={Colors.primary} />
-                            </TouchableOpacity>
-
-                            {/* 3. Botón Guardar Plantilla (Icon Only) */}
-                            {roleConfig.canEditBudgets && (
-                              <TouchableOpacity
-                                onPress={() => handleSaveBudgetAsTemplate(budget)}
-                                style={styles.iconBtn}
-                                testID={`budget-save-template-${budget.id}`}
-                                accessibilityLabel={`Guardar ${budget.title} como plantilla`}
-                                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                              >
-                                <Ionicons name="copy-outline" size={17} color={Colors.textSecondary} />
-                              </TouchableOpacity>
-                            )}
-
-                            {/* 4. Botón Eliminar (Icon Only con Modal Seguro) */}
-                            {roleConfig.canEditBudgets && (
-                              <TouchableOpacity
-                                onPress={() => setDeleteConfirmBudget(budget)}
-                                style={[styles.iconBtn, styles.iconBtnDelete]}
-                                testID={`budget-delete-${budget.id}`}
-                                accessibilityLabel={`Eliminar ${budget.title}`}
-                                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                              >
-                                <Ionicons name="trash-outline" size={17} color={Colors.danger} />
-                              </TouchableOpacity>
-                            )}
-
-                            {/* 5. Botón Más Opciones / Menú (Icon Only) */}
-                            <TouchableOpacity
-                              onPress={() => setActionMenuBudget(budget)}
-                              style={styles.iconBtn}
-                              testID={`budget-options-${budget.id}`}
-                              accessibilityLabel="Más opciones del presupuesto"
-                              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                            >
-                              <Ionicons name="ellipsis-vertical" size={17} color={Colors.textSecondary} />
-                            </TouchableOpacity>
-                          </View>
-                        </View>
-                      </TouchableOpacity>
-                    </ContextMenu.Trigger>
-
-                    <ContextMenu.Content>
-                      <ContextMenu.Item
-                        key="edit"
-                        onSelect={() => router.push(`/budgets/${budget.id}` as any)}
-                      >
-                        <ContextMenu.ItemTitle>Editar Partidas</ContextMenu.ItemTitle>
-                        <ContextMenu.ItemIcon ios={{ name: 'pencil' }} />
-                      </ContextMenu.Item>
-                      <ContextMenu.Item
-                        key="proposal"
-                        onSelect={() => router.push(`/proposals/${budget.id}` as any)}
-                      >
-                        <ContextMenu.ItemTitle>Propuesta & Firma</ContextMenu.ItemTitle>
-                        <ContextMenu.ItemIcon ios={{ name: 'doc.text' }} />
-                      </ContextMenu.Item>
-                      {roleConfig.canEditBudgets && (
-                        <ContextMenu.Item
-                          key="template"
-                          onSelect={() => handleSaveBudgetAsTemplate(budget)}
-                        >
-                          <ContextMenu.ItemTitle>Guardar como Plantilla</ContextMenu.ItemTitle>
-                          <ContextMenu.ItemIcon ios={{ name: 'doc.on.doc' }} />
-                        </ContextMenu.Item>
-                      )}
-                      {roleConfig.canEditBudgets && (
-                        <ContextMenu.Item
-                          key="delete"
-                          destructive
-                          onSelect={() => setDeleteConfirmBudget(budget)}
-                        >
-                          <ContextMenu.ItemTitle>Eliminar Presupuesto</ContextMenu.ItemTitle>
-                          <ContextMenu.ItemIcon ios={{ name: 'trash' }} />
-                        </ContextMenu.Item>
-                      )}
-                    </ContextMenu.Content>
-                  </ContextMenu.Root>
-                );
-              })
+              budgets.map((budget) => (
+                <BudgetCard
+                  key={budget.id}
+                  budget={budget}
+                  onPress={(b) => router.push(`/budgets/${b.id}` as any)}
+                  onLongPress={(b) => setActionMenuBudget(b)}
+                  onEdit={(b) => router.push(`/budgets/${b.id}` as any)}
+                  onViewProposal={(b) => router.push(`/proposals/${b.id}` as any)}
+                  onSaveAsTemplate={handleSaveBudgetAsTemplate}
+                  onDelete={(b) => setDeleteConfirmBudget(b)}
+                  onOpenMenu={(b) => setActionMenuBudget(b)}
+                />
+              ))
             )}
           </View>
         ) : mainView === 'templates' ? (

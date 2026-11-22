@@ -5,7 +5,7 @@ import React from 'react';
 import { View, Text, Modal, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography, Shadows } from '@/theme/tokens';
-import { Button } from '@/components/ui/Button';
+import { Button, Card, XStack, YStack } from '@/components/ui';
 import type { Lead } from '@/stores/lead-store';
 
 export interface LeadDeleteConfirmModalProps {
@@ -33,7 +33,7 @@ export function LeadDeleteConfirmModal({
       onRequestClose={onClose}
     >
       <View style={styles.overlay} testID={`${testID}-overlay`}>
-        <View style={styles.card} testID={`${testID}-card`}>
+        <Card elevated style={styles.card} testID={`${testID}-card`}>
           {/* Icono de Alerta */}
           <View style={styles.iconCircle}>
             <Ionicons name="trash" size={28} color={Colors.danger} />
@@ -46,17 +46,17 @@ export function LeadDeleteConfirmModal({
           </Text>
 
           {/* Resumen del Lead */}
-          <View style={styles.itemBox}>
+          <YStack style={styles.itemBox}>
             <Text style={styles.itemTitle} numberOfLines={1}>
               {lead.name}
             </Text>
             <Text style={styles.itemMeta}>
               {lead.project_type} · {lead.phone || 'Sin teléfono'} · {lead.address}
             </Text>
-          </View>
+          </YStack>
 
           {/* Botones */}
-          <View style={styles.actionsRow}>
+          <XStack style={styles.actionsRow}>
             <Button
               label="Cancelar"
               variant="outline"
@@ -74,8 +74,8 @@ export function LeadDeleteConfirmModal({
               style={{ flex: 1.2 }}
               testID="confirm-delete-lead-btn"
             />
-          </View>
-        </View>
+          </XStack>
+        </Card>
       </View>
     </Modal>
   );

@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography } from '@/theme/tokens';
+import { Button, XStack } from '@/components/ui';
 import { type Lead } from '@/stores/lead-store';
 
 const PROJECT_TYPES: Lead['project_type'][] = [
@@ -85,8 +86,8 @@ function EditLeadForm({
     >
       <View style={styles.modalContainer} testID="edit-lead-modal">
         {/* Cabecera del Modal */}
-        <View style={styles.modalHeader}>
-          <View style={styles.modalHeaderTitleRow}>
+        <XStack style={styles.modalHeader}>
+          <XStack style={styles.modalHeaderTitleRow}>
             <View style={styles.iconCircle}>
               <Ionicons name="create-outline" size={18} color={Colors.primary} />
             </View>
@@ -94,7 +95,7 @@ function EditLeadForm({
               <Text style={styles.modalTitle}>Editar Prospecto</Text>
               <Text style={styles.modalSubtitle}>Modifica los datos del cliente y obra</Text>
             </View>
-          </View>
+          </XStack>
           <TouchableOpacity
             onPress={onClose}
             style={styles.closeBtn}
@@ -105,7 +106,7 @@ function EditLeadForm({
           >
             <Ionicons name="close" size={20} color={Colors.textSecondary} />
           </TouchableOpacity>
-        </View>
+        </XStack>
 
         {/* Formulario Scrolleable */}
         <ScrollView
@@ -232,25 +233,25 @@ function EditLeadForm({
         </ScrollView>
 
         {/* Footer de Acciones */}
-        <View style={styles.modalFooter}>
-          <TouchableOpacity
+        <XStack style={styles.modalFooter}>
+          <Button
+            label="Cancelar"
+            variant="outline"
+            size="md"
             onPress={onClose}
             style={styles.cancelBtn}
-            accessibilityRole="button"
             testID="edit-lead-cancel-btn"
-          >
-            <Text style={styles.cancelBtnText}>Cancelar</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
+          />
+          <Button
+            label="Guardar Cambios"
+            variant="primary"
+            size="md"
             onPress={handleSave}
+            icon={<Ionicons name="checkmark" size={18} color={Colors.textInverse} />}
             style={styles.saveBtn}
-            accessibilityRole="button"
             testID="edit-lead-save-btn"
-          >
-            <Ionicons name="checkmark" size={18} color={Colors.textInverse} />
-            <Text style={styles.saveBtnText}>Guardar Cambios</Text>
-          </TouchableOpacity>
-        </View>
+          />
+        </XStack>
       </View>
     </KeyboardAvoidingView>
   );

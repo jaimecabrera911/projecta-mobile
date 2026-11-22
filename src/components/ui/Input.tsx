@@ -27,6 +27,7 @@ export function Input({
   containerStyle,
   required,
   style,
+  testID,
   onFocus,
   onBlur,
   ...props
@@ -42,6 +43,7 @@ export function Input({
         </View>
       )}
       <TextInput
+        testID={testID}
         placeholderTextColor={Colors.textMuted}
         style={[
           styles.input,
@@ -87,7 +89,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   input: {
-    minHeight: 48, // 48dp mínimo para alcance de dedos en obra
+    minHeight: 48, // 48dp mínimo para alcance de dedos en obra (Operate Mode)
     backgroundColor: Colors.surface,
     borderWidth: 1.5,
     borderColor: Colors.border,
@@ -98,7 +100,7 @@ const styles = StyleSheet.create({
     color: Colors.text,
     ...(Platform.OS === 'web'
       ? ({ outlineStyle: 'none', outlineWidth: 0, boxShadow: 'none' } as any)
-      : {}),
+      : null),
   },
   inputFocused: {
     borderColor: Colors.primary,

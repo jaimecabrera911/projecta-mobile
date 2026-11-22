@@ -13,9 +13,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography, Shadows } from '@/theme/tokens';
-import { Input } from '@/components/ui/Input';
-import { Button } from '@/components/ui/Button';
-import { SelectChip } from '@/components/ui/SelectChip';
+import { Input, Button, SelectChip, Badge, Card, XStack } from '@/components/ui';
 import { useLeadStore, type Lead } from '@/stores/lead-store';
 
 interface PublicCaptureModalProps {
@@ -137,7 +135,7 @@ export function PublicCaptureModal({
           {/* Header */}
           <View style={styles.sheetHeader}>
             <View style={styles.indicator} />
-            <View style={styles.headerRow}>
+            <XStack style={styles.headerRow}>
               <View style={styles.headerTitles}>
                 <Text style={styles.sheetTitle}>Captación Web de Prospectos</Text>
                 <Text style={styles.sheetSubtitle}>
@@ -153,7 +151,7 @@ export function PublicCaptureModal({
               >
                 <Ionicons name="close" size={24} color={Colors.text} />
               </TouchableOpacity>
-            </View>
+            </XStack>
           </View>
 
           <ScrollView
@@ -161,29 +159,31 @@ export function PublicCaptureModal({
             showsVerticalScrollIndicator={false}
           >
             {/* Card del Enlace Público */}
-            <View style={styles.linkCard}>
-              <View style={styles.badgeRow}>
-                <View style={styles.liveBadge}>
-                  <View style={styles.liveDot} />
-                  <Text style={styles.liveText}>ENLACE PÚBLICO ACTIVO</Text>
-                </View>
+            <Card elevated={false} style={styles.linkCard}>
+              <XStack style={styles.badgeRow}>
+                <Badge
+                  label="ENLACE PÚBLICO ACTIVO"
+                  variant="success"
+                  size="sm"
+                  icon={<View style={styles.liveDot} />}
+                />
                 <Text style={styles.badgeOrigin}>Canal: Web & Redes</Text>
-              </View>
+              </XStack>
 
               <Text style={styles.linkInstruction}>
                 Comparte este enlace en tu perfil de Instagram, biografía de TikTok, estados de
                 WhatsApp o sitio web para recibir prospectos estructurados:
               </Text>
 
-              <View style={styles.urlBox}>
+              <XStack style={styles.urlBox}>
                 <Ionicons name="link" size={18} color={Colors.info} style={styles.urlIcon} />
                 <Text style={styles.urlText} numberOfLines={1}>
                   {publicLink}
                 </Text>
-              </View>
+              </XStack>
 
               {/* Botones de acción del enlace */}
-              <View style={styles.linkActions}>
+              <XStack style={styles.linkActions}>
                 <TouchableOpacity
                   activeOpacity={0.8}
                   onPress={handleCopyLink}
@@ -207,15 +207,15 @@ export function PublicCaptureModal({
                     Compartir Enlace
                   </Text>
                 </TouchableOpacity>
-              </View>
-            </View>
+              </XStack>
+            </Card>
 
             {/* Simulación Inmediata 1-Tap */}
             <View style={styles.testSection}>
-              <View style={styles.sectionHeader}>
+              <XStack style={styles.sectionHeader}>
                 <Ionicons name="flash" size={18} color={Colors.primary} />
                 <Text style={styles.sectionTitle}>Prueba de Sincronización Inmediata</Text>
-              </View>
+              </XStack>
               <Text style={styles.sectionDesc}>
                 Genera un lead de prueba con origen web y fotografía del inmueble cargada por el
                 cliente para verificar cómo entra en la etapa &quot;Nuevo Lead&quot;:
@@ -258,13 +258,13 @@ export function PublicCaptureModal({
 
             {/* Formulario Interactivo del Cliente */}
             {showSimulator && (
-              <View style={styles.simulatorCard}>
-                <View style={styles.clientFormBanner}>
+              <Card elevated={false} style={styles.simulatorCard}>
+                <XStack style={styles.clientFormBanner}>
                   <Ionicons name="phone-portrait-outline" size={16} color={Colors.info} />
                   <Text style={styles.clientFormBannerText}>
                     Así ve tu cliente el formulario web al hacer clic
                   </Text>
-                </View>
+                </XStack>
 
                 <Input
                   testID="web-sim-name-input"
@@ -323,7 +323,7 @@ export function PublicCaptureModal({
 
                 {/* Foto adjunta del cliente */}
                 <View style={styles.photoAttachmentBox}>
-                  <View style={styles.photoHeader}>
+                  <XStack style={styles.photoHeader}>
                     <Text style={styles.photoLabel}>Foto del espacio actual (Opcional)</Text>
                     <TouchableOpacity
                       onPress={() => setIncludePhoto(!includePhoto)}
@@ -336,15 +336,15 @@ export function PublicCaptureModal({
                       />
                       <Text style={styles.photoToggleText}>Adjuntar foto de muestra</Text>
                     </TouchableOpacity>
-                  </View>
+                  </XStack>
                   {includePhoto && (
-                    <View style={styles.photoPreviewRow}>
+                    <XStack style={styles.photoPreviewRow}>
                       <Image source={{ uri: sampleWebPhotoUrl }} style={styles.photoThumbnail} />
                       <View style={styles.photoInfo}>
                         <Text style={styles.photoFileName}>foto_espacio_cliente.jpg</Text>
                         <Text style={styles.photoSize}>740 KB · Comprimida para obra</Text>
                       </View>
-                    </View>
+                    </XStack>
                   )}
                 </View>
 
@@ -358,7 +358,7 @@ export function PublicCaptureModal({
                   icon={<Ionicons name="checkmark-done" size={20} color={Colors.textInverse} />}
                   style={styles.submitWebBtn}
                 />
-              </View>
+              </Card>
             )}
           </ScrollView>
         </View>

@@ -1,6 +1,7 @@
 // src/app/+html.tsx
 import { ScrollViewStyleReset } from 'expo-router/html';
 import React, { type PropsWithChildren } from 'react';
+import tamaguiConfig from '@/theme/tamagui';
 
 /**
  * Plantilla HTML raíz para Expo Router Web.
@@ -14,6 +15,7 @@ export default function Root({ children }: PropsWithChildren) {
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
         <ScrollViewStyleReset />
+        <style dangerouslySetInnerHTML={{ __html: tamaguiConfig.getCSS() }} />
         <style
           dangerouslySetInnerHTML={{
             __html: `
@@ -32,10 +34,8 @@ export default function Root({ children }: PropsWithChildren) {
           }}
         />
       </head>
-      <body>{children}{/* impeccable-live-start */}
-<script src="http://localhost:8401/live.js?token=6861d885-f32f-47f2-b7ec-04ae058e385a"></script>
-{/* impeccable-live-end */}
-</body>
+      <body>{children}</body>
     </html>
   );
 }
+

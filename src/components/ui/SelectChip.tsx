@@ -105,12 +105,12 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
   },
   chipSelected: {
-    backgroundColor: Colors.primary,
+    backgroundColor: Colors.primaryLight,
     borderColor: Colors.primary,
   },
   chipUnselected: {
     backgroundColor: Colors.surface,
-    borderColor: Colors.borderMedium,
+    borderColor: Colors.border,
   },
   iconContainer: {
     marginRight: Spacing.xs + 2,
@@ -120,9 +120,9 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   chipTextSelected: {
-    color: Colors.textInverse,
+    color: Colors.primaryHover,
   },
   chipTextUnselected: {
-    color: Colors.text,
+    color: Colors.textSecondary,
   },
 });

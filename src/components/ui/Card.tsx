@@ -9,9 +9,9 @@ export interface CardProps extends ViewProps {
   children: React.ReactNode;
 }
 
-export function Card({ elevated = true, style, children, ...props }: CardProps) {
+export function Card({ elevated = true, style, children, testID, ...props }: CardProps) {
   return (
-    <View style={[styles.card, elevated && Shadows.card, style]} {...props}>
+    <View testID={testID} style={[styles.card, elevated && Shadows.card, style]} {...props}>
       {children}
     </View>
   );

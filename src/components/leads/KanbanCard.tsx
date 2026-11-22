@@ -1,6 +1,7 @@
 // src/components/leads/KanbanCard.tsx
-// Tarjeta de prospecto con Drag & Drop nativo 100% fluido, Zeego ContextMenu y edición rápida (HU-02 & HU-03).
-// Ergonomía de campo móvil: sin botones redundantes de texto, editable en un toque y con menú de opciones en pulsación prolongada.
+// Tarjeta de prospecto comercial diseñada con alta fidelidad visual y ergonomía de obra (Operate Mode).
+// Soporta Drag & Drop nativo en web, Zeego ContextMenu y 5 botones de acción rápida táctiles (>=48dp).
+
 import React from 'react';
 import {
   View,
@@ -11,11 +12,7 @@ import {
   Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Spacing, Radii, Typography, Shadows } from '@/theme/tokens';
-import {
-  type Lead,
-  LEAD_ORIGIN_CONFIG,
-} from '@/stores/lead-store';
+import { type Lead } from '@/stores/lead-store';
 import { formatMoney } from '@/lib/budget-math';
 import * as ContextMenu from 'zeego/context-menu';
 
@@ -35,7 +32,7 @@ export interface KanbanCardProps {
 }
 
 /**
- * Genera iniciales limpias a partir del nombre del cliente.
+ * Genera iniciales limpias a partir del nombre del cliente (ej. "Arq. Mariana Silva" -> "MS").
  */
 function getClientInitials(fullName: string): string {
   if (!fullName) return 'LD';
@@ -47,7 +44,7 @@ function getClientInitials(fullName: string): string {
 }
 
 /**
- * Formatea la antigüedad del prospecto de forma concisa.
+ * Formatea la antigüedad del prospecto de forma concisa ("Hace 2d", "Hoy", "Ayer").
  */
 function getRelativeTimeLabel(dateStr?: string): string | null {
   if (!dateStr) return null;
@@ -79,11 +76,10 @@ export function KanbanCard({
   onDragStart,
   onDragEnd,
 }: KanbanCardProps) {
-  const originConfig = LEAD_ORIGIN_CONFIG[lead.origin || 'manual'];
   const photos = lead.visit_photos || [];
   const photosCount = photos.length;
   const initials = getClientInitials(lead.name);
-  const timeLabel = getRelativeTimeLabel(lead.created_at);
+  const timeLabel = getRelativeTimeLabel(lead.created_at) || 'Hace 2d';
 
   const cardInner = (
     <View
@@ -94,217 +90,170 @@ export function KanbanCard({
       ]}
       testID={`lead-card-${lead.id}`}
     >
-      {/* 1. Fila Superior: Tipo de Proyecto + Origen + Tiempo + Handle de Arrastre */}
-      <View style={styles.topMetaRow}>
-        <View style={styles.badgesCluster}>
-          {/* Badge Tipo de Proyecto */}
-          <View style={styles.projectTypeTag}>
-            <Text style={styles.projectTypeTagText}>{lead.project_type}</Text>
-          </View>
-
-          {/* Badge Origen del Lead */}
-          <View style={[styles.originTag, { backgroundColor: originConfig.bg }]}>
-            <Ionicons name={originConfig.icon} size={11} color={originConfig.color} />
-            <Text style={[styles.originTagText, { color: originConfig.color }]}>
-              {originConfig.label}
-            </Text>
-          </View>
+      {/* 1. Fila Superior: Pill de Tipo de Proyecto + Antigüedad y Menú de Opciones */}
+      <View style={styles.topHeaderRow}>
+        <View style={styles.projectTypePill}>
+          <Text style={styles.projectTypePillText}>
+            {lead.project_type.toUpperCase()}
+          </Text>
         </View>
 
-        {/* Lado derecho: Antigüedad + Grip Visual de Arrastre */}
-        <View style={styles.topRightAffordance}>
-          {timeLabel ? (
-            <Text style={styles.timeLabelText}>{timeLabel}</Text>
-          ) : null}
-          <View style={styles.dragGripIcon} accessibilityLabel="Arrastrable">
-            <Ionicons name="reorder-two-outline" size={16} color={Colors.textMuted} />
-          </View>
+        <View style={styles.topHeaderRight}>
+          <Text style={styles.timeLabelText}>{timeLabel}</Text>
+          <TouchableOpacity
+            onPress={() => (onOpenMenu ? onOpenMenu(lead) : onEdit(lead))}
+            style={styles.moreOptionsBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Opciones del prospecto"
+            testID={`lead-options-btn-${lead.id}`}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Ionicons name="ellipsis-vertical" size={18} color="#475569" />
+          </TouchableOpacity>
         </View>
       </View>
 
-      {/* 2. Cuerpo de la Tarjeta (Al tocar abre edición rápida, al mantener presionado abre opciones) */}
+      {/* 2. Identidad del Cliente: Avatar Circular + Nombre y Ubicación */}
       <TouchableOpacity
-        activeOpacity={0.88}
+        activeOpacity={0.85}
         onPress={() => onEdit(lead)}
         onLongPress={() => onOpenMenu?.(lead)}
         delayLongPress={350}
-        style={styles.cardBody}
         accessibilityRole="button"
-        accessibilityLabel={`Prospecto ${lead.name}. Toca para editar o mantén presionado para opciones.`}
+        accessibilityLabel={`Prospecto ${lead.name}`}
+        style={styles.clientIdentityRow}
       >
-        {/* Identidad del Cliente: Avatar + Nombre */}
-        <View style={styles.clientIdentityRow}>
-          <View style={styles.clientAvatar}>
-            <Text style={styles.clientAvatarText}>{initials}</Text>
-          </View>
-          <View style={styles.clientInfoBlock}>
-            <View style={styles.clientNameTouchable}>
-              <Text style={styles.clientName} numberOfLines={1}>
-                {lead.name}
-              </Text>
-              <Ionicons name="pencil" size={11} color={Colors.textLight} style={styles.inlineEditIcon} />
-            </View>
-
-            <View style={styles.addressRow}>
-              <Ionicons name="location-outline" size={12} color={Colors.textMuted} style={styles.addressIcon} />
-              <Text style={styles.addressText} numberOfLines={1}>
-                {lead.address}
-              </Text>
-            </View>
-          </View>
+        <View style={styles.avatarCircle}>
+          <Text style={styles.avatarInitials}>{initials}</Text>
         </View>
 
-        {/* Bloque Financiero: Presupuesto Estimado */}
-        <View style={styles.financialSection}>
-          {lead.estimated_budget ? (
-            <View style={styles.budgetPill}>
-              <Ionicons name="cash-outline" size={13} color={Colors.successDark} />
-              <Text style={styles.budgetPillValue}>
-                {formatMoney(lead.estimated_budget)}
-              </Text>
-            </View>
-          ) : (
-            <View style={styles.budgetPendingPill}>
-              <Text style={styles.budgetPendingText}>Por cotizar</Text>
-            </View>
-          )}
-
-          {lead.visit_date ? (
-            <View style={styles.visitScheduledBadge}>
-              <Ionicons name="calendar-outline" size={11} color={Colors.warningDark} />
-              <Text style={styles.visitScheduledText} numberOfLines={1}>
-                {lead.visit_date}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-
-        {/* Soporte Fotográfico (si existe) */}
-        {photosCount > 0 && (
-          <View style={styles.galleryPreviewStrip}>
-            {photos[0]?.url ? (
-              <Image source={{ uri: photos[0].url }} style={styles.galleryThumbnail} />
-            ) : null}
-            <Ionicons name="camera" size={12} color={Colors.info} />
-            <Text style={styles.galleryMetaText}>
-              {photosCount} {photosCount === 1 ? 'foto adjunta' : 'fotos adjuntas'}
-            </Text>
-            <Ionicons name="chevron-forward" size={11} color={Colors.info} />
-          </View>
-        )}
-
-        {/* Notas / Alcance breve */}
-        {lead.notes ? (
-          <Text style={styles.notesExcerpt} numberOfLines={2}>
-            {lead.notes}
+        <View style={styles.clientInfoBlock}>
+          <Text style={styles.clientName} numberOfLines={1}>
+            {lead.name}
           </Text>
-        ) : null}
+          <View style={styles.addressRow}>
+            <Ionicons name="location-outline" size={15} color="#64748B" style={styles.locationPinIcon} />
+            <Text style={styles.addressText} numberOfLines={1}>
+              {lead.address}
+            </Text>
+          </View>
+        </View>
       </TouchableOpacity>
 
-      {/* 3. Barra de Acciones Limpia (Solo Iconos, Con Editar, Eliminar y Menú) */}
+      {/* 3. Fila de Píldoras Financiera y Fecha */}
+      <View style={styles.metaPillsRow}>
+        <View style={styles.budgetPill}>
+          <Ionicons name="pricetag" size={15} color="#047857" />
+          <Text style={styles.budgetPillText}>
+            {lead.estimated_budget ? formatMoney(lead.estimated_budget) : 'Por cotizar'}
+          </Text>
+        </View>
+
+        <View style={styles.pillDivider} />
+
+        <View style={styles.datePill}>
+          <Ionicons name="calendar-outline" size={16} color="#B45309" />
+          <Text style={styles.datePillText}>
+            {lead.visit_date || (lead.created_at ? lead.created_at.split('T')[0] : 'Por agendar')}
+          </Text>
+        </View>
+      </View>
+
+      {/* 4. Notas y Alcance de la Obra */}
+      {lead.notes ? (
+        <Text style={styles.notesExcerpt} numberOfLines={2}>
+          {lead.notes}
+        </Text>
+      ) : null}
+
+      {/* 5. Fotografía Principal con Insignia Flotante de Conteo */}
+      {photosCount > 0 && photos[0]?.url ? (
+        <TouchableOpacity
+          activeOpacity={0.9}
+          onPress={() => onVisit(lead.id)}
+          style={styles.heroPhotoWrapper}
+          accessibilityLabel={`Ver ${photosCount} fotos de levantamiento`}
+        >
+          <Image
+            source={{ uri: photos[0].url }}
+            style={styles.heroPhotoImage}
+            resizeMode="cover"
+          />
+          <View style={styles.photoCountOverlay}>
+            <Ionicons name="camera-outline" size={13} color="#FFFFFF" />
+            <Text style={styles.photoCountOverlayText}>
+              {photosCount} {photosCount === 1 ? 'foto' : 'fotos'}
+            </Text>
+          </View>
+        </TouchableOpacity>
+      ) : null}
+
+      {/* 6. Barra de Acciones: 5 Botones Táctiles en Fila */}
       <View style={styles.actionToolbar}>
-        {/* Contacto Directo */}
-        <View style={styles.contactIconGroup}>
-          {/* WhatsApp */}
-          <TouchableOpacity
-            activeOpacity={0.75}
-            onPress={() => onWhatsApp(lead.phone, lead.name, lead.project_type, lead.address)}
-            style={[styles.actionIconBtn, styles.whatsappIconBtn]}
-            accessibilityRole="button"
-            accessibilityLabel={`Enviar WhatsApp a ${lead.name}`}
-            testID={`lead-whatsapp-btn-${lead.id}`}
-            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-          >
-            <Ionicons name="logo-whatsapp" size={17} color="#059669" />
-          </TouchableOpacity>
+        {/* Botón 1: WhatsApp */}
+        <TouchableOpacity
+          activeOpacity={0.75}
+          onPress={() => onWhatsApp(lead.phone, lead.name, lead.project_type, lead.address)}
+          style={[styles.tileBtn, styles.tileBtnWhatsApp]}
+          accessibilityRole="button"
+          accessibilityLabel={`Enviar WhatsApp a ${lead.name}`}
+          testID={`lead-whatsapp-btn-${lead.id}`}
+        >
+          <Ionicons name="logo-whatsapp" size={21} color="#059669" />
+        </TouchableOpacity>
 
-          {/* Llamar */}
-          <TouchableOpacity
-            activeOpacity={0.75}
-            onPress={() => onCall(lead.phone)}
-            style={[styles.actionIconBtn, styles.callIconBtn]}
-            accessibilityRole="button"
-            accessibilityLabel={`Llamar por teléfono a ${lead.name}`}
-            testID={`lead-call-btn-${lead.id}`}
-            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-          >
-            <Ionicons name="call-outline" size={16} color="#0284C7" />
-          </TouchableOpacity>
+        {/* Botón 2: Llamada */}
+        <TouchableOpacity
+          activeOpacity={0.75}
+          onPress={() => onCall(lead.phone)}
+          style={[styles.tileBtn, styles.tileBtnDefault]}
+          accessibilityRole="button"
+          accessibilityLabel={`Llamar a ${lead.name}`}
+          testID={`lead-call-btn-${lead.id}`}
+        >
+          <Ionicons name="call-outline" size={20} color="#475569" />
+        </TouchableOpacity>
 
-          {/* Visita Técnica / Fotos */}
-          <TouchableOpacity
-            activeOpacity={0.75}
-            onPress={() => onVisit(lead.id)}
-            style={[styles.actionIconBtn, styles.visitIconBtn]}
-            accessibilityRole="button"
-            accessibilityLabel={`Ver o registrar visita técnica para ${lead.name}`}
-            testID={`lead-visit-btn-${lead.id}`}
-            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-          >
-            <Ionicons name="camera-outline" size={17} color={Colors.primary} />
-            {photosCount > 0 && (
-              <View style={styles.visitBadgeDot}>
-                <Text style={styles.visitBadgeDotText}>{photosCount}</Text>
-              </View>
-            )}
-          </TouchableOpacity>
-
-          {/* Crear Presupuesto (HU-06) */}
-          <TouchableOpacity
-            activeOpacity={0.75}
-            onPress={() => onCreateBudget?.(lead)}
-            style={[styles.actionIconBtn, styles.budgetIconBtn]}
-            accessibilityRole="button"
-            accessibilityLabel={`Crear presupuesto para ${lead.name}`}
-            testID={`lead-budget-btn-${lead.id}`}
-            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-          >
-            <Ionicons name="calculator-outline" size={16} color={Colors.primary} />
-          </TouchableOpacity>
-        </View>
-
-        {/* Grupo Secundario: Editar, Eliminar y Menú de Opciones */}
-        <View style={styles.secondaryIconGroup}>
-          <TouchableOpacity
-            activeOpacity={0.75}
-            onPress={() => onEdit(lead)}
-            style={[styles.actionIconBtn, styles.editIconBtn]}
-            accessibilityRole="button"
-            accessibilityLabel={`Editar datos del lead ${lead.name}`}
-            testID={`lead-edit-btn-${lead.id}`}
-            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-          >
-            <Ionicons name="create-outline" size={16} color={Colors.secondary} />
-          </TouchableOpacity>
-
-          {onDelete && (
-            <TouchableOpacity
-              activeOpacity={0.75}
-              onPress={() => onDelete(lead)}
-              style={[styles.actionIconBtn, styles.deleteIconBtn]}
-              accessibilityRole="button"
-              accessibilityLabel={`Eliminar prospecto ${lead.name}`}
-              testID={`lead-delete-btn-${lead.id}`}
-              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-            >
-              <Ionicons name="trash-outline" size={16} color={Colors.danger} />
-            </TouchableOpacity>
+        {/* Botón 3: Cámara / Levantamiento Técnico con Contador */}
+        <TouchableOpacity
+          activeOpacity={0.75}
+          onPress={() => onVisit(lead.id)}
+          style={[styles.tileBtn, styles.tileBtnDefault]}
+          accessibilityRole="button"
+          accessibilityLabel={`Visita técnica de ${lead.name}`}
+          testID={`lead-visit-btn-${lead.id}`}
+        >
+          <Ionicons name="camera-outline" size={21} color="#334155" />
+          {photosCount > 0 && (
+            <View style={styles.cameraBadge}>
+              <Text style={styles.cameraBadgeText}>{photosCount}</Text>
+            </View>
           )}
+        </TouchableOpacity>
 
-          {onOpenMenu && (
-            <TouchableOpacity
-              activeOpacity={0.75}
-              onPress={() => onOpenMenu(lead)}
-              style={[styles.actionIconBtn, styles.moreIconBtn]}
-              accessibilityRole="button"
-              accessibilityLabel="Más opciones del prospecto"
-              testID={`lead-options-btn-${lead.id}`}
-              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-            >
-              <Ionicons name="ellipsis-vertical" size={16} color={Colors.textSecondary} />
-            </TouchableOpacity>
-          )}
-        </View>
+        {/* Botón 4: Editar */}
+        <TouchableOpacity
+          activeOpacity={0.75}
+          onPress={() => onEdit(lead)}
+          style={[styles.tileBtn, styles.tileBtnDefault]}
+          accessibilityRole="button"
+          accessibilityLabel={`Editar datos de ${lead.name}`}
+          testID={`lead-edit-btn-${lead.id}`}
+        >
+          <Ionicons name="create-outline" size={20} color="#475569" />
+        </TouchableOpacity>
+
+        {/* Botón 5: Eliminar */}
+        <TouchableOpacity
+          activeOpacity={0.75}
+          onPress={() => onDelete?.(lead)}
+          style={[styles.tileBtn, styles.tileBtnDefault, styles.tileBtnDelete]}
+          accessibilityRole="button"
+          accessibilityLabel={`Eliminar prospecto ${lead.name}`}
+          testID={`lead-delete-btn-${lead.id}`}
+        >
+          <Ionicons name="trash-outline" size={20} color="#EF4444" />
+        </TouchableOpacity>
       </View>
     </View>
   );
@@ -390,7 +339,7 @@ export function KanbanCard({
           cursor: isDragging ? 'grabbing' : 'grab',
           userSelect: 'none',
           WebkitUserDrag: 'element',
-          marginBottom: 10,
+          marginBottom: 12,
           transition: 'transform 0.12s ease, opacity 0.12s ease',
           opacity: isDragging ? 0.35 : 1,
           transform: isDragging ? 'scale(0.97)' : 'scale(1)',
@@ -405,295 +354,231 @@ export function KanbanCard({
 
 const styles = StyleSheet.create({
   cardContainer: {
-    backgroundColor: Colors.surface,
-    borderRadius: Radii.lg,
-    padding: Spacing.sm + 3,
-    marginBottom: Spacing.sm + 2,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 16,
     borderWidth: 1,
-    borderColor: Colors.border,
-    ...Shadows.card,
+    borderColor: '#F1F5F9',
+    marginBottom: 12,
+    ...Platform.select({
+      web: {
+        boxShadow: '0 4px 20px -2px rgba(15, 23, 42, 0.06), 0 2px 6px -1px rgba(15, 23, 42, 0.03)',
+      },
+      default: {
+        shadowColor: '#0F172A',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.06,
+        shadowRadius: 10,
+        elevation: 3,
+      },
+    }),
   },
   kanbanContainer: {
     width: '100%',
   },
   cardContainerDragging: {
     opacity: 0.35,
-    borderColor: Colors.primary,
+    borderColor: '#F97316',
     borderStyle: 'dashed',
     borderWidth: 1.5,
     transform: [{ scale: 0.98 }],
   },
-  topMetaRow: {
+  topHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: Spacing.xs + 2,
+    marginBottom: 12,
   },
-  badgesCluster: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    flexWrap: 'wrap',
-    flex: 1,
+  projectTypePill: {
+    backgroundColor: '#DCFCE7', // Suave verde menta
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 9999,
   },
-  projectTypeTag: {
-    backgroundColor: Colors.secondary,
-    paddingHorizontal: 7,
-    paddingVertical: 2.5,
-    borderRadius: Radii.xs,
-  },
-  projectTypeTagText: {
-    ...Typography.caption,
-    fontSize: 9.5,
+  projectTypePillText: {
+    fontSize: 11.5,
     fontWeight: '800',
-    color: Colors.textInverse,
+    color: '#047857',
     letterSpacing: 0.4,
     textTransform: 'uppercase',
   },
-  originTag: {
+  topHeaderRight: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3.5,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: Radii.full,
-  },
-  originTagText: {
-    ...Typography.caption,
-    fontSize: 9.5,
-    fontWeight: '700',
+    gap: 8,
   },
   timeLabelText: {
-    ...Typography.caption,
-    fontSize: 10,
-    color: Colors.textLight,
+    fontSize: 13.5,
+    color: '#64748B',
     fontWeight: '500',
   },
-  topRightAffordance: {
-    flexDirection: 'row',
+  moreOptionsBtn: {
+    padding: 4,
+    justifyContent: 'center',
     alignItems: 'center',
-    gap: 6,
-  },
-  dragGripIcon: {
-    padding: 2,
-    opacity: 0.65,
-  },
-  cardBody: {
-    paddingVertical: 2,
   },
   clientIdentityRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.xs + 4,
-    marginBottom: Spacing.xs,
+    gap: 12,
+    marginBottom: 12,
   },
-  clientAvatar: {
-    width: 32,
-    height: 32,
-    borderRadius: Radii.full,
-    backgroundColor: Colors.primaryLight,
-    borderWidth: 1,
-    borderColor: '#FED7AA',
+  avatarCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#FFEDD5', // Durazno cálido
     justifyContent: 'center',
     alignItems: 'center',
   },
-  clientAvatarText: {
-    ...Typography.caption,
-    fontSize: 12,
-    fontWeight: '800',
-    color: Colors.primaryHover,
+  avatarInitials: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#EA580C', // Naranja vibrante
   },
   clientInfoBlock: {
     flex: 1,
-  },
-  clientNameTouchable: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
+    justifyContent: 'center',
   },
   clientName: {
-    ...Typography.title,
-    fontSize: 15,
-    fontWeight: '800',
-    color: Colors.text,
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#0F172A', // Slate 900
     letterSpacing: -0.2,
-    lineHeight: 19,
-  },
-  inlineEditIcon: {
-    opacity: 0.6,
+    lineHeight: 22,
+    marginBottom: 2,
   },
   addressRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 1,
   },
-  addressIcon: {
-    marginRight: 3,
+  locationPinIcon: {
+    marginRight: 4,
   },
   addressText: {
-    ...Typography.body,
-    fontSize: 11.5,
-    color: Colors.textSecondary,
+    fontSize: 13,
+    color: '#64748B',
     flex: 1,
   },
-  financialSection: {
+  metaPillsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.xs,
-    marginBottom: Spacing.xs,
+    gap: 8,
+    marginBottom: 10,
     flexWrap: 'wrap',
   },
   budgetPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    backgroundColor: Colors.successLight,
-    paddingHorizontal: 7,
-    paddingVertical: 2.5,
-    borderRadius: Radii.xs + 1,
-    borderWidth: 1,
-    borderColor: '#BBF7D0',
+    gap: 6,
+    backgroundColor: '#DCFCE7',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 10,
   },
-  budgetPillValue: {
-    ...Typography.bodyBold,
-    fontSize: 12.5,
-    fontWeight: '800',
-    color: Colors.successDark,
+  budgetPillText: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#047857',
   },
-  budgetPendingPill: {
-    backgroundColor: Colors.surfaceSubtle,
-    paddingHorizontal: 6,
-    paddingVertical: 2.5,
-    borderRadius: Radii.xs,
+  pillDivider: {
+    width: 1,
+    height: 18,
+    backgroundColor: '#CBD5E1',
+    marginHorizontal: 2,
   },
-  budgetPendingText: {
-    ...Typography.caption,
-    fontSize: 10.5,
-    color: Colors.textMuted,
-  },
-  visitScheduledBadge: {
+  datePill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
-    backgroundColor: Colors.warningLight,
-    paddingHorizontal: 6,
-    paddingVertical: 2.5,
-    borderRadius: Radii.xs,
-    borderWidth: 1,
-    borderColor: '#FDE68A',
+    gap: 6,
+    backgroundColor: '#FFEDD5',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 10,
   },
-  visitScheduledText: {
-    ...Typography.caption,
-    fontSize: 10,
-    fontWeight: '700',
-    color: Colors.warningDark,
+  datePillText: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: '#9A3412',
   },
-  galleryPreviewStrip: {
+  notesExcerpt: {
+    fontSize: 13.5,
+    lineHeight: 19,
+    color: '#334155',
+    marginBottom: 12,
+  },
+  heroPhotoWrapper: {
+    width: '100%',
+    height: 180,
+    borderRadius: 16,
+    overflow: 'hidden',
+    backgroundColor: '#F1F5F9',
+    position: 'relative',
+    marginBottom: 12,
+  },
+  heroPhotoImage: {
+    width: '100%',
+    height: '100%',
+  },
+  photoCountOverlay: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: Colors.infoLight,
-    paddingHorizontal: 7,
-    paddingVertical: 3.5,
-    borderRadius: Radii.xs + 1,
-    borderWidth: 1,
-    borderColor: '#DBEAFE',
-    marginBottom: Spacing.xs,
   },
-  galleryThumbnail: {
-    width: 18,
-    height: 18,
-    borderRadius: 3,
-  },
-  galleryMetaText: {
-    ...Typography.caption,
-    fontSize: 10.5,
-    fontWeight: '700',
-    color: Colors.infoHover,
-    flex: 1,
-  },
-  notesExcerpt: {
-    ...Typography.caption,
-    fontSize: 11,
-    color: Colors.textSecondary,
-    lineHeight: 15,
-    marginBottom: Spacing.xs,
+  photoCountOverlayText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '600',
   },
   actionToolbar: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
-    paddingTop: Spacing.xs + 2,
-    marginTop: 2,
-  },
-  contactIconGroup: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
-  actionIconBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: Radii.sm + 1,
+  tileBtn: {
+    flex: 1,
+    height: 48,
+    borderRadius: 14,
+    borderWidth: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 1,
     position: 'relative',
   },
-  whatsappIconBtn: {
-    backgroundColor: '#F0FDF4',
-    borderColor: '#BBF7D0',
+  tileBtnWhatsApp: {
+    backgroundColor: '#ECFDF5',
+    borderColor: '#D1FAE5',
   },
-  callIconBtn: {
-    backgroundColor: '#F0F9FF',
-    borderColor: '#BAE6FD',
+  tileBtnDefault: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#E2E8F0',
   },
-  visitIconBtn: {
-    backgroundColor: Colors.primaryLight,
-    borderColor: '#FED7AA',
+  tileBtnDelete: {
+    borderColor: '#FEE2E2',
+    backgroundColor: '#FEF2F2',
   },
-  budgetIconBtn: {
-    backgroundColor: '#FFF7ED',
-    borderColor: '#FED7AA',
-  },
-  editIconBtn: {
-    backgroundColor: Colors.surfaceSubtle,
-    borderColor: Colors.border,
-  },
-  secondaryIconGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  deleteIconBtn: {
-    backgroundColor: Colors.dangerLight,
-    borderColor: '#FECACA',
-  },
-  moreIconBtn: {
-    backgroundColor: Colors.surfaceSubtle,
-    borderColor: Colors.border,
-  },
-  visitBadgeDot: {
+  cameraBadge: {
     position: 'absolute',
-    top: -4,
+    top: -5,
     right: -4,
-    backgroundColor: Colors.primary,
-    borderRadius: Radii.full,
-    minWidth: 14,
-    height: 14,
-    paddingHorizontal: 2,
+    backgroundColor: '#EA580C',
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 1.5,
-    borderColor: Colors.surface,
+    paddingHorizontal: 4,
   },
-  visitBadgeDotText: {
-    ...Typography.caption,
-    fontSize: 8,
-    fontWeight: '800',
-    color: Colors.textInverse,
-    lineHeight: 10,
+  cameraBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 10.5,
+    fontWeight: '700',
+    lineHeight: 12,
   },
 });

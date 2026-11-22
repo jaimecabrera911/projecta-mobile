@@ -11,8 +11,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography, Shadows } from '@/theme/tokens';
-import { Input } from '@/components/ui/Input';
-import { Button } from '@/components/ui/Button';
+import { Input, Button, Badge, XStack, YStack } from '@/components/ui';
 import {
   type Lead,
   type LeadStage,
@@ -70,13 +69,13 @@ export function StagePickerModal({
         >
           <View style={styles.indicator} />
 
-          <View style={styles.header}>
-            <View style={styles.headerTitles}>
+          <XStack style={styles.header}>
+            <YStack style={styles.headerTitles}>
               <Text style={styles.title}>Mover Etapa del Prospecto</Text>
               <Text style={styles.subtitle} numberOfLines={1}>
                 {lead.name} · {lead.project_type}
               </Text>
-            </View>
+            </YStack>
             <TouchableOpacity
               onPress={onClose}
               style={styles.closeBtn}
@@ -86,7 +85,7 @@ export function StagePickerModal({
             >
               <Ionicons name="close" size={24} color={Colors.text} />
             </TouchableOpacity>
-          </View>
+          </XStack>
 
           <ScrollView style={styles.stageList} showsVerticalScrollIndicator={false}>
             {(Object.keys(LEAD_STAGES_CONFIG) as LeadStage[]).map((stageKey) => {
@@ -107,15 +106,13 @@ export function StagePickerModal({
                   testID={`stage-option-${stageKey}`}
                 >
                   <View style={styles.stageItemContent}>
-                    <View style={styles.stageTitleRow}>
+                    <XStack style={styles.stageTitleRow}>
                       <View style={[styles.colorDot, { backgroundColor: conf.color }]} />
                       <Text style={styles.stageLabel}>{conf.label}</Text>
                       {isCurrent && (
-                        <View style={styles.currentBadge}>
-                          <Text style={styles.currentBadgeText}>ACTUAL</Text>
-                        </View>
+                        <Badge label="ACTUAL" variant="primary" size="sm" />
                       )}
-                    </View>
+                    </XStack>
                     <Text style={styles.stageDesc}>{conf.description}</Text>
                   </View>
 
@@ -130,9 +127,9 @@ export function StagePickerModal({
 
             {/* Motivo de pérdida si selecciona 'lost' */}
             {currentStage === 'lost' && (
-              <View style={styles.lostSection}>
+              <YStack style={styles.lostSection}>
                 <Text style={styles.lostTitle}>Motivo de la pérdida (Opcional):</Text>
-                <View style={styles.lostOptionsWrap}>
+                <XStack style={styles.lostOptionsWrap}>
                   {lostReasonOptions.map((reason) => (
                     <TouchableOpacity
                       key={reason}
@@ -152,19 +149,19 @@ export function StagePickerModal({
                       </Text>
                     </TouchableOpacity>
                   ))}
-                </View>
+                </XStack>
                 <Input
                   label="O especifica otro motivo"
                   value={lostReason}
                   onChangeText={setLostReason}
                   placeholder="Ej: Inmueble en sucesión"
                 />
-              </View>
+              </YStack>
             )}
           </ScrollView>
 
           {/* Botón de confirmar */}
-          <View style={styles.footer}>
+          <YStack style={styles.footer}>
             <Button
               testID="stage-picker-confirm-btn"
               label="Guardar Cambio de Etapa"
@@ -174,7 +171,7 @@ export function StagePickerModal({
               onPress={handleConfirm}
               icon={<Ionicons name="checkmark-circle" size={20} color={Colors.textInverse} />}
             />
-          </View>
+          </YStack>
         </TouchableOpacity>
       </TouchableOpacity>
     </Modal>

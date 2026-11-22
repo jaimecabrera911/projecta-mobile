@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography, Shadows } from '@/theme/tokens';
-import { Badge } from '@/components/ui/Badge';
+import { Badge, XStack, YStack } from '@/components/ui';
 import { type Lead, LEAD_STAGES_CONFIG } from '@/stores/lead-store';
 import { formatMoney } from '@/lib/budget-math';
 
@@ -55,17 +55,17 @@ export function LeadActionMenuModal({
       <TouchableWithoutFeedback onPress={onClose}>
         <View style={styles.overlay} testID={`${testID}-overlay`}>
           <TouchableWithoutFeedback>
-            <View style={styles.sheetCard} testID={`${testID}-card`}>
+            <YStack style={styles.sheetCard} testID={`${testID}-card`}>
               {/* Barra superior de arrastre / Handle */}
               <View style={styles.dragHandle} />
 
               {/* Cabecera del Prospecto */}
-              <View style={styles.header}>
+              <XStack style={styles.header}>
                 <View style={{ flex: 1, marginRight: Spacing.sm }}>
                   <Text style={styles.leadName} numberOfLines={1}>
                     {lead.name}
                   </Text>
-                  <View style={styles.metaRow}>
+                  <XStack style={styles.metaRow}>
                     <Text style={styles.projectType}>{lead.project_type}</Text>
                     {lead.estimated_budget ? (
                       <>
@@ -73,19 +73,19 @@ export function LeadActionMenuModal({
                         <Text style={styles.budgetValue}>{formatMoney(lead.estimated_budget)}</Text>
                       </>
                     ) : null}
-                  </View>
+                  </XStack>
                 </View>
 
                 <Badge
                   label={stageConfig.label}
                   variant="primary"
                 />
-              </View>
+              </XStack>
 
               <View style={styles.divider} />
 
               {/* Lista de Acciones Rápidas */}
-              <View style={styles.actionsList}>
+              <YStack style={styles.actionsList}>
                 {/* 1. Editar Datos del Lead */}
                 <TouchableOpacity
                   style={styles.actionItem}
@@ -221,7 +221,7 @@ export function LeadActionMenuModal({
                   </View>
                   <Ionicons name="chevron-forward" size={16} color={Colors.danger} />
                 </TouchableOpacity>
-              </View>
+              </YStack>
 
               {/* Botón Cerrar */}
               <TouchableOpacity
@@ -232,7 +232,7 @@ export function LeadActionMenuModal({
               >
                 <Text style={styles.cancelBtnText}>Cancelar</Text>
               </TouchableOpacity>
-            </View>
+            </YStack>
           </TouchableWithoutFeedback>
         </View>
       </TouchableWithoutFeedback>

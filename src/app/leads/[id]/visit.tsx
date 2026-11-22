@@ -15,8 +15,7 @@ import {
 import { useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography, Shadows } from '@/theme/tokens';
-import { Button } from '@/components/ui/Button';
-import { Toast } from '@/components/ui/Toast';
+import { Button, Toast, Badge, Card, XStack, YStack } from '@/components/ui';
 import { TenTapNotesEditor, type TenTapNotesEditorRef } from '@/components/ui/TenTapNotesEditor';
 import { DatePickerModal, formatReadableDate } from '@/components/ui/DatePickerModal';
 import { useLeadStore, type VisitPhoto } from '@/stores/lead-store';
@@ -120,7 +119,7 @@ export default function TechnicalVisitScreen() {
   return (
     <View style={styles.container}>
       {/* 1. Cabecera Moderna con Botón Volver y Guardar Rápido */}
-      <View style={styles.header}>
+      <XStack style={styles.header}>
         <TouchableOpacity
           onPress={() => safeBack('/(tabs)')}
           style={styles.backBtn}
@@ -132,12 +131,12 @@ export default function TechnicalVisitScreen() {
           <Ionicons name="arrow-back" size={22} color={Colors.text} />
         </TouchableOpacity>
 
-        <View style={styles.headerTitleGroup}>
+        <YStack style={styles.headerTitleGroup}>
           <Text style={styles.headerTitle}>Levantamiento Técnico</Text>
           <Text style={styles.headerSubtitle} numberOfLines={1}>
             {lead.name} · {lead.project_type}
           </Text>
-        </View>
+        </YStack>
 
         <TouchableOpacity
           onPress={handleSaveVisit}
@@ -149,28 +148,30 @@ export default function TechnicalVisitScreen() {
           <Ionicons name="checkmark-done" size={18} color={Colors.textInverse} />
           <Text style={styles.headerSaveBtnText}>Guardar</Text>
         </TouchableOpacity>
-      </View>
+      </XStack>
 
       {/* 2. Tarjeta Resumen Compacta del Prospecto y Selector de Fecha */}
-      <View style={styles.leadSummaryCard}>
+      <Card elevated={false} style={styles.leadSummaryCard}>
         <View style={styles.leadMainInfo}>
-          <View style={styles.leadHeaderRow}>
-            <View style={styles.projectTypeBadge}>
-              <Ionicons name="construct" size={12} color={Colors.primary} />
-              <Text style={styles.projectTypeText}>{lead.project_type}</Text>
-            </View>
-            <View style={styles.leadContactRow}>
+          <XStack style={styles.leadHeaderRow}>
+            <Badge
+              label={lead.project_type}
+              variant="primary"
+              size="sm"
+              icon={<Ionicons name="construct" size={12} color={Colors.primary} />}
+            />
+            <XStack style={styles.leadContactRow}>
               <Ionicons name="call-outline" size={13} color={Colors.infoSky} />
               <Text style={styles.leadPhoneText}>{lead.phone}</Text>
-            </View>
-          </View>
+            </XStack>
+          </XStack>
 
-          <View style={styles.leadAddressRow}>
+          <XStack style={styles.leadAddressRow}>
             <Ionicons name="location-outline" size={14} color={Colors.textSecondary} />
             <Text style={styles.leadAddressText} numberOfLines={1}>
               {lead.address}
             </Text>
-          </View>
+          </XStack>
         </View>
 
         {/* Fila Integrada de Fecha Programada con Acceso a Calendario */}
@@ -195,7 +196,7 @@ export default function TechnicalVisitScreen() {
             </View>
           </TouchableOpacity>
 
-          <View style={styles.dateQuickPresetsRow}>
+          <XStack style={styles.dateQuickPresetsRow}>
             <TouchableOpacity
               onPress={() => handleSetQuickDate(0)}
               style={[styles.quickDatePill, visitDate === todayStr && styles.quickDatePillActive]}
@@ -222,12 +223,12 @@ export default function TechnicalVisitScreen() {
               <Ionicons name="calendar" size={13} color={Colors.primary} />
               <Text style={styles.calendarPillText}>Abrir Calendario</Text>
             </TouchableOpacity>
-          </View>
+          </XStack>
         </View>
-      </View>
+      </Card>
 
       {/* 3. Control Segmentado de Pestañas (Operate Mode >= 48dp) */}
-      <View style={styles.tabBarContainer}>
+      <XStack style={styles.tabBarContainer}>
         <TouchableOpacity
           onPress={() => setActiveTab('notes')}
           style={[styles.segmentTab, activeTab === 'notes' && styles.segmentTabActive]}
@@ -261,14 +262,14 @@ export default function TechnicalVisitScreen() {
             Fotos de Obra
           </Text>
           {photoCount > 0 && (
-            <View style={[styles.photoCounterBadge, activeTab === 'photos' && styles.photoCounterBadgeActive]}>
-              <Text style={[styles.photoCounterText, activeTab === 'photos' && styles.photoCounterTextActive]}>
-                {photoCount}
-              </Text>
-            </View>
+            <Badge
+              label={String(photoCount)}
+              variant={activeTab === 'photos' ? 'primary' : 'neutral'}
+              size="sm"
+            />
           )}
         </TouchableOpacity>
-      </View>
+      </XStack>
 
       {/* 4. Contenido Dinámico por Pestaña */}
       <ScrollView

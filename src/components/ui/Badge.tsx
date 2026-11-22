@@ -4,15 +4,27 @@ import { View, Text, StyleSheet, type StyleProp, type ViewStyle, type TextStyle 
 import { Colors, Spacing, Radii, Typography } from '@/theme/tokens';
 
 export type BadgeVariant = 'primary' | 'secondary' | 'success' | 'warning' | 'danger' | 'neutral';
+export type BadgeSize = 'sm' | 'md' | 'lg';
 
 export interface BadgeProps {
   label: string;
   variant?: BadgeVariant;
+  size?: BadgeSize;
+  icon?: React.ReactNode;
   style?: StyleProp<ViewStyle>;
   textStyle?: StyleProp<TextStyle>;
+  testID?: string;
 }
 
-export function Badge({ label, variant = 'neutral', style, textStyle }: BadgeProps) {
+export function Badge({
+  label,
+  variant = 'neutral',
+  size = 'md',
+  icon,
+  style,
+  textStyle,
+  testID,
+}: BadgeProps) {
   const getContainerStyle = (): StyleProp<ViewStyle> => {
     switch (variant) {
       case 'primary':
@@ -49,19 +61,60 @@ export function Badge({ label, variant = 'neutral', style, textStyle }: BadgePro
     }
   };
 
+  const getSizeStyle = (): StyleProp<ViewStyle> => {
+    switch (size) {
+      case 'sm':
+        return styles.sizeSm;
+      case 'lg':
+        return styles.sizeLg;
+      case 'md':
+      default:
+        return styles.sizeMd;
+    }
+  };
+
+  const getSizeTextStyle = (): StyleProp<TextStyle> => {
+    switch (size) {
+      case 'sm':
+        return styles.textSizeSm;
+      case 'lg':
+        return styles.textSizeLg;
+      case 'md':
+      default:
+        return styles.textSizeMd;
+    }
+  };
+
   return (
-    <View style={[styles.badge, getContainerStyle(), style]}>
-      <Text style={[styles.text, getTextStyle(), textStyle]}>{label}</Text>
+    <View testID={testID} style={[styles.badge, getSizeStyle(), getContainerStyle(), style]}>
+      {icon ? <View style={styles.iconWrap}>{icon}</View> : null}
+      <Text style={[styles.text, getSizeTextStyle(), getTextStyle(), textStyle]}>{label}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   badge: {
-    paddingHorizontal: Spacing.sm + 2,
-    paddingVertical: 3,
+    flexDirection: 'row',
     borderRadius: Radii.full,
     alignSelf: 'flex-start',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  sizeSm: {
+    paddingHorizontal: Spacing.xs + 3,
+    paddingVertical: 2,
+  },
+  sizeMd: {
+    paddingHorizontal: Spacing.sm + 2,
+    paddingVertical: 3,
+  },
+  sizeLg: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+  },
+  iconWrap: {
+    marginRight: 4,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -70,6 +123,18 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     textTransform: 'uppercase',
     letterSpacing: 0.3,
+  },
+  textSizeSm: {
+    fontSize: 10,
+    lineHeight: 13,
+  },
+  textSizeMd: {
+    fontSize: 11,
+    lineHeight: 14,
+  },
+  textSizeLg: {
+    fontSize: 12,
+    lineHeight: 16,
   },
   containerPrimary: {
     backgroundColor: Colors.primaryLight,
@@ -99,7 +164,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.dangerLight,
   },
   textDanger: {
-    color: Colors.danger,
+    color: Colors.dangerDark,
   },
   containerNeutral: {
     backgroundColor: Colors.surfaceSubtle,

@@ -10,9 +10,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Typography } from '@/theme/tokens';
-import { Input } from '@/components/ui/Input';
-import { Button } from '@/components/ui/Button';
-import { SelectChip } from '@/components/ui/SelectChip';
+import { Input, Button, SelectChip, XStack, YStack } from '@/components/ui';
 import { useLeadStore, type Lead, type LeadOrigin } from '@/stores/lead-store';
 import { safeBack } from '@/lib/navigation';
 
@@ -83,13 +81,13 @@ export default function NewLeadModal() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <View style={styles.titleGroup}>
+      <XStack style={styles.header}>
+        <YStack style={styles.titleGroup}>
           <Text style={styles.title}>Captura Rápida de Lead</Text>
           <Text style={styles.subtitle}>
             Registra un nuevo contacto en obra en menos de 15 segundos
           </Text>
-        </View>
+        </YStack>
         <TouchableOpacity
           onPress={() => safeBack('/(tabs)')}
           style={styles.closeBtn}
@@ -99,7 +97,7 @@ export default function NewLeadModal() {
         >
           <Ionicons name="close" size={24} color={Colors.text} />
         </TouchableOpacity>
-      </View>
+      </XStack>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         {/* Campo 1: Nombre */}
