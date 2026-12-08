@@ -10,7 +10,13 @@ import {
   Platform,
   KeyboardAvoidingView,
 } from 'react-native';
-import { RichText, Toolbar, useEditorBridge } from '@10play/tentap-editor';
+import {
+  CoreBridge,
+  RichText,
+  TenTapStartKit,
+  Toolbar,
+  useEditorBridge,
+} from '@10play/tentap-editor';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography, Shadows } from '@/theme/tokens';
 
@@ -25,6 +31,29 @@ export interface TenTapNotesEditorProps {
   minHeight?: number;
   testID?: string;
 }
+
+const EDITOR_CUSTOM_CSS = `
+  #root div .ProseMirror,
+  .ProseMirror {
+    box-sizing: border-box;
+    padding: ${Spacing.lg}px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: ${Typography.body.fontSize}px;
+    line-height: ${Typography.body.lineHeight}px;
+    color: ${Colors.text};
+  }
+  .ProseMirror > :first-child {
+    margin-top: 0;
+  }
+  .ProseMirror > :last-child {
+    margin-bottom: 0;
+  }
+`;
+
+const EDITOR_BRIDGE_EXTENSIONS = [
+  ...TenTapStartKit,
+  CoreBridge.configureCSS(EDITOR_CUSTOM_CSS),
+];
 
 /**
  * Convierte texto plano a HTML seguro si no contiene etiquetas HTML
@@ -60,6 +89,7 @@ export const TenTapNotesEditor = forwardRef<TenTapNotesEditorRef, TenTapNotesEdi
       autofocus: false,
       avoidIosKeyboard: true,
       initialContent: formattedInitial,
+      bridgeExtensions: EDITOR_BRIDGE_EXTENSIONS,
     });
 
     useImperativeHandle(ref, () => ({

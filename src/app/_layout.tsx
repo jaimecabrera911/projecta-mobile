@@ -1,23 +1,27 @@
 // src/app/_layout.tsx
-// Raíz de navegación de ObraFlow Mobile (Expo Router).
+// Raíz de navegación de ObraFlow Mobile (Expo Router SDK 58) con protección de dashboard por JWT.
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Platform, StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { TamaguiProvider } from 'tamagui';
+import { AuthLoadingView } from '@/components/auth/AuthLoadingView';
+import { useAuthStore } from '@/stores/auth-store';
 import tamaguiConfig from '@/theme/tamagui';
 import { Colors } from '@/theme/tokens';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
-  useEffect(() => {
-    // Esconder splash screen una vez montada la app
-    SplashScreen.hideAsync().catch(() => {});
+  const isHydrated = useAuthStore((s) => s.isHydrated);
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const bootstrapSession = useAuthStore((s) => s.bootstrapSession);
+  const hasBootstrappedRef = useRef(false);
 
-    // Inyectar reset CSS global y estilos de Zeego / Radix Menu en entorno web
+  // Inyectar reset CSS global y estilos de Zeego / Radix Menu en entorno web
+  useEffect(() => {
     if (Platform.OS === 'web' && typeof document !== 'undefined') {
       const styleId = 'obraflow-input-reset';
       if (!document.getElementById(styleId)) {
@@ -88,73 +92,128 @@ export default function RootLayout() {
             background-color: #fee2e2 !important;
             color: #b91c1c !important;
           }
+
+          [data-radix-collection-item][data-disabled] {
+            opacity: 0.45 !important;
+            cursor: not-allowed !important;
+            pointer-events: none !important;
+          }
         `;
         document.head.appendChild(style);
       }
     }
   }, []);
 
+  // Hidratar y validar sesión contra /auth/me o /auth/refresh
+  useEffect(() => {
+    if (!isHydrated) return;
+
+    SplashScreen.hideAsync().catch(() => {});
+
+    if (!hasBootstrappedRef.current) {
+      hasBootstrappedRef.current = true;
+      bootstrapSession().catch(() => {});
+    }
+  }, [isHydrated, bootstrapSession]);
+
   return (
     <TamaguiProvider config={tamaguiConfig} defaultTheme="light">
       <GestureHandlerRootView style={styles.container}>
-        <StatusBar style="dark" />
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: Colors.background },
-          }}
-        >
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen
-            name="leads/new"
-            options={{
-              presentation: 'modal',
+        <StatusBar style={isHydrated && !isAuthenticated ? 'light' : 'dark'} />
+        {!isHydrated ? (
+          <AuthLoadingView message="Iniciando ObraFlow..." testID="root-hydration-loading" />
+        ) : (
+          <Stack
+            screenOptions={{
               headerShown: false,
+              contentStyle: { backgroundColor: Colors.background },
             }}
-          />
-          <Stack.Screen
-            name="leads/[id]/visit"
-            options={{
-              presentation: 'card',
-              headerShown: false,
-            }}
-          />
-          <Stack.Screen
-            name="expenses/new"
-            options={{
-              presentation: 'modal',
-              headerShown: false,
-            }}
-          />
-          <Stack.Screen
-            name="budgets/[id]"
-            options={{
-              presentation: 'card',
-              headerShown: false,
-            }}
-          />
-          <Stack.Screen
-            name="change-orders/new"
-            options={{
-              presentation: 'modal',
-              headerShown: false,
-            }}
-          />
-          <Stack.Screen
-            name="proposals/[id]"
-            options={{
-              presentation: 'card',
-              headerShown: false,
-            }}
-          />
-          <Stack.Screen
-            name="portal/[id]"
-            options={{
-              presentation: 'card',
-              headerShown: false,
-            }}
-          />
-        </Stack>
+          >
+            {/* Rutas públicas de autenticación */}
+            <Stack.Protected guard={!isAuthenticated} redirectTo="/(tabs)">
+              <Stack.Screen name="login" options={{ headerShown: false }} />
+            </Stack.Protected>
+
+            {/* Rutas protegidas del Dashboard y Módulos Operativos */}
+            <Stack.Protected guard={isAuthenticated} redirectTo="/login">
+              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+              <Stack.Screen
+                name="leads/new"
+                options={{
+                  presentation: 'modal',
+                  headerShown: false,
+                }}
+              />
+              <Stack.Screen
+                name="leads/[id]/visit"
+                options={{
+                  presentation: 'card',
+                  headerShown: false,
+                }}
+              />
+              <Stack.Screen
+                name="expenses/new"
+                options={{
+                  presentation: 'modal',
+                  headerShown: false,
+                }}
+              />
+              <Stack.Screen
+                name="budgets/[id]"
+                options={{
+                  presentation: 'card',
+                  headerShown: false,
+                }}
+              />
+              <Stack.Screen
+                name="change-orders/new"
+                options={{
+                  presentation: 'modal',
+                  headerShown: false,
+                }}
+              />
+              <Stack.Screen
+                name="proposals/[id]"
+                options={{
+                  presentation: 'card',
+                  headerShown: false,
+                }}
+              />
+              <Stack.Screen name="designs/index" options={{ headerShown: false }} />
+              <Stack.Screen name="designs/catalog" options={{ headerShown: false }} />
+              <Stack.Screen name="designs/[id]/index" options={{ headerShown: false }} />
+              <Stack.Screen name="designs/[id]/approval" options={{ headerShown: false }} />
+              <Stack.Screen name="designs/[id]/space/[spaceId]" options={{ headerShown: false }} />
+              <Stack.Screen name="clients/index" options={{ headerShown: false }} />
+              <Stack.Screen name="clients/[id]" options={{ headerShown: false }} />
+            </Stack.Protected>
+
+            {/* Portal público del cliente sin contraseña (RN-007) */}
+            <Stack.Screen
+              name="portal/[id]"
+              options={{
+                presentation: 'card',
+                headerShown: false,
+              }}
+            />
+
+            {/* Rutas públicas para aceptar invitaciones (nuevo usuario o usuario existente) */}
+            <Stack.Screen
+              name="invitaciones/index"
+              options={{
+                presentation: 'card',
+                headerShown: false,
+              }}
+            />
+            <Stack.Screen
+              name="invitaciones/[token]"
+              options={{
+                presentation: 'card',
+                headerShown: false,
+              }}
+            />
+          </Stack>
+        )}
       </GestureHandlerRootView>
     </TamaguiProvider>
   );

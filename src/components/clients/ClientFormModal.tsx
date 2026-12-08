@@ -1,0 +1,497 @@
+// src/components/clients/ClientFormModal.tsx
+// Modal reutilizable para crear o editar un cliente del CRM (/crm/clients).
+import React, { useState } from 'react';
+import {
+  Modal,
+  View,
+  Text,
+  TouchableOpacity,
+  ScrollView,
+  StyleSheet,
+  KeyboardAvoidingView,
+  Platform,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import type {
+  BranchItem,
+  CreateClientRequest,
+  CrmClient,
+  UpdateClientRequest,
+} from '@/lib/crm-api';
+import { getCrmErrorMessage } from '@/stores/crm-store';
+import { Colors, Radii, Spacing, Typography } from '@/theme/tokens';
+import { Button, Input, XStack } from '@/components/ui';
+
+export interface ClientFormModalProps {
+  visible: boolean;
+  client: CrmClient | null;
+  branches: BranchItem[];
+  onClose: () => void;
+  onCreate: (payload: CreateClientRequest) => Promise<unknown>;
+  onUpdate: (id: string, payload: UpdateClientRequest) => Promise<unknown>;
+}
+
+function ClientFormContent({
+  client,
+  branches,
+  onClose,
+  onCreate,
+  onUpdate,
+}: Omit<ClientFormModalProps, 'visible'>) {
+  const isEditing = Boolean(client);
+  const defaultBranchId =
+    client?.branchId ||
+    branches.find((b) => b.isDefault)?.id ||
+    branches[0]?.id ||
+    '';
+
+  const [name, setName] = useState(client?.name || '');
+  const [branchId, setBranchId] = useState(defaultBranchId);
+  const [taxId, setTaxId] = useState(client?.taxId || '');
+  const [phone, setPhone] = useState(client?.phone || '');
+  const [email, setEmail] = useState(client?.email || '');
+  const [address, setAddress] = useState(client?.address || '');
+  const [city, setCity] = useState(client?.city || '');
+  const [notes, setNotes] = useState(client?.notes || '');
+
+  // Contacto principal opcional al crear cliente nuevo
+  const [contactName, setContactName] = useState('');
+  const [contactJobTitle, setContactJobTitle] = useState('');
+
+  const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const handleSubmit = async () => {
+    const cleanName = name.trim();
+    if (cleanName.length < 2) {
+      setErrorMsg('El nombre del cliente debe tener al menos 2 caracteres.');
+      return;
+    }
+
+    setSaving(true);
+    setErrorMsg('');
+
+    try {
+      if (isEditing && client) {
+        const payload: UpdateClientRequest = {
+          ...(branchId ? { branchId } : {}),
+          name: cleanName,
+          taxId: taxId.trim() || null,
+          phone: phone.trim() || null,
+          email: email.trim() || null,
+          address: address.trim() || null,
+          city: city.trim() || null,
+          notes: notes.trim() || null,
+        };
+        await onUpdate(client.id, payload);
+      } else {
+        const cleanContact = contactName.trim();
+        const contacts = cleanContact
+          ? [
+              {
+                name: cleanContact,
+                jobTitle: contactJobTitle.trim() || null,
+                phone: phone.trim() || null,
+                email: email.trim() || null,
+                isPrimary: true,
+              },
+            ]
+          : phone.trim() || email.trim()
+          ? [
+              {
+                name: cleanName,
+                phone: phone.trim() || null,
+                email: email.trim() || null,
+                isPrimary: true,
+              },
+            ]
+          : [];
+
+        const payload: CreateClientRequest = {
+          ...(branchId ? { branchId } : {}),
+          name: cleanName,
+          taxId: taxId.trim() || null,
+          phone: phone.trim() || null,
+          email: email.trim() || null,
+          address: address.trim() || null,
+          city: city.trim() || null,
+          notes: notes.trim() || null,
+          contacts,
+        };
+        await onCreate(payload);
+      }
+      onClose();
+    } catch (err) {
+      setErrorMsg(
+        getCrmErrorMessage(
+          err,
+          isEditing ? 'No se pudo actualizar el cliente.' : 'No se pudo crear el cliente.'
+        )
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      style={styles.keyboardWrap}
+    >
+      <View style={styles.sheet} testID="client-form-modal">
+        <XStack style={styles.header}>
+          <XStack style={styles.headerLeft}>
+            <View style={styles.iconBadge}>
+              <Ionicons
+                name={isEditing ? 'create-outline' : 'person-add-outline'}
+                size={20}
+                color={Colors.primaryHover}
+              />
+            </View>
+            <View style={styles.headerTitles}>
+              <Text style={styles.title}>
+                {isEditing ? 'Editar Cliente' : 'Nuevo Cliente'}
+              </Text>
+              <Text style={styles.subtitle}>
+                {isEditing
+                  ? 'Actualiza los datos comerciales y de contacto'
+                  : 'Registra un cliente en el directorio de tu empresa'}
+              </Text>
+            </View>
+          </XStack>
+
+          <TouchableOpacity
+            onPress={onClose}
+            style={styles.closeBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Cerrar formulario de cliente"
+            testID="client-form-close-btn"
+          >
+            <Ionicons name="close" size={22} color={Colors.textSecondary} />
+          </TouchableOpacity>
+        </XStack>
+
+        <ScrollView
+          style={styles.body}
+          contentContainerStyle={styles.bodyContent}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          {errorMsg ? (
+            <View style={styles.errorBanner} testID="client-form-error">
+              <Ionicons name="alert-circle" size={16} color={Colors.dangerDark} />
+              <Text style={styles.errorBannerText}>{errorMsg}</Text>
+            </View>
+          ) : null}
+
+          <Input
+            label="Nombre o Razón Social"
+            required
+            placeholder="Ej. Constructora Altavista S.A.S."
+            value={name}
+            onChangeText={setName}
+            testID="client-form-name-input"
+          />
+
+          {branches.length > 0 && (
+            <View style={styles.branchGroup}>
+              <Text style={styles.fieldLabel}>Sucursal</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.branchChipsRow}
+              >
+                {branches.map((b) => {
+                  const selected = branchId === b.id;
+                  return (
+                    <TouchableOpacity
+                      key={b.id}
+                      onPress={() => setBranchId(b.id)}
+                      style={[styles.branchChip, selected && styles.branchChipActive]}
+                      testID={`client-form-branch-${b.id}`}
+                    >
+                      <Text
+                        style={[
+                          styles.branchChipText,
+                          selected && styles.branchChipTextActive,
+                        ]}
+                      >
+                        {b.name}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          )}
+
+          <Input
+            label="NIT / RUT / Identificación Fiscal"
+            placeholder="Ej. 900.123.456-7"
+            value={taxId}
+            onChangeText={setTaxId}
+            testID="client-form-taxid-input"
+          />
+
+          <Input
+            label="Teléfono / WhatsApp"
+            placeholder="+57 310 000 0000"
+            keyboardType="phone-pad"
+            value={phone}
+            onChangeText={setPhone}
+            testID="client-form-phone-input"
+          />
+
+          <Input
+            label="Correo Electrónico"
+            placeholder="contacto@empresa.com"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            value={email}
+            onChangeText={setEmail}
+            testID="client-form-email-input"
+          />
+
+          <Input
+            label="Dirección"
+            placeholder="Calle 85 # 12-30"
+            value={address}
+            onChangeText={setAddress}
+            testID="client-form-address-input"
+          />
+
+          <Input
+            label="Ciudad"
+            placeholder="Bogotá"
+            value={city}
+            onChangeText={setCity}
+            testID="client-form-city-input"
+          />
+
+          {!isEditing && (
+            <View style={styles.optionalContactBox}>
+              <Text style={styles.optionalContactHeading}>
+                Contacto Principal (opcional)
+              </Text>
+              <Input
+                label="Nombre de la persona de contacto"
+                placeholder="Si es distinto a la razón social"
+                value={contactName}
+                onChangeText={setContactName}
+                testID="client-form-contact-name-input"
+              />
+              <Input
+                label="Cargo"
+                placeholder="Ej. Directora de Compras"
+                value={contactJobTitle}
+                onChangeText={setContactJobTitle}
+                testID="client-form-contact-job-input"
+              />
+            </View>
+          )}
+
+          <Input
+            label="Notas internas"
+            placeholder="Observaciones comerciales o condiciones de acceso"
+            value={notes}
+            onChangeText={setNotes}
+            multiline
+            numberOfLines={3}
+            style={styles.notesInput}
+            testID="client-form-notes-input"
+          />
+        </ScrollView>
+
+        <XStack style={styles.footer}>
+          <Button
+            label="Cancelar"
+            variant="outline"
+            size="md"
+            onPress={onClose}
+            disabled={saving}
+            style={styles.cancelBtn}
+            testID="client-form-cancel-btn"
+          />
+          <Button
+            label={saving ? 'Guardando...' : isEditing ? 'Guardar Cambios' : 'Crear Cliente'}
+            variant="primary"
+            size="md"
+            loading={saving}
+            disabled={saving}
+            onPress={handleSubmit}
+            style={styles.submitBtn}
+            testID="client-form-submit-btn"
+          />
+        </XStack>
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
+
+export function ClientFormModal({
+  visible,
+  client,
+  branches,
+  onClose,
+  onCreate,
+  onUpdate,
+}: ClientFormModalProps) {
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <View style={styles.overlay}>
+        <ClientFormContent
+          key={client?.id ?? 'new-client'}
+          client={client}
+          branches={branches}
+          onClose={onClose}
+          onCreate={onCreate}
+          onUpdate={onUpdate}
+        />
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    backgroundColor: Colors.backdrop,
+    justifyContent: 'flex-end',
+  },
+  keyboardWrap: {
+    maxHeight: '92%',
+    width: '100%',
+  },
+  sheet: {
+    backgroundColor: Colors.surface,
+    borderTopLeftRadius: Radii.xl,
+    borderTopRightRadius: Radii.xl,
+    maxHeight: '100%',
+    overflow: 'hidden',
+  },
+  header: {
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+  },
+  headerLeft: {
+    flex: 1,
+    alignItems: 'center',
+    gap: Spacing.sm + 2,
+  },
+  iconBadge: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: Colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerTitles: {
+    flex: 1,
+  },
+  title: {
+    ...Typography.title,
+    color: Colors.text,
+  },
+  subtitle: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+  },
+  closeBtn: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  body: {
+    maxHeight: 500,
+  },
+  bodyContent: {
+    padding: Spacing.md,
+    gap: Spacing.md,
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: Colors.dangerLight,
+    padding: Spacing.sm + 2,
+    borderRadius: Radii.md,
+  },
+  errorBannerText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.dangerDark,
+  },
+  branchGroup: {
+    gap: 6,
+  },
+  fieldLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.text,
+  },
+  branchChipsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingVertical: 2,
+  },
+  branchChip: {
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderRadius: Radii.full,
+    backgroundColor: Colors.surfaceSubtle,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  branchChipActive: {
+    backgroundColor: Colors.secondary,
+    borderColor: Colors.secondary,
+  },
+  branchChipText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+  },
+  branchChipTextActive: {
+    color: Colors.textInverse,
+    fontWeight: '700',
+  },
+  optionalContactBox: {
+    backgroundColor: Colors.background,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Radii.md,
+    padding: Spacing.md,
+    gap: Spacing.sm + 2,
+  },
+  optionalContactHeading: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: Colors.textSecondary,
+    textTransform: 'uppercase',
+  },
+  notesInput: {
+    minHeight: 84,
+    textAlignVertical: 'top',
+  },
+  footer: {
+    gap: Spacing.sm,
+    padding: Spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+    backgroundColor: Colors.surface,
+  },
+  cancelBtn: {
+    flex: 1,
+  },
+  submitBtn: {
+    flex: 1.5,
+  },
+});

@@ -1,5 +1,7 @@
 // src/components/ui/Toast.tsx
 // Notificación flotante no bloqueante para feedback táctil en obra (Operate Mode).
+// Regla de proyecto: ningún toast se embebe en el flujo/scroll; siempre flota
+// superpuesto en la parte superior, centrado horizontalmente.
 import React, { useEffect, useState } from 'react';
 import {
   Animated,
@@ -9,6 +11,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography, Shadows } from '@/theme/tokens';
 
@@ -21,6 +24,12 @@ export interface ToastProps {
   duration?: number;
   onDismiss?: () => void;
   style?: StyleProp<ViewStyle>;
+  /**
+   * Desplazamiento vertical extra desde el borde superior. Por defecto se
+   * respeta el safe area del dispositivo. Poner 0 cuando el contenedor padre
+   * ya aplica el safe area (por ejemplo dentro de un SafeAreaView).
+   */
+  topOffset?: number;
   testID?: string;
 }
 
@@ -31,11 +40,14 @@ export function Toast({
   duration = 2600,
   onDismiss,
   style,
+  topOffset,
   testID = 'ui-toast',
 }: ToastProps) {
+  const insets = useSafeAreaInsets();
+  const resolvedTop = topOffset ?? insets.top + Spacing.sm;
   // Stable Animated Values compatibles con React Compiler / React 19
   const [opacity] = useState(() => new Animated.Value(0));
-  const [translateY] = useState(() => new Animated.Value(20));
+  const [translateY] = useState(() => new Animated.Value(-16));
 
   useEffect(() => {
     if (visible) {
@@ -60,7 +72,7 @@ export function Toast({
             useNativeDriver: true,
           }),
           Animated.timing(translateY, {
-            toValue: 20,
+            toValue: -16,
             duration: 180,
             useNativeDriver: true,
           }),
@@ -72,7 +84,7 @@ export function Toast({
       return () => clearTimeout(timer);
     } else {
       opacity.setValue(0);
-      translateY.setValue(20);
+      translateY.setValue(-16);
     }
   }, [visible, duration, onDismiss, opacity, translateY]);
 
@@ -95,33 +107,30 @@ export function Toast({
   const getColor = () => {
     switch (type) {
       case 'success':
-        return Colors.success;
+        return Colors.successBright;
       case 'warning':
-        return Colors.warning;
+        return '#FCD34D';
       case 'danger':
-        return Colors.danger;
+        return '#FCA5A5';
       case 'info':
       default:
-        return Colors.info;
+        return '#93C5FD';
     }
   };
 
   return (
     <Animated.View
       testID={testID}
+      pointerEvents="none"
       style={[
         styles.container,
-        {
-          opacity,
-          transform: [{ translateY }],
-        },
+        { top: resolvedTop, opacity, transform: [{ translateY }] },
         style,
       ]}
-      pointerEvents="none"
     >
-      <View style={styles.content}>
+      <View style={[styles.content, type === 'danger' && styles.contentDanger]}>
         <Ionicons name={getIcon()} size={20} color={getColor()} style={styles.icon} />
-        <Text style={styles.message} numberOfLines={2}>
+        <Text style={styles.message} numberOfLines={3}>
           {message}
         </Text>
       </View>
@@ -132,11 +141,12 @@ export function Toast({
 const styles = StyleSheet.create({
   container: {
     position: 'absolute',
-    bottom: 24,
     left: Spacing.lg,
     right: Spacing.lg,
     zIndex: 9999,
+    elevation: 24,
     alignItems: 'center',
+    pointerEvents: 'none',
   },
   content: {
     flexDirection: 'row',
@@ -147,9 +157,12 @@ const styles = StyleSheet.create({
     borderRadius: Radii.lg,
     borderWidth: 1,
     borderColor: Colors.secondaryLight,
-    maxWidth: 500,
+    maxWidth: 520,
     width: '100%',
     ...Shadows.modal,
+  },
+  contentDanger: {
+    borderColor: Colors.danger,
   },
   icon: {
     marginRight: Spacing.sm,

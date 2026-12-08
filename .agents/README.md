@@ -5,7 +5,7 @@ Este directorio contiene las definiciones formales y responsabilidades del equip
 
 | Agente | Archivo de Especificación | Rol Principal en Expo |
 | :--- | :--- | :--- |
-| **Desarrollador** | [developer-agent.md](developer-agent.md) | Implementación de pantallas en Expo Router, componentes React Native, estado con Zustand + AsyncStorage y módulos nativos. |
+| **Desarrollador** | [developer-agent.md](developer-agent.md) | Implementación de pantallas en Expo Router, componentes UI con [Tamagui](https://tamagui.dev/docs/intro/introduction), estado con Zustand + AsyncStorage y módulos nativos. |
 | **Pruebas / QA** | [qa-tester-agent.md](qa-tester-agent.md) | Validación sistemática de los criterios de aceptación Gherkin (`.specs/*.spec.md`), edge cases, compresión de fotos y `testID`. |
 | **Auditor UX/UI** | [ux-ui-reviewer-agent.md](ux-ui-reviewer-agent.md) | Auditoría de diseño con la skill `impeccable`, Operate Mode móvil, Thumb Zone y ergonomía de obra bajo luz solar. |
 

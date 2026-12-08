@@ -8,7 +8,6 @@ import {
   Text,
   TouchableOpacity,
   StyleSheet,
-  Image,
   Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -23,6 +22,7 @@ export interface KanbanCardProps {
   onCall: (phone: string) => void;
   onWhatsApp: (phone: string, clientName: string, projectType: string, address: string) => void;
   onVisit: (leadId: string) => void;
+  onOpenDesign?: (lead: Lead) => void;
   onEdit: (lead: Lead) => void;
   onCreateBudget?: (lead: Lead) => void;
   onDelete?: (lead: Lead) => void;
@@ -69,6 +69,7 @@ export function KanbanCard({
   onCall,
   onWhatsApp,
   onVisit,
+  onOpenDesign,
   onEdit,
   onCreateBudget,
   onDelete,
@@ -77,7 +78,7 @@ export function KanbanCard({
   onDragEnd,
 }: KanbanCardProps) {
   const photos = lead.visit_photos || [];
-  const photosCount = photos.length;
+  const photosCount = Math.max(photos.length, lead.visit_photos_count || 0);
   const initials = getClientInitials(lead.name);
   const timeLabel = getRelativeTimeLabel(lead.created_at) || 'Hace 2d';
 
@@ -166,29 +167,7 @@ export function KanbanCard({
         </Text>
       ) : null}
 
-      {/* 5. Fotografía Principal con Insignia Flotante de Conteo */}
-      {photosCount > 0 && photos[0]?.url ? (
-        <TouchableOpacity
-          activeOpacity={0.9}
-          onPress={() => onVisit(lead.id)}
-          style={styles.heroPhotoWrapper}
-          accessibilityLabel={`Ver ${photosCount} fotos de levantamiento`}
-        >
-          <Image
-            source={{ uri: photos[0].url }}
-            style={styles.heroPhotoImage}
-            resizeMode="cover"
-          />
-          <View style={styles.photoCountOverlay}>
-            <Ionicons name="camera-outline" size={13} color="#FFFFFF" />
-            <Text style={styles.photoCountOverlayText}>
-              {photosCount} {photosCount === 1 ? 'foto' : 'fotos'}
-            </Text>
-          </View>
-        </TouchableOpacity>
-      ) : null}
-
-      {/* 6. Barra de Acciones: 5 Botones Táctiles en Fila */}
+      {/* 5. Barra de Acciones: 5 Botones Táctiles en Fila */}
       <View style={styles.actionToolbar}>
         {/* Botón 1: WhatsApp */}
         <TouchableOpacity
@@ -292,6 +271,15 @@ export function KanbanCard({
           <ContextMenu.ItemTitle>Visita Técnica y Fotos</ContextMenu.ItemTitle>
           <ContextMenu.ItemIcon ios={{ name: 'camera' }} />
         </ContextMenu.Item>
+        {onOpenDesign && (
+          <ContextMenu.Item
+            key="design"
+            onSelect={() => onOpenDesign(lead)}
+          >
+            <ContextMenu.ItemTitle>Diseño & Especificaciones</ContextMenu.ItemTitle>
+            <ContextMenu.ItemIcon ios={{ name: 'ruler' }} />
+          </ContextMenu.Item>
+        )}
         {onCreateBudget && (
           <ContextMenu.Item
             key="budget"
@@ -506,36 +494,6 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     color: '#334155',
     marginBottom: 12,
-  },
-  heroPhotoWrapper: {
-    width: '100%',
-    height: 180,
-    borderRadius: 16,
-    overflow: 'hidden',
-    backgroundColor: '#F1F5F9',
-    position: 'relative',
-    marginBottom: 12,
-  },
-  heroPhotoImage: {
-    width: '100%',
-    height: '100%',
-  },
-  photoCountOverlay: {
-    position: 'absolute',
-    top: 10,
-    right: 10,
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  photoCountOverlayText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '600',
   },
   actionToolbar: {
     flexDirection: 'row',

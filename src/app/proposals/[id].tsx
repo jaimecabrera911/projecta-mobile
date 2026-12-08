@@ -277,7 +277,10 @@ export default function ProposalViewScreen() {
             >
               {hasDrawnSignature ? (
                 <View style={styles.simulatedSignature}>
-                  <Text style={styles.simulatedSignatureText}>✓ Firma Registrada</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Ionicons name="checkmark-circle" size={16} color={Colors.success} />
+                    <Text style={styles.simulatedSignatureText}>Firma Registrada</Text>
+                  </View>
                   <Text style={styles.simulatedSignatureSub}>
                     Trazo táctil validado criptográficamente
                   </Text>

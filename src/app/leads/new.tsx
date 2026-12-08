@@ -10,22 +10,34 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Typography } from '@/theme/tokens';
-import { Input, Button, SelectChip, XStack, YStack } from '@/components/ui';
+import { Input, Button, SelectChip, Toast, XStack, YStack } from '@/components/ui';
 import { useLeadStore, type Lead, type LeadOrigin } from '@/stores/lead-store';
+import { useCrmStore, getCrmErrorMessage } from '@/stores/crm-store';
+import { useAuthStore } from '@/stores/auth-store';
 import { safeBack } from '@/lib/navigation';
 
 export default function NewLeadModal() {
   const { addLead } = useLeadStore();
+  const createLead = useCrmStore((s) => s.createLead);
+  const branches = useCrmStore((s) => s.branches);
+  const hasPermission = useAuthStore((s) => s.hasPermission);
+
+  const canManageClients = hasPermission('crm.clients.manage');
+  const canManageDeals = hasPermission('crm.deals.manage');
+  const canCreateInCrm = canManageClients && canManageDeals;
 
   const [name, setName] = useState('');
   const [nameError, setNameError] = useState('');
   const [phone, setPhone] = useState('+57 ');
   const [phoneError, setPhoneError] = useState('');
+  const [email, setEmail] = useState('');
+  const [emailError, setEmailError] = useState('');
   const [address, setAddress] = useState('');
   const [projectType, setProjectType] = useState<Lead['project_type']>('Remodelación Total');
   const [origin, setOrigin] = useState<LeadOrigin>('manual');
   const [estimatedBudget, setEstimatedBudget] = useState('');
   const [loading, setLoading] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const projectTypeOptions: { value: Lead['project_type']; label: string }[] = [
     { value: 'Remodelación Total', label: 'Remodelación Total' },
@@ -43,7 +55,7 @@ export default function NewLeadModal() {
     { value: 'web', label: 'Web / Redes' },
   ];
 
-  const handleSave = () => {
+  const handleSave = async () => {
     let hasError = false;
     if (!name.trim()) {
       setNameError('Ingresa el nombre del prospecto');
@@ -59,20 +71,78 @@ export default function NewLeadModal() {
       setPhoneError('');
     }
 
+    const cleanEmail = email.trim().toLowerCase();
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setEmailError('Ingresa un correo electrónico válido');
+      hasError = true;
+    } else {
+      setEmailError('');
+    }
+
     if (hasError) return;
 
     setLoading(true);
+    setSubmitError(null);
 
     const budgetNum = estimatedBudget.replace(/[^0-9]/g, '');
+    const estimatedValue = budgetNum ? parseInt(budgetNum, 10) : undefined;
 
+    // Alta real en el CRM (POST /crm/clients + POST /crm/deals)
+    if (canCreateInCrm) {
+      try {
+        const branchId = branches.find((b) => b.isDefault)?.id ?? branches[0]?.id;
+        const { deal } = await createLead({
+          name: name.trim(),
+          phone: phone.trim(),
+          email: cleanEmail || null,
+          address: address.trim() || 'Por definir en visita',
+          projectType,
+          origin,
+          estimatedBudget: estimatedValue,
+          branchId,
+          stage: 'prospecting',
+        });
+
+        // Metadatos locales del prospecto (tipo de proyecto, canal, fotos de visita)
+        addLead({
+          id: deal.id,
+          name: name.trim(),
+          phone: phone.trim(),
+          email: cleanEmail || undefined,
+          address: address.trim() || 'Por definir en visita',
+          project_type: projectType,
+          stage: 'new',
+          origin,
+          estimated_budget: estimatedValue,
+          clientId: deal.clientId,
+          branchId: deal.branchId,
+          branchName: deal.branch?.name,
+          dealTitle: deal.title,
+          currency: deal.currency,
+          notes: `Capturado desde la app móvil (${origin})`,
+        });
+
+        safeBack('/(tabs)');
+        return;
+      } catch (err) {
+        setSubmitError(
+          getCrmErrorMessage(err, 'No se pudo registrar el prospecto en el CRM.')
+        );
+        setLoading(false);
+        return;
+      }
+    }
+
+    // Sin permisos de gestión: alta local únicamente
     addLead({
       name: name.trim(),
       phone: phone.trim(),
+      email: cleanEmail || undefined,
       address: address.trim() || 'Por definir en visita',
       project_type: projectType,
       stage: 'new',
       origin,
-      estimated_budget: budgetNum ? parseInt(budgetNum, 10) : undefined,
+      estimated_budget: estimatedValue,
     });
 
     setLoading(false);
@@ -81,6 +151,17 @@ export default function NewLeadModal() {
 
   return (
     <View style={styles.container}>
+      {/* Avisos flotantes (superior, centrados) */}
+      <Toast
+        visible={!!submitError}
+        message={submitError ?? ''}
+        type="danger"
+        duration={4200}
+        topOffset={Spacing.sm}
+        onDismiss={() => setSubmitError(null)}
+        testID="new-lead-toast"
+      />
+
       <XStack style={styles.header}>
         <YStack style={styles.titleGroup}>
           <Text style={styles.title}>Captura Rápida de Lead</Text>
@@ -131,19 +212,35 @@ export default function NewLeadModal() {
           placeholder="+57 300 123 4567"
         />
 
-        {/* Campo 3: Dirección / Zona */}
+        {/* Campo 3: Correo Electrónico */}
+        <Input
+          testID="new-lead-email-input"
+          label="3. Correo Electrónico (Opcional)"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          value={email}
+          error={emailError}
+          onChangeText={(val) => {
+            setEmail(val);
+            if (emailError) setEmailError('');
+          }}
+          placeholder="Ej: cliente@empresa.com"
+        />
+
+        {/* Campo 4: Dirección / Zona */}
         <Input
           testID="new-lead-address-input"
-          label="3. Dirección o Sector de la Obra"
+          label="4. Dirección o Sector de la Obra"
           value={address}
           onChangeText={setAddress}
           placeholder="Ej: Calle 116 # 18-20 Apto 401"
         />
 
-        {/* Campo 4: Tipo de Proyecto (Chips rápidos) */}
+        {/* Campo 5: Tipo de Proyecto (Chips rápidos) */}
         <SelectChip
           testID="new-lead-project-type"
-          label="4. Tipo de Proyecto"
+          label="5. Tipo de Proyecto"
           options={projectTypeOptions}
           selectedValue={projectType}
           onSelect={(val) => setProjectType(val as Lead['project_type'])}

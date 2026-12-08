@@ -44,6 +44,7 @@ function EditLeadForm({
 }) {
   const [name, setName] = useState(lead.name || '');
   const [phone, setPhone] = useState(lead.phone || '');
+  const [email, setEmail] = useState(lead.email || '');
   const [address, setAddress] = useState(lead.address || '');
   const [projectType, setProjectType] = useState<Lead['project_type']>(lead.project_type || 'Remodelación Total');
   const [budgetStr, setBudgetStr] = useState(lead.estimated_budget ? String(lead.estimated_budget) : '');
@@ -64,12 +65,19 @@ function EditLeadForm({
       return;
     }
 
+    const cleanEmail = email.trim().toLowerCase();
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setErrorMsg('El correo electrónico no tiene un formato válido');
+      return;
+    }
+
     const cleanBudget = budgetStr.replace(/[^0-9]/g, '');
     const numBudget = cleanBudget ? parseInt(cleanBudget, 10) : undefined;
 
     onSave(lead.id, {
       name: name.trim(),
       phone: phone.trim(),
+      email: cleanEmail,
       address: address.trim(),
       project_type: projectType,
       estimated_budget: numBudget,
@@ -152,6 +160,25 @@ function EditLeadForm({
               keyboardType="phone-pad"
               style={styles.input}
               testID="edit-lead-phone-input"
+            />
+          </View>
+
+          {/* Correo Electrónico */}
+          <View style={styles.formGroup}>
+            <Text style={styles.label}>Correo Electrónico</Text>
+            <TextInput
+              value={email}
+              onChangeText={(val) => {
+                setEmail(val);
+                if (errorMsg) setErrorMsg('');
+              }}
+              placeholder="Ej: cliente@empresa.com"
+              placeholderTextColor={Colors.textLight}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              style={styles.input}
+              testID="edit-lead-email-input"
             />
           </View>
 

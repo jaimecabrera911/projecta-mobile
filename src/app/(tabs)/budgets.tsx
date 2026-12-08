@@ -81,13 +81,13 @@ export default function BudgetsScreen() {
   const handleBudgetCreated = (newBudget: Budget) => {
     setCreateBudgetModalVisible(false);
     setPrefillTemplateId(undefined);
-    showToast(`✓ Presupuesto "${newBudget.title}" creado exitosamente`, 'success');
+    showToast(`Presupuesto "${newBudget.title}" creado exitosamente`, 'success');
     router.push(`/budgets/${newBudget.id}` as any);
   };
 
   const handleTemplateCreated = (newTpl: BudgetTemplate) => {
     setCreateTemplateModalVisible(false);
-    showToast(`✓ Plantilla "${newTpl.name}" creada`, 'success');
+    showToast(`Plantilla "${newTpl.name}" creada`, 'success');
     router.push(`/budgets/${newTpl.id}` as any);
   };
 
@@ -97,7 +97,7 @@ export default function BudgetsScreen() {
       `Plantilla ${budget.title}`,
       `Generada desde cotización de ${budget.client_name}`
     );
-    showToast(`✓ Presupuesto guardado como plantilla "${tpl.name}"`, 'success');
+    showToast(`Presupuesto guardado como plantilla "${tpl.name}"`, 'success');
     setMainView('templates');
   };
 
@@ -131,10 +131,10 @@ export default function BudgetsScreen() {
   const handleSaveItem = (data: Omit<CatalogItem, 'id' | 'created_at'>) => {
     if (selectedCatalogItem) {
       updateItem(selectedCatalogItem.id, data);
-      showToast(`✓ Insumo "${data.name}" actualizado exitosamente`, 'success');
+      showToast(`Insumo "${data.name}" actualizado exitosamente`, 'success');
     } else {
       addItem(data);
-      showToast(`✓ Insumo "${data.name}" agregado al catálogo`, 'success');
+      showToast(`Insumo "${data.name}" agregado al catálogo`, 'success');
     }
     setItemModalVisible(false);
     setSelectedCatalogItem(null);
@@ -144,7 +144,7 @@ export default function BudgetsScreen() {
     if (deleteConfirmItem) {
       const name = deleteConfirmItem.name;
       deleteItem(deleteConfirmItem.id);
-      showToast(`✓ Insumo "${name}" eliminado del catálogo`, 'info');
+      showToast(`Insumo "${name}" eliminado del catálogo`, 'info');
       setDeleteConfirmItem(null);
     }
   };

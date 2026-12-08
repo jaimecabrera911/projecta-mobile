@@ -9,6 +9,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   Platform,
+  useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ContextMenu from 'zeego/context-menu';
@@ -41,6 +42,8 @@ export function BudgetCard({
 }: BudgetCardProps) {
   const { getBudgetTotals } = useBudgetStore();
   const { roleConfig } = useRoleStore();
+  const { width } = useWindowDimensions();
+  const isNarrow = width < 420;
 
   const totals = getBudgetTotals(budget.id);
   const chaptersCount = budget.chapters.length;
@@ -132,15 +135,15 @@ export function BudgetCard({
 
       {/* 2. Sección de Métricas Financieras (3 Columnas que NUNCA se desbordan en móviles) */}
       {roleConfig.canViewFinancialMargins && totals ? (
-        <View style={styles.metricsWrapper}>
+        <View style={[styles.metricsWrapper, isNarrow && styles.metricsWrapperNarrow]}>
           {/* Columna 1: Costo Directo */}
           <View style={styles.metricColumn}>
-            <Text style={styles.metricLabel}>COSTO DIRECTO</Text>
+            <Text style={[styles.metricLabel, isNarrow && styles.metricLabelNarrow]}>COSTO DIRECTO</Text>
             <Text
-              style={styles.metricCostValue}
+              style={[styles.metricCostValue, isNarrow && styles.metricValueNarrow]}
               numberOfLines={1}
               adjustsFontSizeToFit
-              minimumFontScale={0.82}
+              minimumFontScale={0.8}
             >
               {formatMoney(totals.directCost)}
             </Text>
@@ -148,12 +151,12 @@ export function BudgetCard({
 
           {/* Columna 2: Precio Total */}
           <View style={styles.metricColumn}>
-            <Text style={styles.metricLabel}>PRECIO TOTAL</Text>
+            <Text style={[styles.metricLabel, isNarrow && styles.metricLabelNarrow]}>PRECIO TOTAL</Text>
             <Text
-              style={styles.metricPriceValue}
+              style={[styles.metricPriceValue, isNarrow && styles.metricValueNarrow]}
               numberOfLines={1}
               adjustsFontSizeToFit
-              minimumFontScale={0.82}
+              minimumFontScale={0.8}
             >
               {formatMoney(totals.grandTotal)}
             </Text>
@@ -161,23 +164,23 @@ export function BudgetCard({
 
           {/* Columna 3: Margen Bruto */}
           <View style={[styles.metricColumn, styles.metricColumnMargin]}>
-            <Text style={styles.metricLabel}>MARGEN BRUTO</Text>
+            <Text style={[styles.metricLabel, isNarrow && styles.metricLabelNarrow]}>MARGEN BRUTO</Text>
             <View style={styles.marginRow}>
-              <Ionicons name="trending-up" size={13} color="#047857" style={styles.trendIcon} />
+              <Ionicons name="trending-up" size={isNarrow ? 11 : 13} color="#047857" style={styles.trendIcon} />
               <Text
-                style={styles.metricMarginValue}
+                style={[styles.metricMarginValue, isNarrow && styles.metricValueNarrow]}
                 numberOfLines={1}
                 adjustsFontSizeToFit
-                minimumFontScale={0.82}
+                minimumFontScale={0.8}
               >
                 {totals.marginPercentage}%
               </Text>
             </View>
             <Text
-              style={styles.metricMarginAmount}
+              style={[styles.metricMarginAmount, isNarrow && styles.metricMarginAmountNarrow]}
               numberOfLines={1}
               adjustsFontSizeToFit
-              minimumFontScale={0.8}
+              minimumFontScale={0.75}
             >
               ({formatMoney(totals.profit)})
             </Text>
@@ -455,6 +458,11 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     gap: 6,
   },
+  metricsWrapperNarrow: {
+    paddingHorizontal: 6,
+    paddingVertical: 7,
+    gap: 3,
+  },
   metricColumn: {
     flex: 1,
     minWidth: 0,
@@ -470,6 +478,9 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     marginBottom: 2,
   },
+  metricLabelNarrow: {
+    fontSize: 8,
+  },
   metricCostValue: {
     fontSize: 13,
     fontWeight: '700',
@@ -481,6 +492,9 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#9A3412',
     letterSpacing: -0.2,
+  },
+  metricValueNarrow: {
+    fontSize: 11.5,
   },
   marginRow: {
     flexDirection: 'row',
@@ -500,6 +514,9 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#047857',
     marginTop: 1,
+  },
+  metricMarginAmountNarrow: {
+    fontSize: 9.5,
   },
   maskedBox: {
     flexDirection: 'row',

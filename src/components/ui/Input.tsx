@@ -18,6 +18,8 @@ export interface InputProps extends TextInputProps {
   helper?: string;
   containerStyle?: StyleProp<ViewStyle>;
   required?: boolean;
+  leftAccessory?: React.ReactNode;
+  rightAccessory?: React.ReactNode;
 }
 
 export function Input({
@@ -26,6 +28,8 @@ export function Input({
   helper,
   containerStyle,
   required,
+  leftAccessory,
+  rightAccessory,
   style,
   testID,
   onFocus,
@@ -33,6 +37,7 @@ export function Input({
   ...props
 }: InputProps) {
   const [isFocused, setIsFocused] = useState(false);
+  const hasAccessories = Boolean(leftAccessory || rightAccessory);
 
   return (
     <View style={[styles.container, containerStyle]}>
@@ -42,25 +47,52 @@ export function Input({
           {required && <Text style={styles.requiredMark}> *</Text>}
         </View>
       )}
-      <TextInput
-        testID={testID}
-        placeholderTextColor={Colors.textMuted}
-        style={[
-          styles.input,
-          isFocused && styles.inputFocused,
-          Boolean(error) && styles.inputError,
-          style,
-        ]}
-        onFocus={(e) => {
-          setIsFocused(true);
-          onFocus?.(e);
-        }}
-        onBlur={(e) => {
-          setIsFocused(false);
-          onBlur?.(e);
-        }}
-        {...props}
-      />
+      {hasAccessories ? (
+        <View
+          style={[
+            styles.inputShell,
+            isFocused && styles.inputFocused,
+            Boolean(error) && styles.inputError,
+          ]}
+        >
+          {leftAccessory ? <View style={styles.leftAccessory}>{leftAccessory}</View> : null}
+          <TextInput
+            testID={testID}
+            placeholderTextColor={Colors.textMuted}
+            style={[styles.innerInput, style]}
+            onFocus={(e) => {
+              setIsFocused(true);
+              onFocus?.(e);
+            }}
+            onBlur={(e) => {
+              setIsFocused(false);
+              onBlur?.(e);
+            }}
+            {...props}
+          />
+          {rightAccessory ? <View style={styles.rightAccessory}>{rightAccessory}</View> : null}
+        </View>
+      ) : (
+        <TextInput
+          testID={testID}
+          placeholderTextColor={Colors.textMuted}
+          style={[
+            styles.input,
+            isFocused && styles.inputFocused,
+            Boolean(error) && styles.inputError,
+            style,
+          ]}
+          onFocus={(e) => {
+            setIsFocused(true);
+            onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setIsFocused(false);
+            onBlur?.(e);
+          }}
+          {...props}
+        />
+      )}
       {error ? (
         <Text style={styles.errorText}>{error}</Text>
       ) : helper ? (
@@ -101,6 +133,38 @@ const styles = StyleSheet.create({
     ...(Platform.OS === 'web'
       ? ({ outlineStyle: 'none', outlineWidth: 0, boxShadow: 'none' } as any)
       : null),
+  },
+  inputShell: {
+    minHeight: 48,
+    backgroundColor: Colors.surface,
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+    borderRadius: Radii.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    overflow: 'hidden',
+  },
+  innerInput: {
+    flex: 1,
+    minHeight: 46,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    ...Typography.body,
+    color: Colors.text,
+    backgroundColor: 'transparent',
+    ...(Platform.OS === 'web'
+      ? ({ outlineStyle: 'none', outlineWidth: 0, boxShadow: 'none' } as any)
+      : null),
+  },
+  leftAccessory: {
+    paddingLeft: Spacing.md,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  rightAccessory: {
+    paddingRight: Spacing.xs,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   inputFocused: {
     borderColor: Colors.primary,

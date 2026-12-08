@@ -1,0 +1,232 @@
+// src/lib/platform-api.ts
+// Servicios API para administración Super Admin (/platform/tenants) y gestión de usuarios/miembros (/members, /roles).
+import { apiRequest } from './api-client';
+
+export type TenantStatus = 'active' | 'suspended';
+
+export interface PlatformTenant {
+  id: string;
+  name: string;
+  status: TenantStatus;
+  memberCount?: number;
+  createdAt: string;
+  updatedAt?: string;
+  suspendedAt?: string | null;
+}
+
+export interface PaginationMeta {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface ListTenantsParams {
+  page?: number;
+  limit?: number;
+  status?: TenantStatus;
+  search?: string;
+}
+
+export interface ListTenantsResponse {
+  data: PlatformTenant[];
+  meta: PaginationMeta;
+}
+
+export interface CreatePlatformTenantRequest {
+  name: string;
+  ownerEmail: string;
+}
+
+export interface CreatePlatformTenantResponse {
+  tenant: {
+    id: string;
+    name: string;
+    status: TenantStatus;
+  };
+  invitation: {
+    id: string;
+    email: string;
+    expiresAt: string;
+  };
+}
+
+export interface TenantRole {
+  id: string;
+  name: string;
+  description: string | null;
+  isSystem: boolean;
+  memberCount: number;
+  permissions: string[];
+}
+
+export interface ListRolesResponse {
+  data: TenantRole[];
+}
+
+export interface TenantMember {
+  userId: string;
+  name: string;
+  email: string;
+  joinedAt: string;
+  role: {
+    id: string;
+    name: string;
+  };
+}
+
+export interface ListMembersParams {
+  page?: number;
+  limit?: number;
+  search?: string;
+}
+
+export interface ListMembersResponse {
+  data: TenantMember[];
+  meta: PaginationMeta;
+}
+
+export interface PendingInvitation {
+  id: string;
+  email: string;
+  createdAt: string;
+  expiresAt: string;
+  role: {
+    id: string;
+    name: string;
+  };
+  invitedBy?: {
+    id: string;
+    name: string;
+    email: string;
+  };
+}
+
+export interface ListInvitationsResponse {
+  data: PendingInvitation[];
+}
+
+export interface InviteMemberRequest {
+  email: string;
+  roleId: string;
+}
+
+export interface InviteMemberResponse {
+  id: string;
+  email: string;
+  roleId: string;
+  expiresAt: string;
+}
+
+function buildQuery(params: Record<string, string | number | undefined>): string {
+  const entries = Object.entries(params).filter(
+    ([, v]) => v !== undefined && v !== ''
+  );
+  if (entries.length === 0) return '';
+  const searchParams = new URLSearchParams();
+  for (const [k, v] of entries) {
+    searchParams.append(k, String(v));
+  }
+  return `?${searchParams.toString()}`;
+}
+
+export const platformApi = {
+  // --- Super Admin: Tenants ---
+  listTenants(params: ListTenantsParams = {}): Promise<ListTenantsResponse> {
+    const query = buildQuery({
+      page: params.page ?? 1,
+      limit: params.limit ?? 50,
+      status: params.status,
+      search: params.search?.trim(),
+    });
+    return apiRequest<ListTenantsResponse>(`/platform/tenants${query}`, {
+      method: 'GET',
+      requiresAuth: true,
+    });
+  },
+
+  createTenant(payload: CreatePlatformTenantRequest): Promise<CreatePlatformTenantResponse> {
+    return apiRequest<CreatePlatformTenantResponse>('/platform/tenants', {
+      method: 'POST',
+      requiresAuth: true,
+      body: {
+        name: payload.name.trim(),
+        ownerEmail: payload.ownerEmail.trim().toLowerCase(),
+      },
+    });
+  },
+
+  suspendTenant(tenantId: string): Promise<PlatformTenant> {
+    return apiRequest<PlatformTenant>(`/platform/tenants/${tenantId}/suspend`, {
+      method: 'POST',
+      requiresAuth: true,
+    });
+  },
+
+  reactivateTenant(tenantId: string): Promise<PlatformTenant> {
+    return apiRequest<PlatformTenant>(`/platform/tenants/${tenantId}/reactivate`, {
+      method: 'POST',
+      requiresAuth: true,
+    });
+  },
+
+  // --- Tenant Activo: Usuarios, Miembros, Invitaciones y Roles ---
+  listMembers(params: ListMembersParams = {}): Promise<ListMembersResponse> {
+    const query = buildQuery({
+      page: params.page ?? 1,
+      limit: params.limit ?? 50,
+      search: params.search?.trim(),
+    });
+    return apiRequest<ListMembersResponse>(`/members${query}`, {
+      method: 'GET',
+      requiresAuth: true,
+    });
+  },
+
+  listInvitations(): Promise<ListInvitationsResponse> {
+    return apiRequest<ListInvitationsResponse>('/members/invitations', {
+      method: 'GET',
+      requiresAuth: true,
+    });
+  },
+
+  inviteMember(payload: InviteMemberRequest): Promise<InviteMemberResponse> {
+    return apiRequest<InviteMemberResponse>('/members/invitations', {
+      method: 'POST',
+      requiresAuth: true,
+      body: {
+        email: payload.email.trim().toLowerCase(),
+        roleId: payload.roleId,
+      },
+    });
+  },
+
+  cancelInvitation(invitationId: string): Promise<void> {
+    return apiRequest<void>(`/members/invitations/${invitationId}`, {
+      method: 'DELETE',
+      requiresAuth: true,
+    });
+  },
+
+  updateMemberRole(userId: string, roleId: string): Promise<TenantMember> {
+    return apiRequest<TenantMember>(`/members/${userId}`, {
+      method: 'PATCH',
+      requiresAuth: true,
+      body: { roleId },
+    });
+  },
+
+  removeMember(userId: string): Promise<void> {
+    return apiRequest<void>(`/members/${userId}`, {
+      method: 'DELETE',
+      requiresAuth: true,
+    });
+  },
+
+  listRoles(): Promise<ListRolesResponse> {
+    return apiRequest<ListRolesResponse>('/roles', {
+      method: 'GET',
+      requiresAuth: true,
+    });
+  },
+};

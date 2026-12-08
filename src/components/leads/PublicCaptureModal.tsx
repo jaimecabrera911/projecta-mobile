@@ -15,6 +15,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography, Shadows } from '@/theme/tokens';
 import { Input, Button, SelectChip, Badge, Card, XStack } from '@/components/ui';
 import { useLeadStore, type Lead } from '@/stores/lead-store';
+import { useCrmStore, getCrmErrorMessage } from '@/stores/crm-store';
+import { useAuthStore } from '@/stores/auth-store';
 
 interface PublicCaptureModalProps {
   visible: boolean;
@@ -29,7 +31,13 @@ export function PublicCaptureModal({
   onLeadCaptured,
   onShowToast,
 }: PublicCaptureModalProps) {
-  const { addLead, simulateWebLead } = useLeadStore();
+  const { addLead } = useLeadStore();
+  const createLead = useCrmStore((s) => s.createLead);
+  const branches = useCrmStore((s) => s.branches);
+  const hasPermission = useAuthStore((s) => s.hasPermission);
+
+  const canCreateInCrm =
+    hasPermission('crm.clients.manage') && hasPermission('crm.deals.manage');
 
   const publicLink = 'https://obraflow.app/cotizar/constructora-bogota';
 
@@ -37,6 +45,7 @@ export function PublicCaptureModal({
   const [showSimulator, setShowSimulator] = useState(false);
   const [clientName, setClientName] = useState('');
   const [clientPhone, setClientPhone] = useState('+57 3');
+  const [clientEmail, setClientEmail] = useState('');
   const [clientAddress, setClientAddress] = useState('');
   const [clientType, setClientType] = useState<Lead['project_type']>('Cocina');
   const [clientBudget, setClientBudget] = useState('');
@@ -73,14 +82,25 @@ export function PublicCaptureModal({
     onShowToast?.('Enlace copiado al portapapeles: ' + publicLink);
   };
 
-  const handleQuickSimulate = () => {
-    const created = simulateWebLead();
+  const handleQuickSimulate = async () => {
+    const sample = {
+      name: 'Daniel Morales (Web)',
+      phone: '+57 310 555 4433',
+      address: 'Bogotá - Chapinero Alto',
+      projectType: 'Cocina' as Lead['project_type'],
+      budget: 20000000,
+      notes: 'Lead de prueba generado desde la captación web.',
+    };
+
+    const created = await persistWebLead(sample);
+    if (!created) return;
+
     onLeadCaptured?.(created);
     onShowToast?.(`Lead web entrante recibido: ${created.name}`);
     onClose();
   };
 
-  const handleSubmitSimulatedForm = () => {
+  const handleSubmitSimulatedForm = async () => {
     if (!clientName.trim()) {
       onShowToast?.('Por favor ingresa el nombre del cliente');
       return;
@@ -90,42 +110,116 @@ export function PublicCaptureModal({
       return;
     }
 
+    const cleanEmail = clientEmail.trim().toLowerCase();
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      onShowToast?.('Por favor ingresa un correo electrónico válido');
+      return;
+    }
+
     const budgetNum = clientBudget.replace(/[^0-9]/g, '');
 
-    const newLead = addLead({
+    const created = await persistWebLead({
       name: clientName.trim(),
       phone: clientPhone.trim(),
+      email: cleanEmail || undefined,
       address: clientAddress.trim() || 'Sector por confirmar',
-      project_type: clientType,
+      projectType: clientType,
+      budget: budgetNum ? parseInt(budgetNum, 10) : undefined,
+      notes: clientNotes.trim() || 'Solicitud enviada a través del formulario web público.',
+    });
+    if (!created) return;
+
+    // Reset fields
+    setClientName('');
+    setClientPhone('+57 3');
+    setClientEmail('');
+    setClientAddress('');
+    setClientBudget('');
+    setClientNotes('');
+    setShowSimulator(false);
+
+    onLeadCaptured?.(created);
+    onShowToast?.(`¡Nuevo lead web registrado!: ${created.name}`);
+    onClose();
+  };
+
+
+  /**
+   * Persiste el prospecto: en el backend (cliente + trato) cuando el usuario
+   * tiene permisos de gestión del CRM; en caso contrario, solo en el store local.
+   */
+  const persistWebLead = async (input: {
+    name: string;
+    phone: string;
+    email?: string;
+    address: string;
+    projectType: Lead['project_type'];
+    budget?: number;
+    notes?: string;
+  }): Promise<Lead | null> => {
+    if (canCreateInCrm) {
+      try {
+        const branchId = branches.find((b) => b.isDefault)?.id ?? branches[0]?.id;
+        const { deal } = await createLead({
+          name: input.name,
+          phone: input.phone,
+          email: input.email ?? null,
+          address: input.address,
+          projectType: input.projectType,
+          origin: 'web',
+          estimatedBudget: input.budget,
+          notes: input.notes,
+          branchId,
+          stage: 'prospecting',
+        });
+
+        return addLead({
+          id: deal.id,
+          name: input.name,
+          phone: input.phone,
+          email: input.email,
+          address: input.address,
+          project_type: input.projectType,
+          stage: 'new',
+          origin: 'web',
+          estimated_budget: input.budget,
+          clientId: deal.clientId,
+          branchId: deal.branchId,
+          branchName: deal.branch?.name,
+          dealTitle: deal.title,
+          currency: deal.currency,
+          channel_details: 'Formulario Web ObraFlow (Enlace Público)',
+          notes: input.notes,
+        });
+      } catch (err) {
+        onShowToast?.(getCrmErrorMessage(err, 'No se pudo registrar el prospecto en el CRM.'));
+        return null;
+      }
+    }
+
+    return addLead({
+      name: input.name,
+      phone: input.phone,
+      email: input.email,
+      address: input.address,
+      project_type: input.projectType,
       stage: 'new',
       origin: 'web',
+      estimated_budget: input.budget,
       channel_details: 'Formulario Web ObraFlow (Enlace Público)',
-      estimated_budget: budgetNum ? parseInt(budgetNum, 10) : undefined,
-      notes: clientNotes.trim() || 'Solicitud enviada a través del formulario web público.',
+      notes: input.notes,
       visit_photos: includePhoto
         ? [
             {
               id: `vp_web_sim_${Date.now()}`,
               url: sampleWebPhotoUrl,
               caption: 'Foto del espacio enviada por el cliente desde el formulario web',
-              area: clientType === 'Baño' ? 'Baño' : 'Cocina',
+              area: input.projectType === 'Baño' ? 'Baño' : 'Cocina',
               created_at: new Date().toISOString(),
             },
           ]
         : [],
     });
-
-    // Reset fields
-    setClientName('');
-    setClientPhone('+57 3');
-    setClientAddress('');
-    setClientBudget('');
-    setClientNotes('');
-    setShowSimulator(false);
-
-    onLeadCaptured?.(newLead);
-    onShowToast?.(`¡Nuevo lead web registrado!: ${newLead.name}`);
-    onClose();
   };
 
   return (
@@ -223,7 +317,7 @@ export function PublicCaptureModal({
 
               <Button
                 testID="simulate-web-lead-btn"
-                label="⚡ Simular Prospecto Web Entrante"
+                label="Simular Prospecto Web Entrante"
                 variant="primary"
                 size="md"
                 onPress={handleQuickSimulate}
@@ -283,6 +377,17 @@ export function PublicCaptureModal({
                   value={clientPhone}
                   onChangeText={setClientPhone}
                   placeholder="+57 310 123 4567"
+                />
+
+                <Input
+                  testID="web-sim-email-input"
+                  label="Correo Electrónico (Opcional)"
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  value={clientEmail}
+                  onChangeText={setClientEmail}
+                  placeholder="Ej: cliente@empresa.com"
                 />
 
                 <Input

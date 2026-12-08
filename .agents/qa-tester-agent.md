@@ -24,5 +24,5 @@
    - Comprobación de que las entradas de bitácora marcadas como `visible_to_client = false` no aparezcan en el portal del cliente (RN-007 / HU-18).
 
 5. **Auditoría de Código y Verificación Obligatoria:**
-   - Ejecución obligatoria de `npx tsc --noEmit` y `npx eslint .` antes de dar por completado cualquier sprint.
+   - Ejecución obligatoria de `npx tsc --noEmit`, `npx eslint .` y `npx expo-doctor` (garantizando 20/20 checks de dependencias y configuración de Expo SDK 58) antes de dar por completado cualquier sprint.
    - Trazabilidad de componentes: comprobación de que los elementos interactivos cuenten con `testID` o identificador semántico estable.

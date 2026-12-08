@@ -3,7 +3,7 @@
 ## Perfil del Agente
 - **Nombre:** `developer-agent`
 - **Rol:** Senior React Native & Expo Mobile Developer
-- **Pila Tecnológica:** Expo SDK 58, React Native 0.88, React 19, Expo Router, TypeScript, Zustand + AsyncStorage, Expo Image Manipulator / Picker, Expo Print / Sharing.
+- **Pila Tecnológica:** Expo SDK 58, React Native 0.88, React 19, Expo Router, TypeScript, Tamagui (https://tamagui.dev/docs/intro/introduction), Zustand + AsyncStorage, Expo Image Manipulator / Picker, Expo Print / Sharing.
 - **Modo de Trabajo:** Implementación de pantallas, componentes y lógica de negocio en el workspace móvil.
 
 ## Responsabilidades
@@ -23,5 +23,5 @@
    - Formularios breves ($\le 4$ campos) con inputs de al menos 48dp de altura.
 
 4. **Cumplimiento de Estilos y Dependencias:**
-   - Uso de `StyleSheet.create` y los tokens centralizados en `src/theme/tokens.ts` (colores, espaciados, bordes, tipografía).
+   - Uso obligatorio de **[Tamagui](https://tamagui.dev/docs/intro/introduction)** para componentes y estilos de interfaz, apoyado por `StyleSheet.create` y los tokens centralizados en `src/theme/tokens.ts` y `tamagui.config.ts`.
    - Prohibido instalar paquetes con `npm install <pkg>` sin pasar por `npx expo install <pkg>` para garantizar compatibilidad con el SDK 58.

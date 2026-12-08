@@ -103,14 +103,14 @@ export default function BudgetEditorScreen() {
     if (!budget) return;
     setGlobalMargin(budget.id, newMargin);
     setGlobalMarginModalVisible(false);
-    showToast(`✓ Margen del ${newMargin}% aplicado a todas las partidas`, 'success');
+    showToast(`Margen del ${newMargin}% aplicado a todas las partidas`, 'success');
   };
 
   const handleSaveEditedPartida = (updates: Partial<BudgetItem>) => {
     if (!budget || !editingItemData) return;
     updateItem(budget.id, editingItemData.chapterId, editingItemData.item.id, updates);
     setEditingItemData(null);
-    showToast('✓ Partida actualizada correctamente', 'success');
+    showToast('Partida actualizada correctamente', 'success');
   };
 
   if (!budget) {
@@ -153,7 +153,7 @@ export default function BudgetEditorScreen() {
   }) => {
     addItemToChapter(budget.id, targetChapterId, partidaData);
     setModalAddItemVisible(false);
-    showToast(`✓ Partida "${partidaData.description}" agregada`, 'success');
+    showToast(`Partida "${partidaData.description}" agregada`, 'success');
   };
 
   const handleAddChapter = () => {
@@ -166,7 +166,7 @@ export default function BudgetEditorScreen() {
     const chName = newChapterName.trim();
     setNewChapterName('');
     setNewChapterError('');
-    showToast(`✓ Capítulo "${chName}" agregado`, 'success');
+    showToast(`Capítulo "${chName}" agregado`, 'success');
   };
 
   const handleRemoveChapter = (chapterId: string, chapterName: string) => {
@@ -177,17 +177,17 @@ export default function BudgetEditorScreen() {
   const handleSaveAsTemplate = () => {
     if (budgetItem) {
       const tpl = createTemplateFromBudget(budgetItem.id, `Plantilla ${budgetItem.title}`);
-      showToast(`✓ Presupuesto guardado como plantilla "${tpl.name}"`, 'success');
+      showToast(`Presupuesto guardado como plantilla "${tpl.name}"`, 'success');
     }
   };
 
   const handleToggleTaxes = () => {
     if (budget.tax_scheme === 'exempt') {
       updateBudget(budget.id, { tax_scheme: 'aiu' });
-      showToast('✓ Impuestos activados (Esquema AIU)', 'info');
+      showToast('Impuestos activados (Esquema AIU)', 'info');
     } else {
       updateBudget(budget.id, { tax_scheme: 'exempt' });
-      showToast('✓ Impuestos desactivados (0% IVA / Exento)', 'warning');
+      showToast('Impuestos desactivados (0% IVA / Exento)', 'warning');
     }
   };
 
@@ -213,7 +213,7 @@ export default function BudgetEditorScreen() {
     });
 
     setModalTaxSettingsVisible(false);
-    showToast('✓ Parámetros tributarios actualizados', 'success');
+    showToast('Parámetros tributarios actualizados', 'success');
   };
 
   return (

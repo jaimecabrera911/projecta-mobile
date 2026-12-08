@@ -139,7 +139,7 @@ export async function exportProposalPdf(budget: Budget): Promise<string | null> 
           budget.signature
             ? `
           <div class="seal-box">
-            <div style="font-weight: 700; color: #047857; font-size: 12px;">✓ FIRMA ELECTRÓNICA REGISTRADA</div>
+            <div style="font-weight: 700; color: #047857; font-size: 12px; letter-spacing: 0.5px;">FIRMA ELECTRÓNICA REGISTRADA</div>
             <div style="font-size: 11px; color: #065F46; margin-top: 2px;">Firmante: ${budget.signature.signer_name} (${budget.signature.signer_id_number})</div>
             <div style="font-size: 10px; color: #047857; margin-top: 2px;">Fecha y hora de certificación: ${new Date(budget.signature.signed_at).toLocaleString('es-CO')}</div>
           </div>

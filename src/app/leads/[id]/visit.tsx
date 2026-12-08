@@ -2,41 +2,64 @@
 // HU-04: Visita Técnica y Levantamiento Inicial con Ergonomía de Campo Móvil (Operate Mode).
 // Diseño modernizado por pestañas ("Diagnóstico y Medidas" vs. "Fotos en Obra"), selector de plantillas ágil
 // y barra de guardado flotante en la zona del pulgar (Thumb Zone).
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
   Text,
   ScrollView,
   TouchableOpacity,
   StyleSheet,
-  Image,
   Modal,
+  ActivityIndicator,
 } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography, Shadows } from '@/theme/tokens';
-import { Button, Toast, Badge, Card, XStack, YStack } from '@/components/ui';
+import { AuthenticatedImage, Button, Toast, Badge, Card, XStack, YStack } from '@/components/ui';
 import { TenTapNotesEditor, type TenTapNotesEditorRef } from '@/components/ui/TenTapNotesEditor';
 import { DatePickerModal, formatReadableDate } from '@/components/ui/DatePickerModal';
 import { useLeadStore, type VisitPhoto } from '@/stores/lead-store';
+import { useCrmStore, getCrmErrorMessage } from '@/stores/crm-store';
+import { useAuthStore } from '@/stores/auth-store';
 import { captureOrPickPhoto } from '@/lib/image-utils';
 import { safeBack } from '@/lib/navigation';
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default function TechnicalVisitScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { leads, updateLeadVisit, addVisitPhoto, updateLead } = useLeadStore();
+  const fetchCRMData = useCrmStore((s) => s.fetchCRMData);
+  const fetchDealSurvey = useCrmStore((s) => s.fetchDealSurvey);
+  const saveDealSurvey = useCrmStore((s) => s.saveDealSurvey);
+  const uploadDealSurveyPhoto = useCrmStore((s) => s.uploadDealSurveyPhoto);
+  const deleteDealSurveyPhoto = useCrmStore((s) => s.deleteDealSurveyPhoto);
+  const isLoadingSurvey = useCrmStore((s) => s.surveyLoading);
+  const hasPermission = useAuthStore((s) => s.hasPermission);
+
+  const canViewDeals = hasPermission('crm.deals.view');
+  const canManageDeals = hasPermission('crm.deals.manage');
+  const canViewClients = hasPermission('crm.clients.view');
+  const canViewBranches = hasPermission('branches.view');
+  const canViewActivities = hasPermission('crm.activities.view');
 
   const lead = leads.find((l) => l.id === id);
+  const isBackendDeal = Boolean(id && UUID_REGEX.test(id));
 
   // Pestaña activa del formulario: 'notes' (Diagnóstico) o 'photos' (Evidencias)
   const [activeTab, setActiveTab] = useState<'notes' | 'photos'>('notes');
 
   // Estados principales de la visita
   const editorRef = useRef<TenTapNotesEditorRef | null>(null);
-  const [visitDate, setVisitDate] = useState(lead?.visit_date || '2026-11-25');
+  const todayStr = new Date().toISOString().split('T')[0];
+  const [visitDate, setVisitDate] = useState(lead?.visit_date || todayStr);
+  const [notesInitialContent, setNotesInitialContent] = useState(lead?.visit_notes || '');
+  const [editorHydrationKey, setEditorHydrationKey] = useState(0);
   const [calendarVisible, setCalendarVisible] = useState(false);
   const [selectedArea, setSelectedArea] = useState<VisitPhoto['area']>('Cocina');
   const [isCapturing, setIsCapturing] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [deletingPhotoId, setDeletingPhotoId] = useState<string | null>(null);
 
   // Modales
   const [lightboxPhoto, setLightboxPhoto] = useState<VisitPhoto | null>(null);
@@ -52,7 +75,50 @@ export default function TechnicalVisitScreen() {
     setToastVisible(true);
   };
 
+  // Cargar datos del CRM si se entra por enlace directo sin estado hidratado
+  useEffect(() => {
+    if (!lead && isBackendDeal && canViewDeals) {
+      void fetchCRMData({
+        silent: true,
+        canViewBranches,
+        canViewClients: canViewClients || canViewDeals,
+        canViewDeals,
+        canViewActivities,
+      });
+    }
+  }, [lead, isBackendDeal, canViewDeals, canViewBranches, canViewClients, canViewActivities, fetchCRMData]);
+
+  // Hidratar levantamiento técnico y galería desde el backend
+  useEffect(() => {
+    if (!id || !isBackendDeal || !canViewDeals) return;
+    let active = true;
+    fetchDealSurvey(id)
+      .then((survey) => {
+        if (!active) return;
+        if (survey.visitDate) {
+          setVisitDate(survey.visitDate);
+        }
+        setNotesInitialContent(survey.notes || '');
+        setEditorHydrationKey((prev) => prev + 1);
+      })
+      .catch((err) => {
+        if (!active) return;
+        showToast(getCrmErrorMessage(err, 'No se pudo cargar el levantamiento desde el servidor.'), 'warning');
+      });
+    return () => {
+      active = false;
+    };
+  }, [id, isBackendDeal, canViewDeals, fetchDealSurvey]);
+
   if (!lead) {
+    if (isLoadingSurvey) {
+      return (
+        <View style={styles.notFoundContainer}>
+          <ActivityIndicator size="large" color={Colors.primary} />
+          <Text style={styles.notFoundText}>Cargando levantamiento técnico...</Text>
+        </View>
+      );
+    }
     return (
       <View style={styles.notFoundContainer}>
         <Text style={styles.notFoundText}>Prospecto no encontrado</Text>
@@ -63,47 +129,100 @@ export default function TechnicalVisitScreen() {
 
   const areaOptions: VisitPhoto['area'][] = ['Cocina', 'Baño', 'Pisos', 'Fachada', 'General'];
 
-  // Captura fotográfica con compresión móvil (<800KB)
+  // Captura fotográfica con compresión móvil (<800KB) y carga al backend
   const handleTakePic = async (source: 'camera' | 'library') => {
-    setIsCapturing(true);
-    const uri = await captureOrPickPhoto({ source, maxDimension: 1200, quality: 0.7 });
-    setIsCapturing(false);
+    if (isBackendDeal && !canManageDeals) {
+      showToast('No tienes permiso para adjuntar fotos al levantamiento.', 'warning');
+      return;
+    }
 
-    if (uri) {
-      addVisitPhoto(lead.id, {
-        url: uri,
-        area: selectedArea,
-        caption: `Estado actual - ${selectedArea}`,
-      });
-      showToast('✓ Fotografía agregada al levantamiento', 'success');
+    setIsCapturing(true);
+    try {
+      const uri = await captureOrPickPhoto({ source, maxDimension: 1200, quality: 0.7 });
+      if (!uri) return;
+
+      const caption = `Estado actual - ${selectedArea}`;
+      if (isBackendDeal) {
+        await uploadDealSurveyPhoto(lead.id, {
+          uri,
+          area: selectedArea,
+          caption,
+        });
+      } else {
+        addVisitPhoto(lead.id, {
+          url: uri,
+          area: selectedArea,
+          caption,
+        });
+      }
+      showToast('Fotografía agregada al levantamiento', 'success');
+    } catch (err) {
+      showToast(getCrmErrorMessage(err, 'No se pudo subir la fotografía al servidor.'), 'danger');
+    } finally {
+      setIsCapturing(false);
     }
   };
 
-  const handleDeletePhoto = (photoId: string) => {
-    const updated = (lead.visit_photos || []).filter((p) => p.id !== photoId);
-    updateLead(lead.id, { visit_photos: updated });
-    if (lightboxPhoto?.id === photoId) setLightboxPhoto(null);
-    showToast('Fotografía eliminada', 'info');
+  const handleDeletePhoto = async (photoId: string) => {
+    if (isBackendDeal && !canManageDeals) {
+      showToast('No tienes permiso para eliminar fotografías del levantamiento.', 'warning');
+      return;
+    }
+
+    setDeletingPhotoId(photoId);
+    try {
+      if (isBackendDeal) {
+        await deleteDealSurveyPhoto(lead.id, photoId);
+      } else {
+        const updated = (lead.visit_photos || []).filter((p) => p.id !== photoId);
+        updateLead(lead.id, { visit_photos: updated });
+      }
+      if (lightboxPhoto?.id === photoId) setLightboxPhoto(null);
+      showToast('Fotografía eliminada', 'info');
+    } catch (err) {
+      showToast(getCrmErrorMessage(err, 'No se pudo eliminar la fotografía.'), 'danger');
+    } finally {
+      setDeletingPhotoId(null);
+    }
   };
 
   // Guardado de la visita técnica
   const handleSaveVisit = async () => {
-    let finalNotes = lead.visit_notes || '';
+    if (isSaving) return;
+    if (isBackendDeal && !canManageDeals) {
+      showToast('No tienes permiso para guardar cambios en el levantamiento.', 'warning');
+      return;
+    }
+
+    setIsSaving(true);
+    let finalNotes = notesInitialContent || lead.visit_notes || '';
     if (editorRef.current?.getHTML) {
       try {
         finalNotes = await editorRef.current.getHTML();
       } catch {
-        finalNotes = lead.visit_notes || '';
+        finalNotes = notesInitialContent || lead.visit_notes || '';
       }
     }
-    updateLeadVisit(lead.id, visitDate, finalNotes);
-    showToast('✓ Levantamiento técnico guardado exitosamente', 'success');
-    setTimeout(() => {
-      safeBack('/(tabs)');
-    }, 700);
-  };
 
-  const todayStr = new Date().toISOString().split('T')[0];
+    try {
+      if (isBackendDeal) {
+        await saveDealSurvey(lead.id, {
+          visitDate,
+          notes: finalNotes,
+          moveToSiteVisit: lead.stage === 'new',
+        });
+      } else {
+        updateLeadVisit(lead.id, visitDate, finalNotes);
+      }
+      showToast('Levantamiento técnico guardado exitosamente', 'success');
+      setTimeout(() => {
+        safeBack('/(tabs)');
+      }, 650);
+    } catch (err) {
+      showToast(getCrmErrorMessage(err, 'No se pudo guardar el levantamiento técnico.'), 'danger');
+      setIsSaving(false);
+    }
+  };
 
   // Fechas rápidas
   const handleSetQuickDate = (daysAhead: number) => {
@@ -114,7 +233,7 @@ export default function TechnicalVisitScreen() {
     showToast(`Fecha programada: ${formatReadableDate(dateStr)}`, 'info');
   };
 
-  const photoCount = lead.visit_photos?.length || 0;
+  const photoCount = Math.max(lead.visit_photos?.length || 0, lead.visit_photos_count || 0);
 
   return (
     <View style={styles.container}>
@@ -140,13 +259,18 @@ export default function TechnicalVisitScreen() {
 
         <TouchableOpacity
           onPress={handleSaveVisit}
-          style={styles.headerSaveBtn}
+          disabled={isSaving}
+          style={[styles.headerSaveBtn, isSaving && styles.disabledBtn]}
           accessibilityRole="button"
           accessibilityLabel="Guardar visita técnica"
           testID="visit-header-save-btn"
         >
-          <Ionicons name="checkmark-done" size={18} color={Colors.textInverse} />
-          <Text style={styles.headerSaveBtnText}>Guardar</Text>
+          {isSaving ? (
+            <ActivityIndicator size="small" color={Colors.textInverse} />
+          ) : (
+            <Ionicons name="checkmark-done" size={18} color={Colors.textInverse} />
+          )}
+          <Text style={styles.headerSaveBtnText}>{isSaving ? 'Guardando...' : 'Guardar'}</Text>
         </TouchableOpacity>
       </XStack>
 
@@ -277,19 +401,27 @@ export default function TechnicalVisitScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {activeTab === 'notes' ? (
-          /* PESTAÑA 1: DIAGNÓSTICO Y MEDIDAS (TENTAP EDITOR) */
-          <View style={styles.tabContentBlock}>
-            <View style={styles.editorContainer}>
-              <TenTapNotesEditor
-                ref={editorRef}
-                initialContent={lead.visit_notes || ''}
-                minHeight={420}
-                testID="visit-notes-tentap-editor"
-              />
-            </View>
+        {isLoadingSurvey && (
+          <XStack style={styles.syncBanner}>
+            <ActivityIndicator size="small" color={Colors.primary} />
+            <Text style={styles.syncBannerText}>Sincronizando levantamiento desde el servidor...</Text>
+          </XStack>
+        )}
+
+        {/* PESTAÑA 1: DIAGNÓSTICO Y MEDIDAS (TENTAP EDITOR, siempre montado para conservar cambios entre pestañas) */}
+        <View style={[styles.tabContentBlock, activeTab !== 'notes' && styles.hiddenTab]}>
+          <View style={styles.editorContainer}>
+            <TenTapNotesEditor
+              key={`survey-editor-${lead.id}-${editorHydrationKey}`}
+              ref={editorRef}
+              initialContent={notesInitialContent}
+              minHeight={420}
+              testID="visit-notes-tentap-editor"
+            />
           </View>
-        ) : (
+        </View>
+
+        {activeTab === 'photos' && (
           /* PESTAÑA 2: FOTOS EN OBRA Y EVIDENCIAS POR ZONA */
           <View style={styles.tabContentBlock}>
             {/* Barra de Acciones de Captura Rápida */}
@@ -378,7 +510,12 @@ export default function TechnicalVisitScreen() {
                       onPress={() => setLightboxPhoto(photo)}
                       style={styles.photoImgWrapper}
                     >
-                      <Image source={{ uri: photo.url }} style={styles.photoImg} />
+                      <AuthenticatedImage
+                        uri={photo.url}
+                        requiresAuth={Boolean(photo.requiresAuth)}
+                        style={styles.photoImg}
+                        testID={`survey-photo-img-${photo.id}`}
+                      />
                       <View style={styles.photoAreaBadge}>
                         <Text style={styles.photoAreaBadgeText}>{photo.area}</Text>
                       </View>
@@ -390,12 +527,17 @@ export default function TechnicalVisitScreen() {
                       </Text>
                       <TouchableOpacity
                         onPress={() => handleDeletePhoto(photo.id)}
+                        disabled={deletingPhotoId === photo.id}
                         style={styles.photoDeleteIconButton}
                         accessibilityLabel="Eliminar fotografía"
                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                         testID={`delete-photo-${photo.id}`}
                       >
-                        <Ionicons name="trash-outline" size={15} color={Colors.danger} />
+                        {deletingPhotoId === photo.id ? (
+                          <ActivityIndicator size="small" color={Colors.danger} />
+                        ) : (
+                          <Ionicons name="trash-outline" size={15} color={Colors.danger} />
+                        )}
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -409,9 +551,11 @@ export default function TechnicalVisitScreen() {
       {/* 5. Barra Flotante de Guardado en la Zona del Pulgar (Thumb Zone) */}
       <View style={styles.floatingBottomBar}>
         <Button
-          label="Guardar Levantamiento Técnico"
+          label={isSaving ? 'Guardando Levantamiento...' : 'Guardar Levantamiento Técnico'}
           variant="secondary"
           size="lg"
+          loading={isSaving}
+          disabled={isSaving}
           icon={<Ionicons name="save" size={20} color={Colors.textInverse} />}
           onPress={handleSaveVisit}
           style={styles.floatingSaveBtn}
@@ -429,10 +573,12 @@ export default function TechnicalVisitScreen() {
                 <Ionicons name="close" size={24} color={Colors.textInverse} />
               </TouchableOpacity>
             </View>
-            <Image
-              source={{ uri: lightboxPhoto.url }}
+            <AuthenticatedImage
+              uri={lightboxPhoto.url}
+              requiresAuth={Boolean(lightboxPhoto.requiresAuth)}
               style={styles.lightboxImage}
               resizeMode="contain"
+              testID="visit-lightbox-image"
             />
             {lightboxPhoto.caption ? (
               <View style={styles.lightboxCaptionBox}>
@@ -449,7 +595,7 @@ export default function TechnicalVisitScreen() {
         value={visitDate}
         onChange={(newDate) => {
           setVisitDate(newDate);
-          showToast(`✓ Fecha programada: ${formatReadableDate(newDate)}`, 'info');
+          showToast(`Fecha programada: ${formatReadableDate(newDate)}`, 'info');
         }}
         onClose={() => setCalendarVisible(false)}
         testID="visit-date-picker-modal"
@@ -729,6 +875,26 @@ const styles = StyleSheet.create({
   },
   tabContentBlock: {
     gap: Spacing.sm,
+  },
+  hiddenTab: {
+    display: 'none',
+  },
+  disabledBtn: {
+    opacity: 0.65,
+  },
+  syncBanner: {
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: Colors.primaryLight,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs + 2,
+    borderRadius: Radii.md,
+    marginBottom: Spacing.sm,
+  },
+  syncBannerText: {
+    ...Typography.caption,
+    color: Colors.primaryHover,
+    fontWeight: '600',
   },
   editorContainer: {
     marginTop: 2,

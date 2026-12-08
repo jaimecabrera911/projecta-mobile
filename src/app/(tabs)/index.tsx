@@ -1,31 +1,39 @@
 // src/app/(tabs)/index.tsx
 // Tab 1: CRM Comercial y Embudo de Ventas de ObraFlow.
 // Implementa HU-01, HU-02 y HU-03 con Drag & Drop entre tableros y acciones de solo iconos.
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
   ScrollView,
+  TextInput,
   TouchableOpacity,
   StyleSheet,
   Linking,
   Platform,
+  ActivityIndicator,
+  RefreshControl,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography } from '@/theme/tokens';
 import { Card, Badge, Button, SelectChip, Toast, XStack, YStack } from '@/components/ui';
 import {
   useLeadStore,
   LEAD_STAGES_CONFIG,
+  LEAD_TO_BACKEND_STAGE,
   type Lead,
   type LeadStage,
 } from '@/stores/lead-store';
+import { useCrmStore, getCrmErrorMessage } from '@/stores/crm-store';
+import { toCents } from '@/lib/crm-api';
+import { useAuthStore } from '@/stores/auth-store';
 import { formatMoney } from '@/lib/budget-math';
 import { PublicCaptureModal } from '@/components/leads/PublicCaptureModal';
 import { StagePickerModal } from '@/components/leads/StagePickerModal';
 import { EditLeadModal } from '@/components/leads/EditLeadModal';
 import { KanbanCard } from '@/components/leads/KanbanCard';
+import { LeadsDataTable } from '@/components/leads/LeadsDataTable';
 import { LeadActionMenuModal } from '@/components/leads/LeadActionMenuModal';
 import { LeadDeleteConfirmModal } from '@/components/leads/LeadDeleteConfirmModal';
 import { CreateBudgetModal } from '@/components/budgets/CreateBudgetModal';
@@ -33,11 +41,49 @@ import type { Budget } from '@/stores/budget-store';
 
 export default function CRMScreen() {
   const router = useRouter();
-  const { leads, updateLead, updateLeadStage, deleteLead } = useLeadStore();
+  const { leads, setLocalDealMeta } = useLeadStore();
+  const crmClientsCount = useCrmStore((s) => s.clients.length);
+  const fetchCRMData = useCrmStore((s) => s.fetchCRMData);
+  const crmLoading = useCrmStore((s) => s.loading);
+  const crmRefreshing = useCrmStore((s) => s.refreshing);
+  const crmError = useCrmStore((s) => s.error);
+  const moveDealStage = useCrmStore((s) => s.moveDealStage);
+  const updateDeal = useCrmStore((s) => s.updateDeal);
+  const updateClient = useCrmStore((s) => s.updateClient);
+  const hasPermission = useAuthStore((s) => s.hasPermission);
+
+  const canViewDeals = hasPermission('crm.deals.view');
+  const canManageDeals = hasPermission('crm.deals.manage');
+  const canViewClients = hasPermission('crm.clients.view');
+  const canManageClients = hasPermission('crm.clients.manage');
+  const canViewBranches = hasPermission('branches.view');
+  const canViewActivities = hasPermission('crm.activities.view');
+
+  const loadCrm = useCallback(
+    async (silent = false) => {
+      await fetchCRMData({
+        silent,
+        canViewBranches,
+        canViewClients: canViewClients || canViewDeals,
+        canViewDeals,
+        canViewActivities,
+      });
+    },
+    [fetchCRMData, canViewBranches, canViewClients, canViewDeals, canViewActivities]
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadCrm();
+    }, [loadCrm])
+  );
 
   // Filtros y modo de visualización (Lista vs Kanban)
   const [selectedFilter, setSelectedFilter] = useState<string>('all');
   const [viewMode, setViewMode] = useState<'kanban' | 'list'>('kanban');
+  const [listSearch, setListSearch] = useState('');
+  const [listPage, setListPage] = useState(1);
+  const [listLimit, setListLimit] = useState(10);
 
   // Estado de Drag and Drop entre tableros
   const [draggedLeadId, setDraggedLeadId] = useState<string | null>(null);
@@ -68,12 +114,21 @@ export default function CRMScreen() {
     setDeleteConfirmLead(lead);
   };
 
-  const handleConfirmDeleteLead = () => {
+  const handleConfirmDeleteLead = async () => {
     if (!deleteConfirmLead) return;
     const name = deleteConfirmLead.name;
-    deleteLead(deleteConfirmLead.id);
-    setDeleteConfirmLead(null);
-    showToast(`Prospecto "${name}" eliminado`, 'info');
+    // La API CRM no expone borrado de deals; se marca como perdido para conservar trazabilidad.
+    if (!canManageDeals) {
+      showToast('No tienes permiso para modificar tratos del CRM.', 'warning');
+      return;
+    }
+    try {
+      await moveDealStage(deleteConfirmLead.id, 'lost', 'Descartado desde la app móvil');
+      setDeleteConfirmLead(null);
+      showToast(`Prospecto "${name}" marcado como perdido`, 'info');
+    } catch (err) {
+      showToast(getCrmErrorMessage(err, 'No se pudo actualizar el prospecto.'), 'danger');
+    }
   };
 
   const handleOpenCreateBudget = (lead: Lead) => {
@@ -81,15 +136,17 @@ export default function CRMScreen() {
     setCreateBudgetModalVisible(true);
   };
 
-  const handleBudgetCreated = (newBudget: Budget) => {
-    if (budgetLead) {
-      if (budgetLead.stage === 'new' || budgetLead.stage === 'visit_scheduled') {
-        updateLeadStage(budgetLead.id, 'in_budget');
+  const handleBudgetCreated = async (newBudget: Budget) => {
+    if (budgetLead && canManageDeals && (budgetLead.stage === 'new' || budgetLead.stage === 'visit_scheduled')) {
+      try {
+        await moveDealStage(budgetLead.id, 'budgeting');
+      } catch (err) {
+        showToast(getCrmErrorMessage(err, 'Presupuesto creado, pero no se pudo mover la etapa en CRM.'), 'warning');
       }
     }
     setCreateBudgetModalVisible(false);
     setBudgetLead(null);
-    showToast(`✓ Presupuesto para ${newBudget.client_name} creado`, 'success');
+    showToast(`Presupuesto para ${newBudget.client_name} creado`, 'success');
     router.push(`/budgets/${newBudget.id}` as any);
   };
 
@@ -114,6 +171,25 @@ export default function CRMScreen() {
     if (selectedFilter === 'all') return leads;
     return leads.filter((lead) => lead.stage === selectedFilter);
   }, [leads, selectedFilter]);
+
+  const listFilteredLeads = useMemo(() => {
+    const q = listSearch.trim().toLowerCase();
+    if (!q) return filteredLeads;
+    return filteredLeads.filter((lead) =>
+      [lead.name, lead.address, lead.phone, lead.project_type, lead.notes]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+        .includes(q)
+    );
+  }, [filteredLeads, listSearch]);
+
+  const listTotalPages = Math.max(1, Math.ceil(listFilteredLeads.length / listLimit));
+  const listSafePage = Math.min(listPage, listTotalPages);
+  const paginatedListLeads = useMemo(() => {
+    const start = (listSafePage - 1) * listLimit;
+    return listFilteredLeads.slice(start, start + listLimit);
+  }, [listFilteredLeads, listSafePage, listLimit]);
 
   // Cálculos de métricas del pipeline
   const totalPipelineValue = useMemo(() => {
@@ -151,7 +227,7 @@ export default function CRMScreen() {
   };
 
   // Drag & Drop: Asignar prospecto a una nueva columna
-  const handleDropLead = (leadId: string, targetStage: LeadStage) => {
+  const handleDropLead = async (leadId: string, targetStage: LeadStage) => {
     const lead = leads.find((l) => l.id === leadId);
     if (!lead) return;
 
@@ -161,13 +237,29 @@ export default function CRMScreen() {
       return;
     }
 
-    updateLeadStage(leadId, targetStage);
-    const targetLabel = LEAD_STAGES_CONFIG[targetStage].label;
-    showToast(`✓ ${lead.name} movido a "${targetLabel}"`, 'success');
+    if (!canManageDeals) {
+      showToast('No tienes permiso para mover tratos en el CRM.', 'warning');
+      setDraggedLeadId(null);
+      setHoveredColumnStage(null);
+      setQuickMoveLead(null);
+      return;
+    }
 
-    setDraggedLeadId(null);
-    setHoveredColumnStage(null);
-    setQuickMoveLead(null);
+    try {
+      await moveDealStage(
+        leadId,
+        LEAD_TO_BACKEND_STAGE[targetStage],
+        targetStage === 'lost' ? 'Perdido desde CRM móvil' : undefined
+      );
+      const targetLabel = LEAD_STAGES_CONFIG[targetStage].label;
+      showToast(`${lead.name} movido a "${targetLabel}"`, 'success');
+    } catch (err) {
+      showToast(getCrmErrorMessage(err, 'No se pudo mover la etapa en CRM.'), 'danger');
+    } finally {
+      setDraggedLeadId(null);
+      setHoveredColumnStage(null);
+      setQuickMoveLead(null);
+    }
   };
 
   // Etapas del Tablero Kanban horizontal
@@ -204,25 +296,47 @@ export default function CRMScreen() {
           )}
         </XStack>
 
-        {/* Fila de Herramientas: Captación Web (HU-02) y Selector Kanban/Lista */}
+        {/* Fila de Herramientas: Captación Web (HU-02), Directorio de Clientes y Selector Kanban/Lista */}
         <XStack style={styles.toolsRow}>
-          {/* Botón Captación Web */}
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={() => setPublicCaptureModalVisible(true)}
-            style={styles.webCaptureBtn}
-            accessibilityRole="button"
-            accessibilityLabel="Enlace y captación web de prospectos"
-            testID="crm-web-capture-link-btn"
-          >
-            <Ionicons name="globe-outline" size={16} color={Colors.info} />
-            <Text style={styles.webCaptureBtnText}>Captación Web</Text>
-            <Badge
-              label={`${webLeadsCount} Web`}
-              variant="neutral"
-              size="sm"
-            />
-          </TouchableOpacity>
+          <XStack style={styles.toolsLeftGroup}>
+            {/* Botón Captación Web */}
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => setPublicCaptureModalVisible(true)}
+              style={styles.webCaptureBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Enlace y captación web de prospectos"
+              testID="crm-web-capture-link-btn"
+            >
+              <Ionicons name="globe-outline" size={16} color={Colors.info} />
+              <Text style={styles.webCaptureBtnText}>Captación Web</Text>
+              <Badge
+                label={`${webLeadsCount} Web`}
+                variant="neutral"
+                size="sm"
+              />
+            </TouchableOpacity>
+
+            {/* Botón Directorio de Clientes */}
+            {canViewClients && (
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => router.push('/clients' as any)}
+                style={styles.clientsDirectoryBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Abrir directorio completo de clientes"
+                testID="crm-clients-directory-btn"
+              >
+                <Ionicons name="people-outline" size={16} color={Colors.primaryHover} />
+                <Text style={styles.clientsDirectoryBtnText}>Clientes</Text>
+                <Badge
+                  label={String(crmClientsCount)}
+                  variant="primary"
+                  size="sm"
+                />
+              </TouchableOpacity>
+            )}
+          </XStack>
 
           {/* Toggle de Vista: Kanban vs Lista */}
           <XStack style={styles.viewToggleGroup}>
@@ -285,7 +399,10 @@ export default function CRMScreen() {
           testID="crm-stage-filter-chips"
           options={filterOptions}
           selectedValue={selectedFilter}
-          onSelect={setSelectedFilter}
+          onSelect={(val) => {
+            setSelectedFilter(val);
+            setListPage(1);
+          }}
           scrollable
           containerStyle={styles.chipsFilter}
         />
@@ -301,8 +418,27 @@ export default function CRMScreen() {
         </XStack>
       )}
 
-      {/* Vista de Tablero Kanban con Drag & Drop entre Columnas */}
-      {viewMode === 'kanban' ? (
+      {/* Estado de carga / error del CRM */}
+      {crmLoading && leads.length === 0 ? (
+        <View style={styles.stateBox}>
+          <ActivityIndicator size="large" color={Colors.primary} />
+          <Text style={styles.stateText}>Cargando CRM...</Text>
+        </View>
+      ) : crmError && leads.length === 0 ? (
+        <View style={styles.stateBox}>
+          <Ionicons name="cloud-offline-outline" size={36} color={Colors.textMuted} />
+          <Text style={styles.stateTitle}>No se pudo cargar el CRM</Text>
+          <Text style={styles.stateText}>{crmError}</Text>
+          <Button
+            label="Reintentar"
+            variant="outline"
+            size="md"
+            onPress={() => loadCrm()}
+            style={{ marginTop: Spacing.md }}
+          />
+        </View>
+      ) : /* Vista de Tablero Kanban con Drag & Drop entre Columnas */
+      viewMode === 'kanban' ? (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -477,43 +613,96 @@ export default function CRMScreen() {
           })}
         </ScrollView>
       ) : (
-        /* Vista de Lista Tradicional */
+        /* Vista de Lista en formato DataTable con Paginación */
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
           testID="crm-leads-list-scroll"
+          refreshControl={
+            <RefreshControl
+              refreshing={crmRefreshing}
+              onRefresh={() => loadCrm(true)}
+              tintColor={Colors.primary}
+            />
+          }
         >
-          {filteredLeads.length === 0 ? (
+          <View style={styles.listSearchBar}>
+            <Ionicons name="search-outline" size={18} color={Colors.textMuted} />
+            <TextInput
+              value={listSearch}
+              onChangeText={(text) => {
+                setListSearch(text);
+                setListPage(1);
+              }}
+              placeholder="Buscar prospecto por nombre, dirección, teléfono o proyecto..."
+              placeholderTextColor={Colors.textMuted}
+              style={styles.listSearchInput}
+              testID="crm-list-search-input"
+            />
+            {listSearch.length > 0 && (
+              <TouchableOpacity
+                onPress={() => {
+                  setListSearch('');
+                  setListPage(1);
+                }}
+                style={styles.clearListSearchBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Limpiar búsqueda de leads"
+                testID="crm-list-clear-search-btn"
+              >
+                <Ionicons name="close-circle" size={18} color={Colors.textMuted} />
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {listFilteredLeads.length === 0 ? (
             <YStack style={styles.emptyContainer} testID="crm-empty-state">
               <Ionicons name="funnel-outline" size={42} color={Colors.textMuted} />
-              <Text style={styles.emptyTitle}>No hay prospectos en esta etapa</Text>
+              <Text style={styles.emptyTitle}>
+                {listSearch ? 'Sin resultados para tu búsqueda' : 'No hay prospectos en esta etapa'}
+              </Text>
               <Text style={styles.emptySubtitle}>
-                Usa el botón flotante (+) para registrar un lead o simula uno desde el módulo de
-                Captación Web.
+                {listSearch
+                  ? 'Prueba buscando otro nombre, teléfono o dirección.'
+                  : 'Usa el botón flotante (+) para registrar un lead o simula uno desde el módulo de Captación Web.'}
               </Text>
               <Button
-                label="Ver Todos los Prospectos"
+                label={listSearch ? 'Limpiar Búsqueda' : 'Ver Todos los Prospectos'}
                 variant="outline"
                 size="md"
-                onPress={() => setSelectedFilter('all')}
+                onPress={() => {
+                  if (listSearch) {
+                    setListSearch('');
+                    setListPage(1);
+                  } else {
+                    setSelectedFilter('all');
+                    setListPage(1);
+                  }
+                }}
                 style={styles.clearFilterBtn}
                 testID="clear-filter-btn"
               />
             </YStack>
           ) : (
-            filteredLeads.map((lead) => (
-              <KanbanCard
-                key={lead.id}
-                lead={lead}
-                onCall={handleCall}
-                onWhatsApp={handleWhatsApp}
-                onVisit={(id) => router.push(`/leads/${id}/visit` as any)}
-                onEdit={(l) => setEditingLead(l)}
-                onCreateBudget={handleOpenCreateBudget}
-                onDelete={handleDeleteLead}
-                onOpenMenu={(l) => setActionMenuLead(l)}
-              />
-            ))
+            <LeadsDataTable
+              leads={paginatedListLeads}
+              page={listSafePage}
+              limit={listLimit}
+              total={listFilteredLeads.length}
+              totalPages={listTotalPages}
+              onCall={handleCall}
+              onWhatsApp={handleWhatsApp}
+              onVisit={(id) => router.push(`/leads/${id}/visit` as any)}
+              onEdit={(l) => setEditingLead(l)}
+              onChangeStage={(l) => setStageModalLead(l)}
+              onDelete={handleDeleteLead}
+              onOpenMenu={(l) => setActionMenuLead(l)}
+              onPageChange={(next) => setListPage(next)}
+              onLimitChange={(nextLimit) => {
+                setListLimit(nextLimit);
+                setListPage(1);
+              }}
+            />
           )}
         </ScrollView>
       )}
@@ -584,21 +773,65 @@ export default function CRMScreen() {
         visible={!!stageModalLead}
         lead={stageModalLead}
         onClose={() => setStageModalLead(null)}
-        onSelectStage={(id, stage, reason) => {
-          updateLeadStage(id, stage, reason);
-          const stageName = LEAD_STAGES_CONFIG[stage].label;
-          showToast(`✓ Etapa actualizada a "${stageName}"`, 'success');
+        onSelectStage={async (id, stage, reason) => {
+          if (!canManageDeals) {
+            showToast('No tienes permiso para mover tratos en el CRM.', 'warning');
+            return;
+          }
+          try {
+            await moveDealStage(id, LEAD_TO_BACKEND_STAGE[stage], reason);
+            const stageName = LEAD_STAGES_CONFIG[stage].label;
+            showToast(`Etapa actualizada a "${stageName}"`, 'success');
+            setStageModalLead(null);
+          } catch (err) {
+            showToast(getCrmErrorMessage(err, 'No se pudo mover la etapa en CRM.'), 'danger');
+          }
         }}
       />
 
-      {/* Modal de Edición Completa de Prospecto */}
+      {/* Modal de edición completa de prospecto */}
       <EditLeadModal
         visible={!!editingLead}
         lead={editingLead}
         onClose={() => setEditingLead(null)}
-        onSave={(id, updates) => {
-          updateLead(id, updates);
-          showToast(`✓ Datos de "${updates.name || 'prospecto'}" actualizados`, 'success');
+        onSave={async (id, updates) => {
+          const lead = leads.find((l) => l.id === id);
+          if (!lead) return;
+          try {
+            if (canManageDeals) {
+              await updateDeal(id, {
+                title: updates.name?.trim() || lead.dealTitle || lead.name,
+                estimatedValue:
+                  updates.estimated_budget !== undefined
+                    ? toCents(updates.estimated_budget)
+                    : undefined,
+                notes: updates.notes !== undefined ? (updates.notes || null) : undefined,
+              });
+            }
+            if (lead.clientId && canManageClients) {
+              const patch: {
+                name?: string;
+                phone?: string | null;
+                email?: string | null;
+                address?: string | null;
+              } = {};
+              if (updates.name !== undefined) patch.name = updates.name.trim();
+              if (updates.phone !== undefined) patch.phone = updates.phone || null;
+              if (updates.email !== undefined) patch.email = updates.email || null;
+              if (updates.address !== undefined) patch.address = updates.address || null;
+              if (Object.keys(patch).length > 0) {
+                await updateClient(lead.clientId, patch);
+              }
+            }
+            if (updates.project_type) {
+              setLocalDealMeta(id, { project_type: updates.project_type });
+            }
+            await loadCrm(true);
+            setEditingLead(null);
+            showToast(`Datos de ${updates.name || 'prospecto'} actualizados`, 'success');
+          } catch (err) {
+            showToast(getCrmErrorMessage(err, 'No se pudo actualizar el prospecto en CRM.'), 'danger');
+          }
         }}
       />
 
@@ -702,8 +935,32 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
     marginVertical: Spacing.xs,
     gap: Spacing.sm,
+  },
+  toolsLeftGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: Spacing.xs,
+  },
+  clientsDirectoryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 7,
+    borderRadius: Radii.full,
+    backgroundColor: Colors.primaryLight,
+    borderWidth: 1,
+    borderColor: Colors.primarySubtle,
+    minHeight: 40,
+  },
+  clientsDirectoryBtnText: {
+    ...Typography.caption,
+    fontWeight: '700',
+    color: Colors.primaryHover,
   },
   webCaptureBtn: {
     flexDirection: 'row',
@@ -762,6 +1019,30 @@ const styles = StyleSheet.create({
   viewToggleTextActive: {
     color: Colors.textInverse,
   },
+  listSearchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Radii.md,
+    paddingHorizontal: Spacing.sm + 4,
+    minHeight: 46,
+    marginBottom: Spacing.sm + 2,
+    gap: 8,
+  },
+  listSearchInput: {
+    flex: 1,
+    fontSize: 13.5,
+    color: Colors.text,
+    minHeight: 42,
+  },
+  clearListSearchBtn: {
+    width: 34,
+    height: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   chipsFilter: {
     marginVertical: Spacing.xs,
   },
@@ -798,6 +1079,23 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.xs,
   },
   emptySubtitle: {
+    ...Typography.body,
+    color: Colors.textMuted,
+    textAlign: 'center',
+  },
+  stateBox: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: Spacing.xl,
+    gap: Spacing.sm,
+  },
+  stateTitle: {
+    ...Typography.title,
+    color: Colors.secondary,
+    textAlign: 'center',
+  },
+  stateText: {
     ...Typography.body,
     color: Colors.textMuted,
     textAlign: 'center',

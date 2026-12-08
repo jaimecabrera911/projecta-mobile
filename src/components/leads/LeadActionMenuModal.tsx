@@ -24,6 +24,7 @@ export interface LeadActionMenuModalProps {
   onWhatsApp: (lead: Lead) => void;
   onCall: (lead: Lead) => void;
   onVisit: (leadId: string) => void;
+  onOpenDesign?: (lead: Lead) => void;
   onCreateBudget: (lead: Lead) => void;
   onDelete: (lead: Lead) => void;
   testID?: string;
@@ -37,6 +38,7 @@ export function LeadActionMenuModal({
   onWhatsApp,
   onCall,
   onVisit,
+  onOpenDesign,
   onCreateBudget,
   onDelete,
   testID = 'lead-action-menu-modal',
@@ -176,7 +178,31 @@ export function LeadActionMenuModal({
                   <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
                 </TouchableOpacity>
 
-                {/* 5. Crear Presupuesto (HU-06) */}
+                {/* 5. Módulo de Diseño & Especificaciones Técnicas */}
+                {onOpenDesign && (
+                  <TouchableOpacity
+                    style={styles.actionItem}
+                    onPress={() => {
+                      onClose();
+                      onOpenDesign(lead);
+                    }}
+                    testID="lead-action-design"
+                    accessibilityLabel="Abrir módulo de diseño y especificaciones"
+                  >
+                    <View style={[styles.iconContainer, styles.iconContainerDesign]}>
+                      <Ionicons name="shapes-outline" size={18} color={Colors.primary} />
+                    </View>
+                    <View style={styles.actionTextGroup}>
+                      <Text style={styles.actionTitle}>Diseño & Especificaciones</Text>
+                      <Text style={styles.actionSubtitle}>
+                        Medidas, planos, módulos de carpintería y acabados
+                      </Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
+                  </TouchableOpacity>
+                )}
+
+                {/* 6. Crear Presupuesto (HU-06) */}
                 <TouchableOpacity
                   style={styles.actionItem}
                   onPress={() => {
@@ -337,6 +363,9 @@ const styles = StyleSheet.create({
   },
   iconContainerVisit: {
     backgroundColor: '#EFF6FF',
+  },
+  iconContainerDesign: {
+    backgroundColor: '#FFF7ED',
   },
   iconContainerBudget: {
     backgroundColor: Colors.primaryLight,

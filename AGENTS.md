@@ -1,7 +1,7 @@
 # Guía de Agentes y Arquitectura de Trabajo (AGENTS.md)
 ## ObraFlow Mobile — Plataforma de Gestión de Obras y Presupuestos (Expo SDK 58)
 
-Esta es una aplicación móvil nativa y multiplataforma construida con **Expo SDK 58**, **React Native 0.88**, **React 19** y **Expo Router**. Priorizar patrones mobile-first, rendimiento, ergonomía táctil en obra (*Operate Mode*) y compatibilidad nativa cruzada (iOS, Android y Web).
+Esta es una aplicación móvil nativa y multiplataforma construida con **Expo SDK 58**, **React Native 0.88**, **React 19**, **Expo Router** y el sistema de UI y estilizado unificado **[Tamagui](https://tamagui.dev/docs/intro/introduction)**. Priorizar patrones mobile-first, rendimiento, ergonomía táctil en obra (*Operate Mode*) y compatibilidad nativa cruzada (iOS, Android y Web).
 
 ---
 
@@ -9,7 +9,7 @@ Esta es una aplicación móvil nativa y multiplataforma construida con **Expo SD
 
 El proyecto cuenta con un equipo de subagentes especializados organizados bajo el directorio [`.agents/`](.agents/README.md):
 
-- **[developer-agent](.agents/developer-agent.md):** Desarrollador Senior en Expo/React Native, TypeScript, Expo Router, Zustand + AsyncStorage y APIs nativas de hardware (`expo-image-picker`, `expo-image-manipulator`, `expo-print`, `expo-sharing`).
+- **[developer-agent](.agents/developer-agent.md):** Desarrollador Senior en Expo/React Native, TypeScript, Expo Router, **[Tamagui](https://tamagui.dev/docs/intro/introduction)**, Zustand + AsyncStorage y APIs nativas de hardware (`expo-image-picker`, `expo-image-manipulator`, `expo-print`, `expo-sharing`).
 - **[qa-tester-agent](.agents/qa-tester-agent.md):** Ingeniero de Calidad y Pruebas que audita sistemáticamente los criterios de aceptación Gherkin ([`.specs/`](.specs/README.md)), edge cases, compresión de multimedia ($<800\text{ KB}$), enmascaramiento RBAC y trazabilidad con `testID`.
 - **[ux-ui-reviewer-agent](.agents/ux-ui-reviewer-agent.md):** Auditor de Diseño y Ergonomía de Obra, responsable de velar por el cumplimiento de la directiva *Operate Mode* (áreas táctiles $\ge 48\times 48\text{ dp}$), contraste solar y los estándares de la skill `impeccable`.
 
@@ -17,19 +17,21 @@ Para coordinar desarrollos, se sigue el ciclo de **Implementación (Developer) �
 
 ---
 
-## 2. Directiva Obligatoria de Diseño: Skill `impeccable`
+## 2. Directiva Obligatoria de Diseño: Skill `impeccable` y Tamagui
 
-Todo el diseño y construcción de interfaces en ObraFlow se rige de manera obligatoria bajo la skill **`impeccable`**, la verdad de producto de [`PRODUCT.md`](PRODUCT.md) y los tokens de [`DESIGN.md`](DESIGN.md):
+Todo el diseño y construcción de interfaces en ObraFlow se rige de manera obligatoria bajo la skill **`impeccable`**, el framework de UI y estilos multiplataforma **[Tamagui](https://tamagui.dev/docs/intro/introduction)** (`tamagui`, `@tamagui/config`), la verdad de producto de [`PRODUCT.md`](PRODUCT.md) y los tokens de [`DESIGN.md`](DESIGN.md):
 
-1. **Operate Mode (Ergonomía de Campo Móvil):**
+1. **Uso Obligatorio de Tamagui (Sistema de UI y Estilos):**
+   - La aplicación DEBE utilizar **[Tamagui](https://tamagui.dev/docs/intro/introduction)** como biblioteca y sistema de UI para componentes, layouts y estilos multiplataforma (iOS, Android y Web).
+   - Utilizar las primitivas y componentes de Tamagui (`YStack`, `XStack`, `Stack`, `Button`, `Input`, `Card`, `Text`, etc.), configurados mediante `tamagui.config.ts` y exportados en `src/theme/tamagui.ts`.
+   - Cuando se utilice `StyleSheet.create` de React Native como complemento, este debe basarse estrictamente en los tokens centralizados en `src/theme/tokens.ts` e integrados con Tamagui.
+   - **Cero Dependencias CDN Externas:** Prohibido depender de scripts, hojas de estilo o fuentes externas cargadas vía CDN en tiempo de ejecución.
+
+2. **Operate Mode (Ergonomía de Campo Móvil):**
    - Los usuarios principales interactúan desde obras con luz solar directa, polvo o manos enguantadas.
    - **Áreas táctiles mínimas:** $48 \times 48\text{ dp}$ en cualquier botón, tarjeta interactiva o control táctil.
    - **Zona del pulgar (Thumb Zone):** Elementos de acción frecuente (FAB, botón de cámara, acciones principales, selector de rol) ubicados en la mitad inferior de la pantalla.
    - **Alto contraste solar:** Contraste mínimo WCAG AA (4.5:1 en texto normal, 3:1 en títulos grandes).
-
-2. **Cero Dependencias CDN Externas:**
-   - Todo el estilo se gestiona mediante `StyleSheet.create` y los tokens centralizados en `src/theme/tokens.ts`.
-   - Prohibido depender de scripts, hojas de estilo o fuentes externas cargadas vía CDN en tiempo de ejecución.
 
 3. **Tokens de Diseño de Marca:**
    - **Fondo / Estructura:** Slate 900 (`#0F172A`), Slate 800 (`#1E293B`), Slate 50 (`#F8FAFC`).
@@ -40,6 +42,9 @@ Todo el diseño y construcción de interfaces en ObraFlow se rige de manera obli
 4. **Interacciones Nativas Prohibidas:**
    - Nunca usar `alert()`, `confirm()` o `prompt()` nativos del navegador web. Toda interacción debe resolverse mediante modales personalizados tipo Bottom-Sheet, diálogos con soporte de safe area o notificaciones toast.
 
+5. **Prohibición de Emoticones:**
+   - No utilizar emoticones Unicode en textos, botones ni toasts de la aplicación. Utilizar exclusivamente iconos vectoriales de Expo (`@expo/vector-icons`, por ejemplo `Ionicons`).
+
 ---
 
 ## 3. Arquitectura Basada en Componentes e Identificación
@@ -47,7 +52,7 @@ Todo el diseño y construcción de interfaces en ObraFlow se rige de manera obli
 ### 1. Arquitectura basada en componentes
 - Todo elemento de interfaz, funcionalidad, sección, vista o módulo **DEBE** estar implementado mediante componentes.
 - Evitar archivos monolíticos, componentes gigantescos y código duplicado.
-- Construir interfaces complejas mediante la composición de componentes pequeños y reutilizables en `src/components/ui/`.
+- Construir interfaces complejas mediante la composición de componentes pequeños y reutilizables en `src/components/ui/`, aprovechando las primitivas y componentes de **[Tamagui](https://tamagui.dev/docs/intro/introduction)**.
 - Mantener una arquitectura modular, escalable y desacoplada.
 
 ### 2. Identificación única de componentes (testID / ID)
@@ -75,14 +80,25 @@ Todo el diseño y construcción de interfaces en ObraFlow se rige de manera obli
 
 ---
 
-## 5. Reglas Técnicas de Expo SDK 58
+## 5. Reglas Técnicas de Expo SDK 58 (Última Versión Estable Recomendada)
 
-### Expo ha cambiado — No confíes en datos de entrenamiento desactualizados
-Expo publica cambios disruptivos en cada versión del SDK. Antes de escribir código que interactúe con APIs de Expo o React Native:
+### Versión Recomendada y Stack Oficial
+El proyecto está estandarizado en la **última versión estable oficial de Expo y su ecosistema**, la cual es la recomendada para producción:
+- **Expo SDK:** **SDK 58** (`~58.0.26`) — Última versión estable oficial (`latest` en npm).
+- **React Native:** **0.88.1** con la **Nueva Arquitectura (New Architecture: Fabric + TurboModules)** activa por defecto.
+- **React:** **19.3.0** con soporte activo del **React Compiler** (`experiments.reactCompiler: true` en `app.json`).
+- **Expo Router:** **~58.0.32** con enrutamiento fuertemente tipado (`experiments.typedRoutes: true`).
+- **Sistema de UI y Estilos:** **[Tamagui](https://tamagui.dev/docs/intro/introduction)** (`^3.3.3`) y tokens centralizados en `src/theme/tokens.ts`.
 
-1. Lee la versión de `expo` en `package.json` (`~58.0.26`).
-2. Consulta la documentación oficial versionada: `https://docs.expo.dev/versions/v58.0.0/`
-3. Consulta el índice oficial: `https://docs.expo.dev/llms.txt`.
+### Expo ha cambiado — Prohibido el uso de patrones y librerías legacy
+Expo publica cambios disruptivos en cada versión del SDK. Está **estrictamente prohibido** utilizar código, librerías o prácticas obsoletas de versiones anteriores de Expo (SDK 49–54):
+1. **Consultar la documentación oficial de la última versión:**
+   - Documentación versionada SDK 58: `https://docs.expo.dev/versions/v58.0.0/`
+   - Documentación `latest`: `https://docs.expo.dev/versions/latest/`
+   - Índice para agentes e IAs: `https://docs.expo.dev/llms.txt`
+2. **Compatibilidad con Nueva Arquitectura:** Prohibido instalar o depender de paquetes que no tengan soporte nativo para Fabric / TurboModules de React Native 0.88.
+3. **React 19 & React Compiler:** Aprovechar las capacidades modernas de React 19 y el compilador automático (`reactCompiler: true`). Evitar sobre-optimización manual de hooks y antipatrones de ciclo de vida descontinuados.
+4. **Typed Routes:** Aprovechar los tipos generados automáticamente por Expo Router (`href` tipado en `router.push`, `router.replace` y componentes `Link`).
 
 ### Comandos de Ejecución Obligatorios
 ```bash
@@ -90,12 +106,12 @@ npx expo install <package>  # SIEMPRE usar en lugar de npm/yarn/bun add — resu
 npx expo start              # Inicia el dev server
 npx eslint .                # Verificación de linter
 npx tsc --noEmit            # Verificación estricta de tipos de TypeScript
-npx expo-doctor             # Diagnostica problemas de dependencias y configuración
-npx expo install --fix      # Corrige versiones incompatibles de paquetes
+npx expo-doctor             # Diagnostica problemas de dependencias y configuración (debe aprobar 20/20 checks)
+npx expo install --fix      # Corrige automáticamente versiones incompatibles de paquetes
 ```
 
 > [!IMPORTANT]
-> Ejecutar **`npx tsc --noEmit`** y **`npx eslint .`** antes de declarar cualquier tarea o sprint como terminado.
+> Ejecutar **`npx tsc --noEmit`**, **`npx eslint .`** y **`npx expo-doctor`** antes de declarar cualquier tarea o sprint como terminado.
 
 ### Navegación con Expo Router
 - Las rutas residen exclusivamente en `src/app/` — cada archivo allí es una pantalla, los archivos `_layout.tsx` definen los navegadores.
@@ -103,5 +119,48 @@ npx expo install --fix      # Corrige versiones incompatibles de paquetes
 - Importar `Link`, `router` y `useLocalSearchParams` desde `expo-router`.
 
 ### Continuous Native Generation (CNG) y EAS
-- Si las carpetas `ios/` y `android/` no existen, son generadas automáticamente. Nunca crearlas ni editarlas a mano — configurar el comportamiento nativo en `app.json` y config plugins.
+- Si las carpetas `ios/` y `android/` no existen, son generadas automáticamente. Nunca crearlas ni editarlas a mano — configurar el comportamiento nativo exclusivamente mediante `app.json` y config plugins oficiales.
 - Utilizar EAS para construir y publicar la aplicación (`eas build`, `eas submit`, `eas update`).
+
+---
+
+## 6. Autenticación, API Backend y Protección del Dashboard
+
+### Conexión con ObraFlow API (OpenAPI v1)
+- **URL Base:** `http://localhost:3000/api/v1` (configurable mediante la variable de entorno `EXPO_PUBLIC_API_URL`, sin barra final).
+- **Documentación Swagger / OpenAPI:** `http://localhost:3000/api/v1/docs#/` (esquema JSON en `http://localhost:3000/api/v1/docs-json`).
+- **Esquema de Autenticación:** JWT Bearer (`Authorization: Bearer <accessToken>`) multi-tenant con `refreshToken` rotativo por familia de sesión.
+- **Formato Estándar de Errores:** Todas las respuestas de error del backend siguen el contrato `{ statusCode, error, message, details? }` con códigos estables:
+  - `VALIDATION_ERROR` (`400`), `INVALID_CREDENTIALS` (`401`), `TOKEN_INVALID` (`401`), `TOKEN_EXPIRED` (`401`), `EMAIL_NOT_VERIFIED` (`403`), `TENANT_SUSPENDED` (`403`), `NOT_A_MEMBER` (`403`), `FORBIDDEN` (`403`), `CONFLICT` (`409`), `ACCOUNT_LOCKED` (`423`, incluye `details.retryAfter`), `RATE_LIMITED` (`429`).
+
+### Endpoints de Autenticación Implementados (`/auth/*`)
+- `POST /auth/login`: Autentica con `{ email, password }` y retorna `{ accessToken, refreshToken, expiresIn, activeTenant, memberships }`. Cinco fallos consecutivos bloquean la cuenta temporalmente (`423 ACCOUNT_LOCKED`).
+- `POST /auth/refresh`: Rota el `refreshToken` y emite un nuevo par de tokens. Las llamadas concurrentes desde el cliente HTTP se deduplican mediante una única promesa en vuelo (`inFlightRefreshPromise`) para evitar revocación por reutilización de token rotado.
+- `GET /auth/me`: Valida el JWT activo y obtiene `{ user, activeTenant, memberships }`.
+- `POST /auth/logout`: Revoca la familia del `refreshToken` de forma idempotente (`204`).
+- `POST /auth/register`: Registra usuario y crea su empresa/tenant (`{ name, email, password, tenantName }`, contraseña de 12 a 128 caracteres).
+- `POST /auth/forgot-password`: Solicita correo de recuperación de contraseña (`202`).
+- `POST /auth/resend-verification`: Reenvía el correo de verificación cuando el login responde `403 EMAIL_NOT_VERIFIED`.
+- `POST /auth/switch-tenant`: Cambia la sesión activa entre empresas (`memberships`) cuando el usuario pertenece a múltiples tenants.
+
+### Arquitectura Cliente y Protección de Rutas
+- **Cliente HTTP y Servicios:** [`src/lib/api-client.ts`](src/lib/api-client.ts) y [`src/lib/auth-api.ts`](src/lib/auth-api.ts). Todo `401` en rutas autenticadas intenta refrescar el token una vez antes de limpiar la sesión.
+- **Store de Sesión:** [`src/stores/auth-store.ts`](src/stores/auth-store.ts) gestiona `accessToken`, `refreshToken`, `expiresAt`, `user`, `activeTenant`, `memberships`, `isAuthenticated` e `isHydrated` persistidos en `AsyncStorage` (`obraflow_auth_storage`).
+- **Protección del Dashboard (`Stack.Protected`):**
+  - En [`src/app/_layout.tsx`](src/app/_layout.tsx), se espera la hidratación de la sesión (`AuthLoadingView`) y se protegen todas las rutas operativas del dashboard (`(tabs)`, `designs/*`, `budgets/*`, `leads/*`, `expenses/*`, `change-orders/*`, `proposals/*`) mediante `<Stack.Protected guard={isAuthenticated} redirectTo="/login">`.
+  - La ruta pública de autenticación [`src/app/login.tsx`](src/app/login.tsx) (`LoginForm`, `ForgotPasswordModal`, `RegisterTenantModal` en `src/components/auth/`) está protegida con `<Stack.Protected guard={!isAuthenticated} redirectTo="/(tabs)">`.
+  - [`src/app/(tabs)/_layout.tsx`](src/app/(tabs)/_layout.tsx) y [`src/app/index.tsx`](src/app/index.tsx) aplican verificación adicional de `isAuthenticated`.
+  - El portal de cliente [`src/app/portal/[id].tsx`](src/app/portal/[id].tsx) permanece público sin contraseña conforme a RN-007.
+- **Cierre de Sesión y Switch de Tenant:** Disponible en [`src/components/AppHeader.tsx`](src/components/AppHeader.tsx), mostrando el usuario autenticado, su tenant activo y el botón de cierre de sesión (`testID="header-logout-btn"`).
+
+### Módulo Super Admin: Tenants y Usuarios (`isPlatformAdmin`)
+- **Acceso y Visibilidad:** Habilitado en la barra de navegación (`Admin`) cuando `user.isPlatformAdmin === true` ([`src/app/(tabs)/platform.tsx`](src/app/(tabs)/platform.tsx) y [`src/app/(tabs)/_layout.tsx`](src/app/(tabs)/_layout.tsx)), más acceso directo desde el menú de cuenta en [`src/components/AppHeader.tsx`](src/components/AppHeader.tsx).
+- **Servicios y Store:** [`src/lib/platform-api.ts`](src/lib/platform-api.ts) y [`src/stores/platform-store.ts`](src/stores/platform-store.ts) (se reinician automáticamente al cerrar sesión o cambiar de tenant).
+- **Endpoints Super Admin de Tenants:**
+  - `GET /platform/tenants`: Lista paginada con filtros por `status` (`active` | `suspended`) y `search`.
+  - `POST /platform/tenants`: Creación asistida de tenant (`{ name, ownerEmail }`) con 3 roles del sistema, sucursal `Casa Matriz` e invitación de propietario (7 días). También se soporta creación directa usuario+tenant vía `POST /auth/register`.
+  - `POST /platform/tenants/{id}/suspend` y `POST /platform/tenants/{id}/reactivate`: Suspensión y reactivación idempotente de tenants con confirmación previa en modal personalizado.
+- **Gestión de Usuarios, Miembros e Invitaciones del Tenant Activo:**
+  - `GET /members`, `GET /members/invitations`, `GET /roles`: Listado de miembros, invitaciones pendientes y roles disponibles.
+  - `POST /members/invitations`: Invita/incorpora usuarios por `email` y `roleId` (excluyendo `owner` según regla del backend).
+  - `PATCH /members/{userId}`, `DELETE /members/{userId}`, `DELETE /members/invitations/{id}`: Cambio de rol, remoción de miembros y anulación de invitaciones.

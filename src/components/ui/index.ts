@@ -2,14 +2,17 @@
 // Entry point centralizado para el sistema de diseño UI de ObraFlow Mobile (potenciado por Tamagui).
 
 // Componentes UI de Dominio ObraFlow
+export * from './AuthenticatedImage';
 export * from './Badge';
 export * from './Button';
 export * from './Card';
+export * from './DataTablePaginationFooter';
 export * from './DatePickerModal';
 export * from './Input';
 export * from './MarkdownEditor';
 export * from './MarkdownRenderer';
 export * from './SelectChip';
+export * from './TableRowActionsMenu';
 export * from './TenTapNotesEditor';
 export * from './Toast';
 
