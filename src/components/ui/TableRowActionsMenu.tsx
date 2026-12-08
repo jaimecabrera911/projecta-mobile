@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as DropdownMenu from 'zeego/dropdown-menu';
 import type { SFSymbol } from 'sf-symbols-typescript';
 import { Colors, Radii } from '@/theme/tokens';
+import { ActionTooltip } from './ActionTooltip';
 
 export interface TableRowAction {
   key: string;
@@ -47,29 +48,30 @@ export function TableRowActionsMenu({
             : Colors.textSecondary;
 
           return (
-            <TouchableOpacity
-              key={action.key}
-              activeOpacity={0.75}
-              onPress={action.onPress}
-              disabled={action.disabled}
-              style={[
-                styles.inlineBtn,
-                action.tone === 'success' && styles.inlineBtnSuccess,
-                action.tone === 'primary' && styles.inlineBtnPrimary,
-                (action.destructive || action.tone === 'danger') && styles.inlineBtnDanger,
-                action.disabled && styles.inlineBtnDisabled,
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={action.label}
-              testID={`${testID}-${action.key}`}
-            >
-              <Ionicons name={action.icon} size={17} color={iconColor} />
-              {typeof action.badgeCount === 'number' && action.badgeCount > 0 && (
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>{action.badgeCount}</Text>
-                </View>
-              )}
-            </TouchableOpacity>
+            <ActionTooltip key={action.key} label={action.label} align="right">
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={action.onPress}
+                disabled={action.disabled}
+                style={[
+                  styles.inlineBtn,
+                  action.tone === 'success' && styles.inlineBtnSuccess,
+                  action.tone === 'primary' && styles.inlineBtnPrimary,
+                  (action.destructive || action.tone === 'danger') && styles.inlineBtnDanger,
+                  action.disabled && styles.inlineBtnDisabled,
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={action.label}
+                testID={`${testID}-${action.key}`}
+              >
+                <Ionicons name={action.icon} size={17} color={iconColor} />
+                {typeof action.badgeCount === 'number' && action.badgeCount > 0 && (
+                  <View style={styles.badge}>
+                    <Text style={styles.badgeText}>{action.badgeCount}</Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+            </ActionTooltip>
           );
         })}
       </View>
@@ -95,17 +97,19 @@ export function TableRowActionsMenu({
               : undefined
           }
         >
-          <View
-            style={styles.triggerBtn}
-            testID={`${testID}-trigger`}
-          >
-            <Ionicons name="ellipsis-vertical" size={18} color={Colors.textSecondary} />
-            {totalBadges > 0 && (
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>{totalBadges}</Text>
-              </View>
-            )}
-          </View>
+          <ActionTooltip label="Más acciones" align="right">
+            <View
+              style={styles.triggerBtn}
+              testID={`${testID}-trigger`}
+            >
+              <Ionicons name="ellipsis-vertical" size={18} color={Colors.textSecondary} />
+              {totalBadges > 0 && (
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>{totalBadges}</Text>
+                </View>
+              )}
+            </View>
+          </ActionTooltip>
         </DropdownMenu.Trigger>
 
         <DropdownMenu.Content align="end" sideOffset={6}>
@@ -129,7 +133,7 @@ export function TableRowActionsMenu({
                 key={action.key}
                 textValue={labelText}
                 disabled={action.disabled}
-                destructive={action.destructive}
+                {...(Platform.OS !== 'web' && action.destructive ? { destructive: true } : {})}
                 onSelect={() => {
                   if (!action.disabled) {
                     action.onPress();
@@ -139,7 +143,15 @@ export function TableRowActionsMenu({
                 <DropdownMenu.ItemIcon ios={{ name: action.iosIcon ?? 'ellipsis' }}>
                   <Ionicons name={action.icon} size={16} color={iconColor} />
                 </DropdownMenu.ItemIcon>
-                <DropdownMenu.ItemTitle>{labelText}</DropdownMenu.ItemTitle>
+                <DropdownMenu.ItemTitle
+                  style={
+                    Platform.OS === 'web' && action.destructive
+                      ? { color: Colors.dangerDark }
+                      : undefined
+                  }
+                >
+                  {labelText}
+                </DropdownMenu.ItemTitle>
               </DropdownMenu.Item>
             );
           })}

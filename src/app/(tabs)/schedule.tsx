@@ -235,7 +235,7 @@ export default function ScheduleScreen() {
             />
 
             <Input
-              label="Capítulo Asociado"
+              label="Sección Asociada"
               value={newChapter}
               onChangeText={setNewChapter}
               placeholder="Ej: 03. Instalaciones Hidráulicas"

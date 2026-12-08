@@ -131,7 +131,7 @@ function InnerCatalogForm({ item, onClose, onSave, canEditCost = true, testID }:
               {isEditing ? 'Editar Insumo Maestro' : 'Nuevo Insumo Maestro'}
             </Text>
             <Text style={styles.modalSubtitle}>
-              {isEditing ? `Código: ${item?.code || 'Sin código'}` : 'Partida para presupuestos y obras'}
+              {isEditing ? `Código: ${item?.code || 'Sin código'}` : 'Ítem para presupuestos y obras'}
             </Text>
           </View>
         </View>
@@ -154,7 +154,7 @@ function InnerCatalogForm({ item, onClose, onSave, canEditCost = true, testID }:
       >
         {/* 1. Categoría */}
         <View style={styles.fieldGroup}>
-          <Text style={styles.fieldLabel}>Categoría de la Partida *</Text>
+          <Text style={styles.fieldLabel}>Categoría del Ítem *</Text>
           <View style={styles.categoriesGrid}>
             {CATEGORY_OPTIONS.map((cat) => {
               const isSelected = category === cat.value;

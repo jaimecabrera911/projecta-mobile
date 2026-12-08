@@ -7,21 +7,8 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { designApi } from '@/lib/design-api';
+import { UUID_REGEX, generateUuidV4 } from '@/lib/uuid';
 import { useBudgetStore, type Budget, type BudgetChapter, type BudgetItem } from './budget-store';
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function generateUuidV4(): string {
-  const c = typeof globalThis !== 'undefined' ? (globalThis as { crypto?: { randomUUID?: () => string } }).crypto : undefined;
-  if (c && typeof c.randomUUID === 'function') {
-    return c.randomUUID();
-  }
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (ch) => {
-    const r = (Math.random() * 16) | 0;
-    const v = ch === 'x' ? r : (r & 0x3) | 0x8;
-    return v.toString(16);
-  });
-}
 
 export type SpaceType =
   | 'kitchen'
@@ -527,6 +514,147 @@ async function syncUpdatedProject(get: () => DesignStoreState, projectId: string
   }
 }
 
+function buildChaptersFromDesignSpaces(
+  spaces: DesignSpace[],
+  existingChapters: BudgetChapter[] = []
+): BudgetChapter[] {
+  const existingChapterById = new Map(existingChapters.map((ch) => [ch.id, ch]));
+  const existingItemById = new Map<string, BudgetItem>();
+  existingChapters.forEach((ch) => {
+    ch.items.forEach((it) => existingItemById.set(it.id, it));
+  });
+
+  const designChaptersById = new Map<string, BudgetChapter>();
+  const designChapterOrder: string[] = [];
+
+  spaces.forEach((space, spaceIdx) => {
+    const chapterId = `chapter_${space.id}`;
+    const generatedItems: BudgetItem[] = [];
+
+    space.modules.forEach((mod) => {
+      const id = `item_mod_${mod.id}`;
+      const prev = existingItemById.get(id);
+      generatedItems.push({
+        id,
+        chapter_id: chapterId,
+        description: `Suministro e instalación de ${mod.name} (${(mod.widthMm / 10).toFixed(0)}x${(mod.heightMm / 10).toFixed(0)}x${(mod.depthMm / 10).toFixed(0)}cm). Acabado: ${mod.materialRef || 'RH estándar'}. Herrajes: ${mod.hardwareRef || 'Cierre suave'}`,
+        category: 'material',
+        unit: prev?.unit || 'UND',
+        quantity: prev?.quantity ?? 1,
+        unit_cost_internal: mod.estimatedUnitCost || prev?.unit_cost_internal || 450000,
+        margin_percentage: prev?.margin_percentage ?? 25,
+      });
+    });
+
+    space.materials.forEach((mat) => {
+      const id = `item_mat_${mat.id}`;
+      const prev = existingItemById.get(id);
+      generatedItems.push({
+        id,
+        chapter_id: chapterId,
+        description: `${mat.name} ${mat.brand ? `Marca: ${mat.brand}` : ''} Ref: ${mat.reference || mat.colorFinish || 'Estándar'}`,
+        category: mat.category === 'appliance' ? 'equipment' : 'material',
+        unit: prev?.unit || 'UND',
+        quantity: prev?.quantity ?? 1,
+        unit_cost_internal: mat.estimatedCost || prev?.unit_cost_internal || 250000,
+        margin_percentage: prev?.margin_percentage ?? 20,
+      });
+    });
+
+    const existingCh = existingChapterById.get(chapterId);
+    let mergedItems: BudgetItem[];
+    if (existingCh) {
+      const generatedMap = new Map(generatedItems.map((it) => [it.id, it]));
+      const keptExisting: BudgetItem[] = [];
+      const seenGenerated = new Set<string>();
+      existingCh.items.forEach((it) => {
+        if (!it.id.startsWith('item_mod_') && !it.id.startsWith('item_mat_')) {
+          keptExisting.push(it);
+        } else {
+          const updated = generatedMap.get(it.id);
+          if (updated) {
+            keptExisting.push(updated);
+            seenGenerated.add(it.id);
+          }
+        }
+      });
+      const newlyAdded = generatedItems.filter((it) => !seenGenerated.has(it.id));
+      mergedItems = [...keptExisting, ...newlyAdded];
+    } else {
+      mergedItems = generatedItems;
+    }
+
+    designChaptersById.set(chapterId, {
+      id: chapterId,
+      order_index: spaceIdx + 1,
+      name: existingCh?.name || `Sección ${spaceIdx + 1}: ${space.name}`,
+      items: mergedItems,
+    });
+    designChapterOrder.push(chapterId);
+  });
+
+  // Conservar orden personalizado de secciones existentes y manuales; agregar nuevas al final
+  const result: BudgetChapter[] = [];
+  const seenChapters = new Set<string>();
+  existingChapters.forEach((ch) => {
+    const synced = designChaptersById.get(ch.id);
+    if (synced) {
+      result.push(synced);
+      seenChapters.add(ch.id);
+    } else if (!ch.id.startsWith('chapter_')) {
+      result.push(ch);
+      seenChapters.add(ch.id);
+    }
+  });
+  designChapterOrder.forEach((id) => {
+    if (!seenChapters.has(id)) {
+      const ch = designChaptersById.get(id);
+      if (ch) result.push(ch);
+    }
+  });
+
+  return result.map((ch, idx) => ({ ...ch, order_index: idx + 1 }));
+}
+
+function findLinkedDraftBudget(budgets: Budget[], proj: DesignProject): Budget | undefined {
+  const spaceChapterIds = new Set(
+    proj.versions.flatMap((v) => v.spaces.map((s) => `chapter_${s.id}`))
+  );
+
+  return budgets.find((b) => {
+    if (b.status !== 'draft') return false;
+    if (b.chapters.some((ch) => spaceChapterIds.has(ch.id))) return true;
+    const sameLead = !proj.leadId || !b.lead_id || b.lead_id === proj.leadId;
+    return sameLead && b.title.startsWith(`Presupuesto: ${proj.projectName}`);
+  });
+}
+
+function syncLinkedDraftBudget(get: () => DesignStoreState, projectId: string) {
+  const applySync = () => {
+    const proj = get().projects.find((p) => p.id === projectId);
+    if (!proj) return;
+    const activeVersion =
+      proj.versions.find((v) => v.id === proj.activeVersionId) || proj.versions[0];
+    if (!activeVersion) return;
+
+    const budgetStore = useBudgetStore.getState();
+    const linkedDraft = findLinkedDraftBudget(budgetStore.budgets, proj);
+    if (!linkedDraft) return;
+
+    const nextChapters = buildChaptersFromDesignSpaces(activeVersion.spaces, linkedDraft.chapters);
+    budgetStore.updateBudget(linkedDraft.id, { chapters: nextChapters });
+  };
+
+  if (useBudgetStore.getState().budgets.length > 0) {
+    applySync();
+    return;
+  }
+  void useBudgetStore
+    .getState()
+    .fetchBudgets()
+    .then(() => applySync());
+}
+
 export const useDesignStore = create<DesignStoreState>()(
   persist(
     (set, get) => ({
@@ -725,6 +853,7 @@ export const useDesignStore = create<DesignStoreState>()(
           }),
         }));
         syncUpdatedProject(get, projectId);
+        syncLinkedDraftBudget(get, projectId);
 
         return newSpace;
       },
@@ -777,6 +906,7 @@ export const useDesignStore = create<DesignStoreState>()(
           }),
         }));
         syncUpdatedProject(get, projectId);
+        syncLinkedDraftBudget(get, projectId);
       },
 
       removeSpace: (projectId, spaceId) => {
@@ -798,6 +928,7 @@ export const useDesignStore = create<DesignStoreState>()(
           }),
         }));
         syncUpdatedProject(get, projectId);
+        syncLinkedDraftBudget(get, projectId);
       },
 
       addModule: (projectId, spaceId, moduleData) => {
@@ -826,6 +957,7 @@ export const useDesignStore = create<DesignStoreState>()(
           }),
         }));
         syncUpdatedProject(get, projectId);
+        syncLinkedDraftBudget(get, projectId);
 
         return newModule;
       },
@@ -855,6 +987,7 @@ export const useDesignStore = create<DesignStoreState>()(
           }),
         }));
         syncUpdatedProject(get, projectId);
+        syncLinkedDraftBudget(get, projectId);
       },
 
       removeModule: (projectId, spaceId, moduleId) => {
@@ -882,6 +1015,7 @@ export const useDesignStore = create<DesignStoreState>()(
           }),
         }));
         syncUpdatedProject(get, projectId);
+        syncLinkedDraftBudget(get, projectId);
       },
 
       addMaterial: (projectId, spaceId, materialData) => {
@@ -910,6 +1044,7 @@ export const useDesignStore = create<DesignStoreState>()(
           }),
         }));
         syncUpdatedProject(get, projectId);
+        syncLinkedDraftBudget(get, projectId);
 
         return newMaterial;
       },
@@ -939,6 +1074,7 @@ export const useDesignStore = create<DesignStoreState>()(
           }),
         }));
         syncUpdatedProject(get, projectId);
+        syncLinkedDraftBudget(get, projectId);
       },
 
       addPhoto: (projectId, spaceId, photoData) => {
@@ -1062,50 +1198,19 @@ export const useDesignStore = create<DesignStoreState>()(
         const activeVersion = proj.versions.find((v) => v.id === proj.activeVersionId) || proj.versions[0];
         if (!activeVersion || activeVersion.spaces.length === 0) return null;
 
-        // Construir capítulos basados en cada espacio
-        const budgetChapters: BudgetChapter[] = activeVersion.spaces.map((space, spaceIdx) => {
-          const items: BudgetItem[] = [];
-          const chapterId = `chapter_${space.id}`;
+        const budgetStore = useBudgetStore.getState();
+        const existingDraft = findLinkedDraftBudget(budgetStore.budgets, proj);
+        if (existingDraft) {
+          const nextChapters = buildChaptersFromDesignSpaces(
+            activeVersion.spaces,
+            existingDraft.chapters
+          );
+          budgetStore.updateBudget(existingDraft.id, { chapters: nextChapters });
+          return { ...existingDraft, chapters: nextChapters };
+        }
 
-          // 1. Convertir módulos en partidas de carpintería / mobiliario
-          space.modules.forEach((mod) => {
-            items.push({
-              id: `item_mod_${mod.id}`,
-              chapter_id: chapterId,
-              description: `Suministro e instalación de ${mod.name} (${(mod.widthMm / 10).toFixed(0)}x${(mod.heightMm / 10).toFixed(0)}x${(mod.depthMm / 10).toFixed(0)}cm). Acabado: ${mod.materialRef || 'RH estándar'}. Herrajes: ${mod.hardwareRef || 'Cierre suave'}`,
-              category: 'material',
-              unit: 'UND',
-              quantity: 1,
-              unit_cost_internal: mod.estimatedUnitCost || 450000,
-              margin_percentage: 25,
-            });
-          });
-
-          // 2. Convertir materiales / equipos en partidas
-          space.materials.forEach((mat) => {
-            items.push({
-              id: `item_mat_${mat.id}`,
-              chapter_id: chapterId,
-              description: `${mat.name} ${mat.brand ? `Marca: ${mat.brand}` : ''} Ref: ${mat.reference || mat.colorFinish || 'Estándar'}`,
-              category: mat.category === 'appliance' ? 'equipment' : 'material',
-              unit: 'UND',
-              quantity: 1,
-              unit_cost_internal: mat.estimatedCost || 250000,
-              margin_percentage: 20,
-            });
-          });
-
-          return {
-            id: chapterId,
-            order_index: spaceIdx + 1,
-            name: `Capítulo ${spaceIdx + 1}: ${space.name}`,
-            items,
-          };
-        });
-
-        const newBudgetId = `budget_${Date.now()}`;
-        const newBudget: Budget = {
-          id: newBudgetId,
+        const budgetChapters = buildChaptersFromDesignSpaces(activeVersion.spaces);
+        return budgetStore.addBudget({
           lead_id: proj.leadId,
           client_name: proj.clientName,
           title: `Presupuesto: ${proj.projectName} (Basado en Diseño v${activeVersion.versionNumber})`,
@@ -1118,12 +1223,7 @@ export const useDesignStore = create<DesignStoreState>()(
           vat_percentage: 19,
           seller_commission_percentage: 0,
           chapters: budgetChapters,
-          created_at: new Date().toISOString(),
-        };
-
-        // Agregar al budgetStore
-        useBudgetStore.getState().addBudget(newBudget);
-        return newBudget;
+        });
       },
     }),
     {

@@ -4,6 +4,8 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { calcTotals, calcTax, type TaxScheme } from '@/lib/budget-math';
+import { budgetApi } from '@/lib/budget-api';
+import { UUID_REGEX, generateUuidV4 } from '@/lib/uuid';
 
 export type BudgetCategory = 'material' | 'labor' | 'subcontract' | 'equipment';
 export type BudgetStatus = 'draft' | 'sent' | 'approved' | 'frozen';
@@ -20,6 +22,7 @@ export interface BudgetItem {
   id: string;
   chapter_id: string;
   catalog_item_id?: string;
+  code?: string;
   description: string;
   category: BudgetCategory;
   unit: string;
@@ -366,109 +369,11 @@ export const INITIAL_BUDGET_TEMPLATES: BudgetTemplate[] = [
   },
 ];
 
-export const INITIAL_BUDGET: Budget = {
-  id: 'bdg_chico_01',
-  lead_id: 'lead_01',
-  client_name: 'Arq. Mariana Silva',
-  title: 'Remodelación Integral Apto 502 Chicó',
-  version: 1,
-  status: 'approved',
-  tax_scheme: 'aiu',
-  admin_percentage: 10,
-  contingency_percentage: 5,
-  utility_percentage: 5,
-  vat_percentage: 19,
-  seller_commission_percentage: 3,
-  seller_name: 'Carlos Mendoza',
-  created_at: new Date(Date.now() - 3 * 86400000).toISOString(),
-  chapters: [
-    {
-      id: 'ch_01',
-      order_index: 1,
-      name: '01. Demoliciones y Retiro de Escombros',
-      items: [
-        {
-          id: 'item_01',
-          chapter_id: 'ch_01',
-          description: 'Demolición de muros en mampostería e=0.10m',
-          category: 'labor',
-          unit: 'm²',
-          quantity: 24,
-          unit_cost_internal: 18000,
-          margin_percentage: 25,
-        },
-        {
-          id: 'item_02',
-          chapter_id: 'ch_01',
-          description: 'Acarreo y retiro de escombros en volqueta',
-          category: 'equipment',
-          unit: 'viaje',
-          quantity: 2,
-          unit_cost_internal: 280000,
-          margin_percentage: 20,
-        },
-      ],
-    },
-    {
-      id: 'ch_02',
-      order_index: 2,
-      name: '02. Mampostería y Cielos Rasos',
-      items: [
-        {
-          id: 'item_03',
-          chapter_id: 'ch_02',
-          description: 'Cielo raso suspendido en Drywall 1/2 pulgada',
-          category: 'material',
-          unit: 'm²',
-          quantity: 45,
-          unit_cost_internal: 42000,
-          margin_percentage: 25,
-        },
-        {
-          id: 'item_04',
-          chapter_id: 'ch_02',
-          description: 'Mano de obra instalación drywall y masillado',
-          category: 'labor',
-          unit: 'm²',
-          quantity: 45,
-          unit_cost_internal: 22000,
-          margin_percentage: 30,
-        },
-      ],
-    },
-    {
-      id: 'ch_03',
-      order_index: 3,
-      name: '03. Acabados y Enchapes',
-      items: [
-        {
-          id: 'item_05',
-          chapter_id: 'ch_03',
-          description: 'Pintura Vinilo Tipo 1 Blanco dos manos',
-          category: 'material',
-          unit: 'm²',
-          quantity: 110,
-          unit_cost_internal: 12500,
-          margin_percentage: 25,
-        },
-        {
-          id: 'item_06',
-          chapter_id: 'ch_03',
-          description: 'Instalación de piso porcelanato 60x60cm con pegacor',
-          category: 'labor',
-          unit: 'm²',
-          quantity: 35,
-          unit_cost_internal: 32000,
-          margin_percentage: 25,
-        },
-      ],
-    },
-  ],
-};
-
 interface BudgetState {
   budgets: Budget[];
   templates: BudgetTemplate[];
+  loading: boolean;
+  fetchBudgets: () => Promise<void>;
   addBudget: (budget: Omit<Budget, 'id' | 'created_at'>) => Budget;
   updateBudget: (id: string, updates: Partial<Budget>) => void;
   deleteBudget: (id: string) => void;
@@ -486,7 +391,15 @@ interface BudgetState {
   setGlobalMargin: (budgetId: string, marginPercentage: number) => void;
   removeItem: (budgetId: string, chapterId: string, itemId: string) => void;
   addChapterToBudget: (budgetId: string, name: string) => void;
+  renameChapter: (budgetId: string, chapterId: string, name: string) => void;
+  moveChapter: (budgetId: string, chapterId: string, direction: 'up' | 'down') => void;
   removeChapterFromBudget: (budgetId: string, chapterId: string) => void;
+  moveItem: (
+    budgetId: string,
+    chapterId: string,
+    itemId: string,
+    direction: 'up' | 'down'
+  ) => void;
   signBudget: (budgetId: string, signature: BudgetSignature) => void;
   getBudgetTotals: (budgetId: string) => ReturnType<typeof calcTax> | null;
 
@@ -512,26 +425,100 @@ interface BudgetState {
   resetBudgets: () => void;
 }
 
+const pendingCreates = new Map<string, Promise<unknown>>();
+
+function moveInArray<T>(list: T[], index: number, direction: 'up' | 'down'): T[] {
+  const targetIndex = direction === 'up' ? index - 1 : index + 1;
+  if (index < 0 || targetIndex < 0 || targetIndex >= list.length) {
+    return list;
+  }
+  const next = [...list];
+  const [item] = next.splice(index, 1);
+  next.splice(targetIndex, 0, item);
+  return next;
+}
+
+function mapBudgetOrTemplateChapters(
+  set: (fn: (state: BudgetState) => Partial<BudgetState>) => void,
+  get: () => BudgetState,
+  budgetId: string,
+  updater: (chapters: BudgetChapter[]) => BudgetChapter[]
+) {
+  const isTemplate = get().templates.some((t) => t.id === budgetId);
+  set((state) => {
+    if (isTemplate) {
+      return {
+        templates: state.templates.map((t) =>
+          t.id === budgetId ? { ...t, chapters: updater(t.chapters) } : t
+        ),
+      };
+    }
+    return {
+      budgets: state.budgets.map((b) =>
+        b.id === budgetId
+          ? { ...b, chapters: updater(b.chapters), updated_at: new Date().toISOString() }
+          : b
+      ),
+    };
+  });
+  if (!isTemplate) {
+    void syncUpdatedBudget(get, budgetId);
+  }
+}
+
+async function syncUpdatedBudget(get: () => BudgetState, budgetId: string) {
+  if (!UUID_REGEX.test(budgetId)) return;
+  const pending = pendingCreates.get(budgetId);
+  if (pending) await pending;
+  const budget = get().budgets.find((b) => b.id === budgetId);
+  if (!budget) return;
+  try {
+    await budgetApi.updateBudget(budgetId, budget);
+  } catch (err) {
+    console.warn('Error sincronizando presupuesto con el backend:', err);
+  }
+}
+
 export const useBudgetStore = create<BudgetState>()(
   persist(
     (set, get) => ({
-      budgets: [INITIAL_BUDGET],
+      budgets: [],
       templates: INITIAL_BUDGET_TEMPLATES,
+      loading: false,
+
+      fetchBudgets: async () => {
+        set({ loading: true });
+        try {
+          const res = await budgetApi.listBudgets();
+          set({ budgets: res.data || [], loading: false });
+        } catch (err) {
+          console.warn('No se pudieron cargar los presupuestos desde el backend:', err);
+          set({ loading: false });
+        }
+      },
 
       addBudget: (data) => {
         const newBudget: Budget = {
           ...data,
-          id: `bdg_${Date.now()}`,
+          id: generateUuidV4(),
           created_at: new Date().toISOString(),
         };
         set((state) => ({ budgets: [newBudget, ...state.budgets] }));
+        const createReq = budgetApi
+          .createBudget(newBudget)
+          .catch((err) => {
+            console.warn('Error creando presupuesto en el backend:', err);
+          })
+          .finally(() => {
+            pendingCreates.delete(newBudget.id);
+          });
+        pendingCreates.set(newBudget.id, createReq);
         return newBudget;
       },
 
-      updateBudget: (id, updates) =>
+      updateBudget: (id, updates) => {
+        const isTemplate = get().templates.some((t) => t.id === id);
         set((state) => {
-          // Si el ID pertenece a una plantilla
-          const isTemplate = state.templates.some((t) => t.id === id);
           if (isTemplate) {
             return {
               templates: state.templates.map((t) =>
@@ -557,16 +544,29 @@ export const useBudgetStore = create<BudgetState>()(
               b.id === id ? { ...b, ...updates, updated_at: new Date().toISOString() } : b
             ),
           };
-        }),
+        });
+        if (!isTemplate) {
+          void syncUpdatedBudget(get, id);
+        }
+      },
 
-      deleteBudget: (id) =>
+      deleteBudget: (id) => {
         set((state) => ({
           budgets: state.budgets.filter((b) => b.id !== id),
-        })),
+        }));
+        if (UUID_REGEX.test(id)) {
+          const pending = pendingCreates.get(id);
+          void (pending ? pending : Promise.resolve())
+            .then(() => budgetApi.deleteBudget(id))
+            .catch((err) => {
+              console.warn('Error eliminando presupuesto en el backend:', err);
+            });
+        }
+      },
 
-      addItemToChapter: (budgetId, chapterId, itemData) =>
+      addItemToChapter: (budgetId, chapterId, itemData) => {
+        const isTemplate = get().templates.some((t) => t.id === budgetId);
         set((state) => {
-          const isTemplate = state.templates.some((t) => t.id === budgetId);
           if (isTemplate) {
             return {
               templates: state.templates.map((t) => {
@@ -611,14 +611,19 @@ export const useBudgetStore = create<BudgetState>()(
                     ],
                   };
                 }),
+                updated_at: new Date().toISOString(),
               };
             }),
           };
-        }),
+        });
+        if (!isTemplate) {
+          void syncUpdatedBudget(get, budgetId);
+        }
+      },
 
-      updateItem: (budgetId, chapterId, itemId, updates) =>
+      updateItem: (budgetId, chapterId, itemId, updates) => {
+        const isTemplate = get().templates.some((t) => t.id === budgetId);
         set((state) => {
-          const isTemplate = state.templates.some((t) => t.id === budgetId);
           if (isTemplate) {
             return {
               templates: state.templates.map((t) => {
@@ -653,14 +658,19 @@ export const useBudgetStore = create<BudgetState>()(
                     ),
                   };
                 }),
+                updated_at: new Date().toISOString(),
               };
             }),
           };
-        }),
+        });
+        if (!isTemplate) {
+          void syncUpdatedBudget(get, budgetId);
+        }
+      },
 
-      setGlobalMargin: (budgetId, marginPercentage) =>
+      setGlobalMargin: (budgetId, marginPercentage) => {
+        const isTemplate = get().templates.some((t) => t.id === budgetId);
         set((state) => {
-          const isTemplate = state.templates.some((t) => t.id === budgetId);
           if (isTemplate) {
             return {
               templates: state.templates.map((t) => {
@@ -691,14 +701,19 @@ export const useBudgetStore = create<BudgetState>()(
                     margin_percentage: marginPercentage,
                   })),
                 })),
+                updated_at: new Date().toISOString(),
               };
             }),
           };
-        }),
+        });
+        if (!isTemplate) {
+          void syncUpdatedBudget(get, budgetId);
+        }
+      },
 
-      removeItem: (budgetId, chapterId, itemId) =>
+      removeItem: (budgetId, chapterId, itemId) => {
+        const isTemplate = get().templates.some((t) => t.id === budgetId);
         set((state) => {
-          const isTemplate = state.templates.some((t) => t.id === budgetId);
           if (isTemplate) {
             return {
               templates: state.templates.map((t) => {
@@ -729,14 +744,19 @@ export const useBudgetStore = create<BudgetState>()(
                     items: ch.items.filter((it) => it.id !== itemId),
                   };
                 }),
+                updated_at: new Date().toISOString(),
               };
             }),
           };
-        }),
+        });
+        if (!isTemplate) {
+          void syncUpdatedBudget(get, budgetId);
+        }
+      },
 
-      addChapterToBudget: (budgetId, name) =>
+      addChapterToBudget: (budgetId, name) => {
+        const isTemplate = get().templates.some((t) => t.id === budgetId);
         set((state) => {
-          const isTemplate = state.templates.some((t) => t.id === budgetId);
           if (isTemplate) {
             return {
               templates: state.templates.map((t) => {
@@ -761,38 +781,56 @@ export const useBudgetStore = create<BudgetState>()(
                 name: name.trim(),
                 items: [],
               };
-              return { ...b, chapters: [...b.chapters, newChapter] };
-            }),
-          };
-        }),
-
-      removeChapterFromBudget: (budgetId, chapterId) =>
-        set((state) => {
-          const isTemplate = state.templates.some((t) => t.id === budgetId);
-          if (isTemplate) {
-            return {
-              templates: state.templates.map((t) => {
-                if (t.id !== budgetId) return t;
-                return {
-                  ...t,
-                  chapters: t.chapters.filter((ch) => ch.id !== chapterId),
-                };
-              }),
-            };
-          }
-
-          return {
-            budgets: state.budgets.map((b) => {
-              if (b.id !== budgetId) return b;
               return {
                 ...b,
-                chapters: b.chapters.filter((ch) => ch.id !== chapterId),
+                chapters: [...b.chapters, newChapter],
+                updated_at: new Date().toISOString(),
               };
             }),
           };
-        }),
+        });
+        if (!isTemplate) {
+          void syncUpdatedBudget(get, budgetId);
+        }
+      },
 
-      signBudget: (budgetId, signature) =>
+      removeChapterFromBudget: (budgetId, chapterId) => {
+        mapBudgetOrTemplateChapters(set, get, budgetId, (chapters) =>
+          chapters
+            .filter((ch) => ch.id !== chapterId)
+            .map((ch, idx) => ({ ...ch, order_index: idx + 1 }))
+        );
+      },
+
+      renameChapter: (budgetId, chapterId, name) => {
+        const clean = name.trim();
+        if (!clean) return;
+        mapBudgetOrTemplateChapters(set, get, budgetId, (chapters) =>
+          chapters.map((ch) => (ch.id === chapterId ? { ...ch, name: clean } : ch))
+        );
+      },
+
+      moveChapter: (budgetId, chapterId, direction) => {
+        mapBudgetOrTemplateChapters(set, get, budgetId, (chapters) => {
+          const idx = chapters.findIndex((ch) => ch.id === chapterId);
+          return moveInArray(chapters, idx, direction).map((ch, i) => ({
+            ...ch,
+            order_index: i + 1,
+          }));
+        });
+      },
+
+      moveItem: (budgetId, chapterId, itemId, direction) => {
+        mapBudgetOrTemplateChapters(set, get, budgetId, (chapters) =>
+          chapters.map((ch) => {
+            if (ch.id !== chapterId) return ch;
+            const idx = ch.items.findIndex((it) => it.id === itemId);
+            return { ...ch, items: moveInArray(ch.items, idx, direction) };
+          })
+        );
+      },
+
+      signBudget: (budgetId, signature) => {
         set((state) => ({
           budgets: state.budgets.map((b) =>
             b.id === budgetId
@@ -804,7 +842,9 @@ export const useBudgetStore = create<BudgetState>()(
                 }
               : b
           ),
-        })),
+        }));
+        void syncUpdatedBudget(get, budgetId);
+      },
 
       getBudgetTotals: (budgetId) => {
         const budget = get().budgets.find((b) => b.id === budgetId);
@@ -939,8 +979,7 @@ export const useBudgetStore = create<BudgetState>()(
           ];
         }
 
-        const newBudget: Budget = {
-          id: `bdg_${Date.now()}`,
+        return get().addBudget({
           lead_id: leadId,
           client_name: clientName.trim(),
           title: title.trim(),
@@ -954,11 +993,7 @@ export const useBudgetStore = create<BudgetState>()(
           seller_commission_percentage: commP,
           seller_name: 'Carlos Mendoza',
           chapters,
-          created_at: new Date().toISOString(),
-        };
-
-        set((state) => ({ budgets: [newBudget, ...state.budgets] }));
-        return newBudget;
+        });
       },
 
       createTemplateFromBudget: (budgetId, templateName, description = '', projectType = 'Remodelación Total') => {
@@ -1004,8 +1039,9 @@ export const useBudgetStore = create<BudgetState>()(
 
       resetBudgets: () =>
         set({
-          budgets: [INITIAL_BUDGET],
+          budgets: [],
           templates: INITIAL_BUDGET_TEMPLATES,
+          loading: false,
         }),
     }),
     {

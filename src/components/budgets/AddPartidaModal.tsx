@@ -2,7 +2,7 @@
 // Modal avanzado para agregar partidas a un capítulo de obra:
 // Permite buscar insumos en el Catálogo Maestro o crear partidas personalizadas en línea.
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -22,6 +22,7 @@ import { Badge } from '@/components/ui/Badge';
 import { SelectChip } from '@/components/ui/SelectChip';
 import { useCatalogStore, type CatalogItem } from '@/stores/catalog-store';
 import { useRoleStore } from '@/stores/role-store';
+import { useAuthStore } from '@/stores/auth-store';
 import { formatMoney } from '@/lib/budget-math';
 
 export interface AddPartidaModalProps {
@@ -29,6 +30,8 @@ export interface AddPartidaModalProps {
   chapterName: string;
   onClose: () => void;
   onAddPartida: (partidaData: {
+    code?: string;
+    catalog_item_id?: string;
     description: string;
     unit: string;
     quantity: number;
@@ -48,8 +51,15 @@ export function AddPartidaModal({
   onAddPartida,
   testID = 'add-partida-modal',
 }: AddPartidaModalProps) {
-  const { items: catalogItems, addItem: addCatalogItem } = useCatalogStore();
+  const { items: catalogItems, fetchCatalog, addItem: addCatalogItem } = useCatalogStore();
   const { roleConfig } = useRoleStore();
+  const canViewQuotes = useAuthStore((s) => s.hasPermission('crm.quotes.view'));
+
+  useEffect(() => {
+    if (visible && canViewQuotes) {
+      void fetchCatalog();
+    }
+  }, [visible, canViewQuotes, fetchCatalog]);
 
   const [activeTab, setActiveTab] = useState<'catalog' | 'custom'>('catalog');
 
@@ -66,6 +76,7 @@ export function AddPartidaModal({
 
   // Valores de partida personalizada
   const [customDesc, setCustomDesc] = useState('');
+  const [customCode, setCustomCode] = useState('');
   const [customCategory, setCustomCategory] = useState<'material' | 'labor' | 'equipment' | 'subcontract'>('material');
   const [customUnit, setCustomUnit] = useState('m²');
   const [customQty, setCustomQty] = useState('1');
@@ -108,6 +119,8 @@ export function AddPartidaModal({
     const margin = parseFloat(catalogMargin) || 20;
 
     onAddPartida({
+      ...(selectedCatalogItem.code ? { code: selectedCatalogItem.code } : {}),
+      catalog_item_id: selectedCatalogItem.id,
       description: selectedCatalogItem.name,
       unit: selectedCatalogItem.unit,
       quantity: qty,
@@ -121,7 +134,7 @@ export function AddPartidaModal({
 
   const handleInsertCustom = () => {
     if (!customDesc.trim()) {
-      setCustomDescError('Ingresa la descripción de la partida');
+      setCustomDescError('Ingresa la descripción del ítem');
       return;
     }
     setCustomDescError('');
@@ -132,6 +145,7 @@ export function AddPartidaModal({
 
     if (saveToCatalog) {
       addCatalogItem({
+        ...(customCode.trim() ? { code: customCode.trim() } : {}),
         name: customDesc.trim(),
         category: customCategory,
         unit: customUnit.trim() || 'un',
@@ -141,6 +155,7 @@ export function AddPartidaModal({
     }
 
     onAddPartida({
+      ...(customCode.trim() ? { code: customCode.trim() } : {}),
       description: customDesc.trim(),
       unit: customUnit.trim() || 'un',
       quantity: qty,
@@ -163,6 +178,7 @@ export function AddPartidaModal({
     setCatalogQty('1');
     setCatalogMargin('25');
     setCustomDesc('');
+    setCustomCode('');
     setCustomDescError('');
     onClose();
   };
@@ -193,10 +209,10 @@ export function AddPartidaModal({
             <View style={{ flex: 1, marginRight: Spacing.sm }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <Ionicons name="add-circle" size={20} color={Colors.primary} />
-                <Text style={styles.modalTitle}>Agregar Partida</Text>
+                <Text style={styles.modalTitle}>Agregar Ítem</Text>
               </View>
               <Text style={styles.modalSubtitle} numberOfLines={1}>
-                Capítulo: <Text style={{ fontWeight: '700', color: Colors.secondary }}>{chapterName}</Text>
+                Sección: <Text style={{ fontWeight: '700', color: Colors.secondary }}>{chapterName}</Text>
               </Text>
             </View>
 
@@ -249,7 +265,7 @@ export function AddPartidaModal({
                   activeTab === 'custom' && styles.tabBtnTextActive,
                 ]}
               >
-                Partida Personalizada
+                Ítem Personalizado
               </Text>
             </TouchableOpacity>
           </View>
@@ -303,7 +319,7 @@ export function AddPartidaModal({
                       No hay insumos en el catálogo que coincidan con &quot;{catalogSearch}&quot;.
                     </Text>
                     <Button
-                      label="Crear como Partida Personalizada"
+                      label="Crear como Ítem Personalizado"
                       variant="primary"
                       size="sm"
                       icon={<Ionicons name="add" size={16} color={Colors.textInverse} />}
@@ -416,13 +432,13 @@ export function AddPartidaModal({
                         <Text style={styles.previewVal}>{formatMoney(catalogUnitSale)}</Text>
                       </View>
                       <View style={[styles.previewRow, styles.previewTotalRow]}>
-                        <Text style={styles.previewTotalLabel}>TOTAL VENTA PARTIDA:</Text>
+                        <Text style={styles.previewTotalLabel}>TOTAL VENTA ÍTEM:</Text>
                         <Text style={styles.previewTotalVal}>{formatMoney(catalogTotalSale)}</Text>
                       </View>
                     </View>
 
                     <Button
-                      label="Insertar Partida en Capítulo"
+                      label="Insertar Ítem en Sección"
                       variant="primary"
                       size="lg"
                       icon={<Ionicons name="add" size={18} color={Colors.textInverse} />}
@@ -437,7 +453,7 @@ export function AddPartidaModal({
               /* ================= TAB 2: PARTIDA PERSONALIZADA ================= */
               <View>
                 <Input
-                  label="Descripción de la Partida"
+                  label="Descripción del Ítem"
                   required
                   value={customDesc}
                   onChangeText={setCustomDesc}
@@ -446,8 +462,16 @@ export function AddPartidaModal({
                   testID="input-custom-desc"
                 />
 
+                <Input
+                  label="Código / Ref."
+                  value={customCode}
+                  onChangeText={setCustomCode}
+                  placeholder="Ej: M-11 (opcional)"
+                  testID="input-custom-code"
+                />
+
                 {/* Categoría */}
-                <Text style={styles.fieldLabel}>Categoría de la Partida</Text>
+                <Text style={styles.fieldLabel}>Categoría del Ítem</Text>
                 <View style={styles.chipsRow}>
                   {(['material', 'labor', 'equipment', 'subcontract'] as const).map((cat) => (
                     <TouchableOpacity
@@ -573,13 +597,13 @@ export function AddPartidaModal({
                     <Text style={styles.previewVal}>{formatMoney(customUnitSale)}</Text>
                   </View>
                   <View style={[styles.previewRow, styles.previewTotalRow]}>
-                    <Text style={styles.previewTotalLabel}>TOTAL VENTA PARTIDA:</Text>
+                    <Text style={styles.previewTotalLabel}>TOTAL VENTA ÍTEM:</Text>
                     <Text style={styles.previewTotalVal}>{formatMoney(customTotalSale)}</Text>
                   </View>
                 </View>
 
                 <Button
-                  label="Insertar Partida Personalizada"
+                  label="Insertar Ítem Personalizado"
                   variant="primary"
                   size="lg"
                   icon={<Ionicons name="checkmark-done" size={18} color={Colors.textInverse} />}

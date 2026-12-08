@@ -15,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ContextMenu from 'zeego/context-menu';
 import { useBudgetStore, type Budget } from '@/stores/budget-store';
 import { useRoleStore } from '@/stores/role-store';
+import { ActionTooltip } from '@/components/ui';
 import { formatMoney } from '@/lib/budget-math';
 
 export interface BudgetCardProps {
@@ -92,7 +93,7 @@ export function BudgetCard({
             <Text style={styles.bulletSeparator}>·</Text>
             <Ionicons name="layers-outline" size={13} color="#64748B" />
             <Text style={styles.scopeText}>
-              {chaptersCount} {chaptersCount === 1 ? 'Capítulo' : 'Capítulos'} · {itemCount} {itemCount === 1 ? 'Partida' : 'Partidas'}
+              {chaptersCount} {chaptersCount === 1 ? 'Sección' : 'Secciones'} · {itemCount} {itemCount === 1 ? 'Ítem' : 'Ítems'}
             </Text>
           </View>
         </View>
@@ -206,75 +207,85 @@ export function BudgetCard({
 
         {/* Barra de 5 Botones de Acción Táctiles (Solo Iconos) */}
         <View style={styles.actionsToolbar}>
-          {/* 1. Botón Editar Partidas */}
-          <TouchableOpacity
-            activeOpacity={0.75}
-            onPress={() => onEdit(budget)}
-            style={[styles.actionBtn, styles.actionBtnDefault]}
-            testID={`budget-edit-${budget.id}`}
-            accessibilityRole="button"
-            accessibilityLabel={`Editar partidas de ${budget.title}`}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <Ionicons name="create-outline" size={15} color="#475569" />
-          </TouchableOpacity>
+          {/* 1. Botón Editar Ítems */}
+          <ActionTooltip label="Editar ítems">
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={() => onEdit(budget)}
+              style={[styles.actionBtn, styles.actionBtnDefault]}
+              testID={`budget-edit-${budget.id}`}
+              accessibilityRole="button"
+              accessibilityLabel={`Editar ítems de ${budget.title}`}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Ionicons name="create-outline" size={15} color="#475569" />
+            </TouchableOpacity>
+          </ActionTooltip>
 
           {/* 2. Botón Propuesta Comercial y Firma */}
-          <TouchableOpacity
-            activeOpacity={0.75}
-            onPress={() => onViewProposal(budget)}
-            style={[styles.actionBtn, styles.actionBtnDefault]}
-            testID={`budget-proposal-${budget.id}`}
-            accessibilityRole="button"
-            accessibilityLabel={`Ver propuesta y firma de ${budget.title}`}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <Ionicons name="document-text-outline" size={15} color="#475569" />
-          </TouchableOpacity>
+          <ActionTooltip label="Propuesta y firma">
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={() => onViewProposal(budget)}
+              style={[styles.actionBtn, styles.actionBtnDefault]}
+              testID={`budget-proposal-${budget.id}`}
+              accessibilityRole="button"
+              accessibilityLabel={`Ver propuesta y firma de ${budget.title}`}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Ionicons name="document-text-outline" size={15} color="#475569" />
+            </TouchableOpacity>
+          </ActionTooltip>
 
           {/* 3. Botón Duplicar / Guardar como Plantilla */}
           {roleConfig.canEditBudgets && onSaveAsTemplate ? (
-            <TouchableOpacity
-              activeOpacity={0.75}
-              onPress={() => onSaveAsTemplate(budget)}
-              style={[styles.actionBtn, styles.actionBtnDefault]}
-              testID={`budget-save-template-${budget.id}`}
-              accessibilityRole="button"
-              accessibilityLabel={`Guardar ${budget.title} como plantilla`}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Ionicons name="copy-outline" size={15} color="#475569" />
-            </TouchableOpacity>
+            <ActionTooltip label="Guardar como plantilla">
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={() => onSaveAsTemplate(budget)}
+                style={[styles.actionBtn, styles.actionBtnDefault]}
+                testID={`budget-save-template-${budget.id}`}
+                accessibilityRole="button"
+                accessibilityLabel={`Guardar ${budget.title} como plantilla`}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Ionicons name="copy-outline" size={15} color="#475569" />
+              </TouchableOpacity>
+            </ActionTooltip>
           ) : null}
 
           {/* 4. Botón Eliminar Presupuesto */}
           {roleConfig.canEditBudgets && onDelete ? (
-            <TouchableOpacity
-              activeOpacity={0.75}
-              onPress={() => onDelete(budget)}
-              style={[styles.actionBtn, styles.actionBtnDelete]}
-              testID={`budget-delete-${budget.id}`}
-              accessibilityRole="button"
-              accessibilityLabel={`Eliminar ${budget.title}`}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Ionicons name="trash-outline" size={15} color="#EF4444" />
-            </TouchableOpacity>
+            <ActionTooltip label="Eliminar presupuesto" align="right">
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={() => onDelete(budget)}
+                style={[styles.actionBtn, styles.actionBtnDelete]}
+                testID={`budget-delete-${budget.id}`}
+                accessibilityRole="button"
+                accessibilityLabel={`Eliminar ${budget.title}`}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Ionicons name="trash-outline" size={15} color="#EF4444" />
+              </TouchableOpacity>
+            </ActionTooltip>
           ) : null}
 
           {/* 5. Botón Más Opciones */}
           {onOpenMenu ? (
-            <TouchableOpacity
-              activeOpacity={0.75}
-              onPress={() => onOpenMenu(budget)}
-              style={[styles.actionBtn, styles.actionBtnDefault]}
-              testID={`budget-options-${budget.id}`}
-              accessibilityRole="button"
-              accessibilityLabel="Más opciones del presupuesto"
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Ionicons name="ellipsis-vertical" size={15} color="#475569" />
-            </TouchableOpacity>
+            <ActionTooltip label="Más opciones" align="right">
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={() => onOpenMenu(budget)}
+                style={[styles.actionBtn, styles.actionBtnDefault]}
+                testID={`budget-options-${budget.id}`}
+                accessibilityRole="button"
+                accessibilityLabel="Más opciones del presupuesto"
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Ionicons name="ellipsis-vertical" size={15} color="#475569" />
+              </TouchableOpacity>
+            </ActionTooltip>
           ) : null}
         </View>
       </View>
@@ -299,7 +310,7 @@ export function BudgetCard({
           key="edit"
           onSelect={() => onEdit(budget)}
         >
-          <ContextMenu.ItemTitle>Editar Partidas</ContextMenu.ItemTitle>
+          <ContextMenu.ItemTitle>Editar Ítems</ContextMenu.ItemTitle>
           <ContextMenu.ItemIcon ios={{ name: 'pencil' }} />
         </ContextMenu.Item>
         <ContextMenu.Item

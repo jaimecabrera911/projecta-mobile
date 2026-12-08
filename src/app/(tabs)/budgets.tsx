@@ -1,6 +1,6 @@
 // src/app/(tabs)/budgets.tsx
 // Tab 2: Constructor de Presupuestos (IVA/AIU) y Catálogo Maestro de Insumos.
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
@@ -10,7 +10,7 @@ import {
   TextInput,
   Platform,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography, Shadows } from '@/theme/tokens';
 import { Card } from '@/components/ui/Card';
@@ -25,9 +25,11 @@ import { CreateTemplateModal } from '@/components/budgets/CreateTemplateModal';
 import { BudgetActionMenuModal } from '@/components/budgets/BudgetActionMenuModal';
 import { BudgetDeleteConfirmModal } from '@/components/budgets/BudgetDeleteConfirmModal';
 import { BudgetCard } from '@/components/budgets/BudgetCard';
+import { BudgetsDataTable } from '@/components/budgets/BudgetsDataTable';
 import { useBudgetStore, type Budget, type BudgetTemplate } from '@/stores/budget-store';
 import { useCatalogStore, type CatalogItem } from '@/stores/catalog-store';
 import { useRoleStore } from '@/stores/role-store';
+import { useAuthStore } from '@/stores/auth-store';
 import { formatMoney } from '@/lib/budget-math';
 
 export default function BudgetsScreen() {
@@ -35,15 +37,39 @@ export default function BudgetsScreen() {
   const {
     budgets,
     templates,
+    fetchBudgets,
     getTemplateTotals,
     deleteBudget,
     deleteTemplate,
     createTemplateFromBudget,
   } = useBudgetStore();
-  const { items: catalogItems, addItem, updateItem, deleteItem } = useCatalogStore();
+  const {
+    items: catalogItems,
+    fetchCatalog,
+    seedDefaults: seedCatalogDefaults,
+    addItem,
+    updateItem,
+    deleteItem,
+  } = useCatalogStore();
   const { roleConfig } = useRoleStore();
+  const canViewQuotes = useAuthStore((s) => s.hasPermission('crm.quotes.view'));
+  const canManageQuotes = useAuthStore((s) => s.hasPermission('crm.quotes.manage'));
+  const canEditBudgets = roleConfig.canEditBudgets || canManageQuotes;
+
+  useFocusEffect(
+    useCallback(() => {
+      if (canViewQuotes) {
+        void fetchBudgets();
+        void fetchCatalog();
+      }
+    }, [canViewQuotes, fetchBudgets, fetchCatalog])
+  );
 
   const [mainView, setMainView] = useState<'budgets' | 'templates' | 'catalog'>('budgets');
+  const [budgetSearch, setBudgetSearch] = useState<string>('');
+  const [budgetViewMode, setBudgetViewMode] = useState<'cards' | 'list'>('cards');
+  const [budgetPage, setBudgetPage] = useState<number>(1);
+  const [budgetLimit, setBudgetLimit] = useState<number>(10);
   const [catalogFilter, setCatalogFilter] = useState<string>('all');
   const [catalogSearch, setCatalogSearch] = useState<string>('');
 
@@ -174,6 +200,32 @@ export default function BudgetsScreen() {
     return matchesCat && matchesSearch;
   });
 
+  const filteredBudgets = budgets.filter((b) => {
+    const q = budgetSearch.trim().toLowerCase();
+    if (!q) return true;
+    const statusLabel =
+      b.status === 'approved'
+        ? 'aprobado'
+        : b.status === 'sent'
+        ? 'enviado'
+        : b.status === 'frozen'
+        ? 'congelado'
+        : 'borrador';
+    return (
+      b.title.toLowerCase().includes(q) ||
+      b.client_name.toLowerCase().includes(q) ||
+      b.tax_scheme.toLowerCase().includes(q) ||
+      statusLabel.includes(q)
+    );
+  });
+
+  const totalBudgetPages = Math.max(1, Math.ceil(filteredBudgets.length / budgetLimit));
+  const safeBudgetPage = Math.min(budgetPage, totalBudgetPages);
+  const pagedBudgets = filteredBudgets.slice(
+    (safeBudgetPage - 1) * budgetLimit,
+    safeBudgetPage * budgetLimit
+  );
+
   const filteredTemplates = templates.filter((tpl) => {
     const matchesCat = templateFilter === 'all' || tpl.project_type === templateFilter;
     const matchesSearch =
@@ -257,45 +309,172 @@ export default function BudgetsScreen() {
               <View style={styles.budgetsStatsGroup}>
                 <Ionicons name="calculator" size={16} color={Colors.primary} />
                 <Text style={styles.budgetsStatsText}>
-                  {budgets.length} {budgets.length === 1 ? 'presupuesto activo' : 'presupuestos activos'}
+                  {filteredBudgets.length}{' '}
+                  {filteredBudgets.length === 1 ? 'presupuesto' : 'presupuestos'}
                 </Text>
               </View>
 
-              {roleConfig.canEditBudgets && (
-                <Button
-                  label="Nuevo Presupuesto"
-                  variant="primary"
-                  size="sm"
-                  icon={<Ionicons name="add" size={17} color={Colors.textInverse} />}
-                  onPress={() => handleOpenNewBudget()}
-                  testID="budgets-add-btn"
-                />
-              )}
-            </View>
+              <View style={styles.budgetsActionRight}>
+                <View style={styles.viewToggleGroup}>
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => setBudgetViewMode('cards')}
+                    style={[
+                      styles.viewToggleBtn,
+                      budgetViewMode === 'cards' && styles.viewToggleBtnActive,
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Ver presupuestos en tarjetas"
+                    testID="budgets-view-cards"
+                  >
+                    <Ionicons
+                      name="grid-outline"
+                      size={14}
+                      color={budgetViewMode === 'cards' ? Colors.textInverse : Colors.textMuted}
+                    />
+                    <Text
+                      style={[
+                        styles.viewToggleText,
+                        budgetViewMode === 'cards' && styles.viewToggleTextActive,
+                      ]}
+                    >
+                      Tarjetas
+                    </Text>
+                  </TouchableOpacity>
 
-            {budgets.length === 0 ? (
-              <View style={styles.emptyBudgetsBox}>
-                <View style={styles.emptyBudgetsIcon}>
-                  <Ionicons name="calculator-outline" size={32} color={Colors.primary} />
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => setBudgetViewMode('list')}
+                    style={[
+                      styles.viewToggleBtn,
+                      budgetViewMode === 'list' && styles.viewToggleBtnActive,
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Ver presupuestos en tabla"
+                    testID="budgets-view-list"
+                  >
+                    <Ionicons
+                      name="list-outline"
+                      size={14}
+                      color={budgetViewMode === 'list' ? Colors.textInverse : Colors.textMuted}
+                    />
+                    <Text
+                      style={[
+                        styles.viewToggleText,
+                        budgetViewMode === 'list' && styles.viewToggleTextActive,
+                      ]}
+                    >
+                      Lista
+                    </Text>
+                  </TouchableOpacity>
                 </View>
-                <Text style={styles.emptyBudgetsTitle}>No hay presupuestos activos</Text>
-                <Text style={styles.emptyBudgetsSubtitle}>
-                  Crea cotizaciones personalizadas o inicia desde una plantilla base de obra.
-                </Text>
-                {roleConfig.canEditBudgets && (
+
+                {canEditBudgets && (
                   <Button
-                    label="Crear Primer Presupuesto"
+                    label="Nuevo Presupuesto"
                     variant="primary"
                     size="sm"
-                    icon={<Ionicons name="add" size={16} color={Colors.textInverse} />}
+                    icon={<Ionicons name="add" size={17} color={Colors.textInverse} />}
                     onPress={() => handleOpenNewBudget()}
-                    style={{ marginTop: Spacing.sm }}
-                    testID="budgets-empty-add-btn"
+                    testID="budgets-add-btn"
                   />
                 )}
               </View>
+            </View>
+
+            {/* Buscador de Presupuestos */}
+            <View style={styles.searchBar}>
+              <Ionicons name="search" size={18} color={Colors.textMuted} />
+              <TextInput
+                value={budgetSearch}
+                onChangeText={(text) => {
+                  setBudgetSearch(text);
+                  setBudgetPage(1);
+                }}
+                placeholder="Buscar por título, cliente, esquema o estado..."
+                placeholderTextColor={Colors.textMuted}
+                style={styles.searchInput}
+                testID="budgets-search-input"
+              />
+              {budgetSearch.length > 0 && (
+                <TouchableOpacity
+                  onPress={() => {
+                    setBudgetSearch('');
+                    setBudgetPage(1);
+                  }}
+                  accessibilityLabel="Limpiar búsqueda de presupuestos"
+                >
+                  <Ionicons name="close-circle" size={18} color={Colors.textMuted} />
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {filteredBudgets.length === 0 ? (
+              <View style={styles.emptyBudgetsBox}>
+                <View style={styles.emptyBudgetsIcon}>
+                  <Ionicons
+                    name={budgetSearch.trim() ? 'search-outline' : 'calculator-outline'}
+                    size={32}
+                    color={Colors.primary}
+                  />
+                </View>
+                <Text style={styles.emptyBudgetsTitle}>
+                  {budgetSearch.trim()
+                    ? 'No se encontraron presupuestos'
+                    : 'No hay presupuestos activos'}
+                </Text>
+                <Text style={styles.emptyBudgetsSubtitle}>
+                  {budgetSearch.trim()
+                    ? `No hay presupuestos que coincidan con "${budgetSearch.trim()}".`
+                    : 'Crea cotizaciones personalizadas o inicia desde una plantilla base de obra.'}
+                </Text>
+                {budgetSearch.trim() ? (
+                  <Button
+                    label="Limpiar búsqueda"
+                    variant="outline"
+                    size="sm"
+                    onPress={() => {
+                      setBudgetSearch('');
+                      setBudgetPage(1);
+                    }}
+                    style={{ marginTop: Spacing.sm }}
+                  />
+                ) : (
+                  canEditBudgets && (
+                    <Button
+                      label="Crear Primer Presupuesto"
+                      variant="primary"
+                      size="sm"
+                      icon={<Ionicons name="add" size={16} color={Colors.textInverse} />}
+                      onPress={() => handleOpenNewBudget()}
+                      style={{ marginTop: Spacing.sm }}
+                      testID="budgets-empty-add-btn"
+                    />
+                  )
+                )}
+              </View>
+            ) : budgetViewMode === 'list' ? (
+              <BudgetsDataTable
+                budgets={pagedBudgets}
+                page={safeBudgetPage}
+                limit={budgetLimit}
+                total={filteredBudgets.length}
+                totalPages={totalBudgetPages}
+                canEdit={canEditBudgets}
+                onPress={(b) => router.push(`/budgets/${b.id}` as any)}
+                onEdit={(b) => router.push(`/budgets/${b.id}` as any)}
+                onViewProposal={(b) => router.push(`/proposals/${b.id}` as any)}
+                onSaveAsTemplate={handleSaveBudgetAsTemplate}
+                onDelete={(b) => setDeleteConfirmBudget(b)}
+                onOpenMenu={(b) => setActionMenuBudget(b)}
+                onPageChange={(nextPage) => setBudgetPage(nextPage)}
+                onLimitChange={(nextLimit) => {
+                  setBudgetLimit(nextLimit);
+                  setBudgetPage(1);
+                }}
+              />
             ) : (
-              budgets.map((budget) => (
+              filteredBudgets.map((budget) => (
                 <BudgetCard
                   key={budget.id}
                   budget={budget}
@@ -422,10 +601,10 @@ export default function BudgetsScreen() {
                       </View>
                     </View>
 
-                    {/* Resumen de Partidas */}
+                    {/* Resumen de Ítems */}
                     <View style={styles.statsSummary}>
                       <Text style={styles.statsText}>
-                        {tpl.chapters.length} Capítulos · {itemCount} Partidas de obra
+                        {tpl.chapters.length} Secciones · {itemCount} Ítems de obra
                       </Text>
                     </View>
 
@@ -472,7 +651,7 @@ export default function BudgetsScreen() {
                         testID={`template-edit-${tpl.id}`}
                       >
                         <Ionicons name="pencil" size={15} color={Colors.secondary} />
-                        <Text style={styles.templateEditText}>Editar Partidas</Text>
+                        <Text style={styles.templateEditText}>Editar Ítems</Text>
                       </TouchableOpacity>
 
                       {tpl.is_custom && roleConfig.canEditBudgets && (
@@ -500,7 +679,7 @@ export default function BudgetsScreen() {
               <View style={styles.catalogStatsGroup}>
                 <Ionicons name="cube" size={16} color={Colors.primary} />
                 <Text style={styles.catalogStatsText}>
-                  {filteredCatalog.length} {filteredCatalog.length === 1 ? 'partida' : 'partidas'}
+                  {filteredCatalog.length} {filteredCatalog.length === 1 ? 'ítem' : 'ítems'}
                 </Text>
               </View>
 
@@ -551,7 +730,7 @@ export default function BudgetsScreen() {
                 <Text style={styles.emptyCatalogSubtitle}>
                   {catalogSearch
                     ? 'No hay insumos o códigos que coincidan con los filtros aplicados.'
-                    : 'Agrega partidas base para construir presupuestos rápidos.'}
+                    : 'Agrega ítems base para construir presupuestos rápidos.'}
                 </Text>
                 {catalogSearch ? (
                   <Button
@@ -561,16 +740,29 @@ export default function BudgetsScreen() {
                     onPress={() => setCatalogSearch('')}
                     style={{ marginTop: Spacing.sm }}
                   />
-                ) : roleConfig.canEditBudgets ? (
-                  <Button
-                    label="Crear Primer Insumo"
-                    variant="primary"
-                    size="sm"
-                    icon={<Ionicons name="add" size={16} color={Colors.textInverse} />}
-                    onPress={handleOpenCreate}
-                    style={{ marginTop: Spacing.sm }}
-                    testID="catalog-empty-add-btn"
-                  />
+                ) : canEditBudgets ? (
+                  <View style={{ flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.sm, flexWrap: 'wrap', justifyContent: 'center' }}>
+                    <Button
+                      label="Crear Primer Insumo"
+                      variant="primary"
+                      size="sm"
+                      icon={<Ionicons name="add" size={16} color={Colors.textInverse} />}
+                      onPress={handleOpenCreate}
+                      testID="catalog-empty-add-btn"
+                    />
+                    <Button
+                      label="Cargar Catálogo Base"
+                      variant="outline"
+                      size="sm"
+                      icon={<Ionicons name="download-outline" size={16} color={Colors.primary} />}
+                      onPress={() => {
+                        void seedCatalogDefaults().then(() => {
+                          showToast('Catálogo base cargado en el servidor', 'success');
+                        });
+                      }}
+                      testID="catalog-seed-defaults-btn"
+                    />
+                  </View>
                 ) : null}
               </View>
             ) : (
@@ -1126,8 +1318,45 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
     marginBottom: Spacing.sm,
     paddingVertical: 2,
+  },
+  budgetsActionRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
+  },
+  viewToggleGroup: {
+    flexDirection: 'row',
+    backgroundColor: Colors.surface,
+    borderRadius: Radii.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: 3,
+    gap: 3,
+  },
+  viewToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: Radii.sm,
+    minHeight: 34,
+  },
+  viewToggleBtnActive: {
+    backgroundColor: Colors.secondary,
+  },
+  viewToggleText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.textMuted,
+  },
+  viewToggleTextActive: {
+    color: Colors.textInverse,
   },
   budgetsStatsGroup: {
     flexDirection: 'row',

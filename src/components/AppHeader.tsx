@@ -1,5 +1,5 @@
 // src/components/AppHeader.tsx
-// Cabecera global de ObraFlow: selector de proyecto activo, perfil/tenant autenticado, selector RBAC y cierre de sesión.
+// Cabecera global de ObraFlow: marca/tenant autenticado, selector RBAC y cierre de sesión.
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -17,7 +17,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography, Shadows } from '@/theme/tokens';
 import { canAccessAdminPanel, useAuthStore } from '@/stores/auth-store';
 import { useRoleStore, ROLES_CONFIG, type UserRole } from '@/stores/role-store';
-import { useProjectStore } from '@/stores/project-store';
 
 function getInitials(name?: string | null, fallback = 'OF'): string {
   if (!name) return fallback;
@@ -29,13 +28,10 @@ function getInitials(name?: string | null, fallback = 'OF'): string {
 
 export function AppHeader() {
   const { activeRole, roleConfig, setActiveRole } = useRoleStore();
-  const { projects, activeProjectId, setActiveProjectId, getActiveProject } = useProjectStore();
   const { user, activeTenant, memberships, switchTenant, logout, hasPermission } = useAuthStore();
   const canViewClients = hasPermission('crm.clients.view');
-  const activeProject = getActiveProject();
 
   const [roleModalVisible, setRoleModalVisible] = useState(false);
-  const [projectModalVisible, setProjectModalVisible] = useState(false);
   const [switchingTenantId, setSwitchingTenantId] = useState<string | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
 
@@ -83,18 +79,6 @@ export function AppHeader() {
                   </View>
                 ) : null}
               </View>
-              <TouchableOpacity
-                onPress={() => setProjectModalVisible(true)}
-                style={styles.projectSelectorBtn}
-                accessibilityRole="button"
-                accessibilityLabel="Seleccionar obra activa"
-                testID="header-project-selector-btn"
-              >
-                <Text style={styles.projectSelectorText} numberOfLines={1}>
-                  {activeProject ? activeProject.name : 'Seleccionar Obra'}
-                </Text>
-                <Ionicons name="chevron-down" size={13} color={Colors.primary} />
-              </TouchableOpacity>
             </View>
           </View>
 
@@ -353,62 +337,6 @@ export function AppHeader() {
           </View>
         </View>
       </Modal>
-
-      {/* Modal Selector de Proyecto */}
-      <Modal
-        visible={projectModalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setProjectModalVisible(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={() => setProjectModalVisible(false)}
-            testID="header-project-modal-backdrop"
-          />
-          <View style={styles.modalSheet} testID="header-project-modal">
-            <View style={styles.sheetIndicator} />
-            <Text style={styles.sheetTitle}>Seleccionar Obra Activa</Text>
-            <Text style={styles.sheetSubtitle}>
-              Los gastos, bitácoras y cronogramas se asociarán a este proyecto
-            </Text>
-
-            <ScrollView style={styles.rolesList}>
-              {projects.map((proj) => {
-                const isSelected = proj.id === activeProjectId;
-                return (
-                  <TouchableOpacity
-                    key={proj.id}
-                    activeOpacity={0.8}
-                    onPress={() => {
-                      setActiveProjectId(proj.id);
-                      setProjectModalVisible(false);
-                    }}
-                    style={[
-                      styles.roleOptionCard,
-                      isSelected && styles.roleOptionCardSelected,
-                    ]}
-                    testID={`header-project-option-${proj.id}`}
-                  >
-                    <View style={[styles.optionAvatar, { backgroundColor: Colors.secondary }]}>
-                      <Ionicons name="business" size={18} color={Colors.textInverse} />
-                    </View>
-                    <View style={styles.optionContent}>
-                      <Text style={styles.optionName}>{proj.name}</Text>
-                      <Text style={styles.optionDesc}>{proj.address}</Text>
-                      <Text style={styles.optionClient}>Cliente: {proj.client_name}</Text>
-                    </View>
-                    {isSelected && (
-                      <Ionicons name="checkmark-circle" size={20} color={Colors.primary} />
-                    )}
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
     </View>
   );
 }
@@ -472,18 +400,6 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '700',
     color: Colors.textSecondary,
-  },
-  projectSelectorBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    maxWidth: 210,
-    minHeight: 24,
-  },
-  projectSelectorText: {
-    ...Typography.caption,
-    color: Colors.primaryHover,
-    fontWeight: '600',
   },
   roleButton: {
     flexDirection: 'row',
@@ -762,12 +678,6 @@ const styles = StyleSheet.create({
   optionDesc: {
     ...Typography.caption,
     color: Colors.textMuted,
-  },
-  optionClient: {
-    ...Typography.caption,
-    color: Colors.primaryHover,
-    fontWeight: '600',
-    marginTop: 2,
   },
   logoutBtn: {
     marginTop: Spacing.md,

@@ -156,10 +156,10 @@ export default function CostingScreen() {
           <Ionicons name="chevron-forward" size={18} color={Colors.textInverse} />
         </TouchableOpacity>
 
-        {/* ================= CONTROL POR CAPÍTULOS ================= */}
+        {/* ================= CONTROL POR SECCIONES ================= */}
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Control por Capítulos</Text>
-          <Text style={styles.sectionCount}>{chapters.length} capítulos</Text>
+          <Text style={styles.sectionTitle}>Control por Secciones</Text>
+          <Text style={styles.sectionCount}>{chapters.length} secciones</Text>
         </View>
 
         {chapters.map((ch) => (
@@ -199,7 +199,7 @@ export default function CostingScreen() {
               </View>
             ) : (
               <Text style={styles.chFieldOnlyText}>
-                {expenses.filter((e) => e.chapter_id === ch.chapter_id).length} gastos imputados a esta partida
+                {expenses.filter((e) => e.chapter_id === ch.chapter_id).length} gastos imputados a esta sección
               </Text>
             )}
 

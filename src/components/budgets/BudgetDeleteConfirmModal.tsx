@@ -42,7 +42,7 @@ export function BudgetDeleteConfirmModal({
           {/* Título y Mensaje */}
           <Text style={styles.title}>¿Eliminar Presupuesto?</Text>
           <Text style={styles.subtitle}>
-            Esta acción eliminará de forma irreversible el presupuesto y todas sus partidas de obra:
+            Esta acción eliminará de forma irreversible el presupuesto y todos sus ítems de obra:
           </Text>
 
           {/* Resumen del Presupuesto a Eliminar */}
@@ -51,7 +51,7 @@ export function BudgetDeleteConfirmModal({
               {budget.title}
             </Text>
             <Text style={styles.itemMeta}>
-              Cliente: {budget.client_name} · {budget.chapters.length} Capítulos
+              Cliente: {budget.client_name} · {budget.chapters.length} Secciones
             </Text>
           </View>
 

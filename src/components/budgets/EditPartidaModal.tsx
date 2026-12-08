@@ -49,6 +49,7 @@ function EditPartidaContent({
   testID,
 }: EditPartidaContentProps) {
   const [description, setDescription] = useState(item.description || '');
+  const [code, setCode] = useState(item.code || '');
   const [quantity, setQuantity] = useState(String(item.quantity || 1));
   const [unit, setUnit] = useState(item.unit || 'un');
   const [unitCostInternal, setUnitCostInternal] = useState(String(item.unit_cost_internal || 0));
@@ -71,7 +72,7 @@ function EditPartidaContent({
 
   const handleSave = () => {
     if (!description.trim()) {
-      setErrorMsg('La descripción de la partida es obligatoria');
+      setErrorMsg('La descripción del ítem es obligatoria');
       return;
     }
     if (isNaN(qty) || qty <= 0) {
@@ -89,6 +90,7 @@ function EditPartidaContent({
 
     setErrorMsg('');
     onSave({
+      code: code.trim() || undefined,
       description: description.trim(),
       quantity: qty,
       unit: unit.trim() || 'un',
@@ -108,7 +110,7 @@ function EditPartidaContent({
           <View style={{ flex: 1, marginRight: Spacing.sm }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Ionicons name="create-outline" size={20} color={Colors.primary} />
-              <Text style={styles.modalTitle}>Ajustar Partida y Margen</Text>
+              <Text style={styles.modalTitle}>Ajustar Ítem y Margen</Text>
             </View>
             <Text style={styles.modalSubtitle} numberOfLines={1}>
               {chapterName}
@@ -136,7 +138,7 @@ function EditPartidaContent({
 
           {/* Descripción */}
           <Input
-            label="Descripción de la Partida"
+            label="Descripción del Ítem"
             value={description}
             onChangeText={(val) => {
               setDescription(val);
@@ -144,6 +146,15 @@ function EditPartidaContent({
             }}
             placeholder="Ej: Muro en bloque de concreto 10cm"
             testID="edit-partida-desc-input"
+          />
+
+          {/* Código */}
+          <Input
+            label="Código / Ref."
+            value={code}
+            onChangeText={setCode}
+            placeholder="Ej: M-11 (opcional)"
+            testID="edit-partida-code-input"
           />
 
           {/* Cantidad y Unidad */}
@@ -194,7 +205,7 @@ function EditPartidaContent({
           <View style={styles.marginSection}>
             <View style={styles.marginHeader}>
               <Ionicons name="trending-up" size={16} color={Colors.primary} />
-              <Text style={styles.marginSectionTitle}>Margen de Utilidad de la Partida</Text>
+              <Text style={styles.marginSectionTitle}>Margen de Utilidad del Ítem</Text>
             </View>
             <Text style={styles.marginSectionDesc}>
               Define el porcentaje de ganancia específico para este insumo o actividad.
@@ -256,7 +267,7 @@ function EditPartidaContent({
             </View>
 
             <View style={[styles.previewRow, styles.previewTotalRow]}>
-              <Text style={styles.previewTotalLabel}>SUBTOTAL VENTA PARTIDA:</Text>
+              <Text style={styles.previewTotalLabel}>SUBTOTAL VENTA ÍTEM:</Text>
               <Text style={styles.previewTotalVal}>{formatMoney(saleTotal)}</Text>
             </View>
           </View>

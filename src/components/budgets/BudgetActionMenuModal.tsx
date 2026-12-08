@@ -84,15 +84,15 @@ export function BudgetActionMenuModal({
                     onEdit(budget);
                   }}
                   testID="action-menu-edit"
-                  accessibilityLabel="Editar partidas y capítulos del presupuesto"
+                  accessibilityLabel="Editar ítems y secciones del presupuesto"
                 >
                   <View style={[styles.iconContainer, styles.iconContainerEdit]}>
                     <Ionicons name="pencil" size={18} color={Colors.primary} />
                   </View>
                   <View style={styles.actionTextGroup}>
-                    <Text style={styles.actionTitle}>Editar Presupuesto y Partidas</Text>
+                    <Text style={styles.actionTitle}>Editar Presupuesto e Ítems</Text>
                     <Text style={styles.actionSubtitle}>
-                      Modifica capítulos, cantidades, insumos y márgenes de utilidad.
+                      Modifica secciones, cantidades, insumos y márgenes de utilidad.
                     </Text>
                   </View>
                   <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />

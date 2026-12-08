@@ -84,7 +84,7 @@ export function GlobalMarginModal({
                 <Text style={styles.modalTitle}>Margen Global de Utilidad</Text>
               </View>
               <Text style={styles.modalSubtitle}>
-                Aplica un mismo porcentaje de ganancia a todas las partidas de la obra.
+                Aplica un mismo porcentaje de ganancia a todos los ítems de la obra.
               </Text>
             </View>
 
@@ -104,7 +104,7 @@ export function GlobalMarginModal({
             <View style={styles.scopeBox}>
               <Ionicons name="cube-outline" size={16} color={Colors.primary} />
               <Text style={styles.scopeText}>
-                Se actualizarán <Text style={{ fontWeight: '700' }}>{totalItemsCount} partidas</Text> distribuidas en <Text style={{ fontWeight: '700' }}>{chapters.length} capítulos</Text>.
+                Se actualizarán <Text style={{ fontWeight: '700' }}>{totalItemsCount} ítems</Text> distribuidos en <Text style={{ fontWeight: '700' }}>{chapters.length} secciones</Text>.
               </Text>
             </View>
 

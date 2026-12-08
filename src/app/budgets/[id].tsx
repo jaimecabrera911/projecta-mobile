@@ -12,11 +12,13 @@ import { Toast } from '@/components/ui/Toast';
 import { calcTax, calcTotals, formatMoney, type TaxScheme } from '@/lib/budget-math';
 import { safeBack } from '@/lib/navigation';
 import { useBudgetStore, type BudgetItem } from '@/stores/budget-store';
+import { useCatalogStore } from '@/stores/catalog-store';
 import { useRoleStore } from '@/stores/role-store';
+import { useAuthStore } from '@/stores/auth-store';
 import { Colors, Radii, Spacing, Typography } from '@/theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
 import {
     Modal,
     ScrollView,
@@ -32,20 +34,37 @@ export default function BudgetEditorScreen() {
   const {
     budgets,
     templates,
+    fetchBudgets,
     updateBudget,
     addItemToChapter,
     removeItem,
     addChapterToBudget,
+    renameChapter,
+    moveChapter,
     removeChapterFromBudget,
+    moveItem,
     createTemplateFromBudget,
     updateItem,
     setGlobalMargin,
   } = useBudgetStore();
+  const fetchCatalog = useCatalogStore((s) => s.fetchCatalog);
   const { roleConfig } = useRoleStore();
+  const canViewQuotes = useAuthStore((s) => s.hasPermission('crm.quotes.view'));
 
   const budgetItem = budgets.find((b) => b.id === id);
   const templateItem = templates.find((t) => t.id === id);
   const isTemplate = Boolean(templateItem && !budgetItem);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (canViewQuotes) {
+        if (!budgetItem && !templateItem) {
+          void fetchBudgets();
+        }
+        void fetchCatalog();
+      }
+    }, [budgetItem, templateItem, canViewQuotes, fetchBudgets, fetchCatalog])
+  );
 
   const budget = budgetItem || (templateItem ? {
     id: templateItem.id,
@@ -68,8 +87,9 @@ export default function BudgetEditorScreen() {
   const [modalAddItemVisible, setModalAddItemVisible] = useState(false);
   const [targetChapterId, setTargetChapterId] = useState(budget?.chapters[0]?.id || 'ch_01');
 
-  // Modal para agregar capítulo
+  // Modal para crear / renombrar sección
   const [modalAddChapterVisible, setModalAddChapterVisible] = useState(false);
+  const [editingChapterId, setEditingChapterId] = useState<string | null>(null);
   const [newChapterName, setNewChapterName] = useState('');
   const [newChapterError, setNewChapterError] = useState('');
 
@@ -103,14 +123,14 @@ export default function BudgetEditorScreen() {
     if (!budget) return;
     setGlobalMargin(budget.id, newMargin);
     setGlobalMarginModalVisible(false);
-    showToast(`Margen del ${newMargin}% aplicado a todas las partidas`, 'success');
+    showToast(`Margen del ${newMargin}% aplicado a todos los ítems`, 'success');
   };
 
   const handleSaveEditedPartida = (updates: Partial<BudgetItem>) => {
     if (!budget || !editingItemData) return;
     updateItem(budget.id, editingItemData.chapterId, editingItemData.item.id, updates);
     setEditingItemData(null);
-    showToast('Partida actualizada correctamente', 'success');
+    showToast('Ítem actualizado correctamente', 'success');
   };
 
   if (!budget) {
@@ -144,6 +164,8 @@ export default function BudgetEditorScreen() {
   ];
 
   const handleAddPartida = (partidaData: {
+    code?: string;
+    catalog_item_id?: string;
     description: string;
     unit: string;
     quantity: number;
@@ -153,25 +175,31 @@ export default function BudgetEditorScreen() {
   }) => {
     addItemToChapter(budget.id, targetChapterId, partidaData);
     setModalAddItemVisible(false);
-    showToast(`Partida "${partidaData.description}" agregada`, 'success');
+    showToast(`Ítem "${partidaData.description}" agregado`, 'success');
   };
 
-  const handleAddChapter = () => {
-    if (!newChapterName.trim()) {
-      setNewChapterError('Ingresa el nombre del capítulo');
+  const handleSaveChapterModal = () => {
+    const clean = newChapterName.trim();
+    if (!clean) {
+      setNewChapterError('Ingresa el nombre de la sección');
       return;
     }
-    addChapterToBudget(budget.id, newChapterName.trim());
+    if (editingChapterId) {
+      renameChapter(budget.id, editingChapterId, clean);
+      showToast(`Sección renombrada a "${clean}"`, 'success');
+    } else {
+      addChapterToBudget(budget.id, clean);
+      showToast(`Sección "${clean}" agregada`, 'success');
+    }
     setModalAddChapterVisible(false);
-    const chName = newChapterName.trim();
+    setEditingChapterId(null);
     setNewChapterName('');
     setNewChapterError('');
-    showToast(`Capítulo "${chName}" agregado`, 'success');
   };
 
   const handleRemoveChapter = (chapterId: string, chapterName: string) => {
     removeChapterFromBudget(budget.id, chapterId);
-    showToast(`Capítulo "${chapterName}" eliminado`, 'info');
+    showToast(`Sección "${chapterName}" eliminada`, 'info');
   };
 
   const handleSaveAsTemplate = () => {
@@ -491,16 +519,16 @@ export default function BudgetEditorScreen() {
           </Card>
         )}
 
-        {/* Capítulos y Partidas */}
+        {/* Secciones e Ítems */}
         <View style={styles.chaptersHeaderRow}>
-          <Text style={styles.chaptersSectionTitle}>Capítulos y Partidas</Text>
+          <Text style={styles.chaptersSectionTitle}>Secciones e Ítems</Text>
           <View style={{ flexDirection: 'row', gap: Spacing.xs, alignItems: 'center' }}>
             {roleConfig.canViewFinancialMargins && roleConfig.canEditBudgets && (
               <TouchableOpacity
                 onPress={() => setGlobalMarginModalVisible(true)}
                 style={styles.globalMarginHeaderBtn}
                 testID="btn-global-margin"
-                accessibilityLabel="Fijar margen de utilidad global a todas las partidas"
+                accessibilityLabel="Fijar margen de utilidad global a todos los ítems"
               >
                 <Ionicons name="trending-up" size={14} color={Colors.primary} />
                 <Text style={styles.globalMarginHeaderText}>Margen Global</Text>
@@ -510,6 +538,7 @@ export default function BudgetEditorScreen() {
             {roleConfig.canEditBudgets && (
               <TouchableOpacity
                 onPress={() => {
+                  setEditingChapterId(null);
                   setNewChapterName('');
                   setNewChapterError('');
                   setModalAddChapterVisible(true);
@@ -518,17 +547,64 @@ export default function BudgetEditorScreen() {
                 testID="budget-add-chapter-btn"
               >
                 <Ionicons name="folder-open-outline" size={15} color={Colors.primary} />
-                <Text style={styles.addChapterHeaderText}>Capítulo</Text>
+                <Text style={styles.addChapterHeaderText}>Sección</Text>
               </TouchableOpacity>
             )}
           </View>
         </View>
 
-        {budget.chapters.map((chapter) => (
+        {budget.chapters.map((chapter, chapterIdx) => (
           <Card key={chapter.id} style={styles.chapterBox}>
             <View style={styles.chapterHeader}>
-              <Text style={styles.chapterName}>{chapter.name}</Text>
-              <View style={{ flexDirection: 'row', gap: Spacing.xs, alignItems: 'center' }}>
+              <View style={styles.chapterTitleRow}>
+                <Text style={styles.chapterName} numberOfLines={2}>
+                  {chapter.name}
+                </Text>
+                {roleConfig.canEditBudgets && (
+                  <TouchableOpacity
+                    onPress={() => {
+                      setEditingChapterId(chapter.id);
+                      setNewChapterName(chapter.name);
+                      setNewChapterError('');
+                      setModalAddChapterVisible(true);
+                    }}
+                    style={styles.iconCompactBtn}
+                    testID={`chapter-rename-${chapter.id}`}
+                    accessibilityLabel={`Renombrar sección ${chapter.name}`}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <Ionicons name="pencil-outline" size={15} color={Colors.textSecondary} />
+                  </TouchableOpacity>
+                )}
+              </View>
+
+              <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center' }}>
+                {roleConfig.canEditBudgets && budget.chapters.length > 1 && (
+                  <View style={styles.reorderGroup}>
+                    <TouchableOpacity
+                      onPress={() => moveChapter(budget.id, chapter.id, 'up')}
+                      disabled={chapterIdx === 0}
+                      style={[styles.reorderBtn, chapterIdx === 0 && styles.reorderBtnDisabled]}
+                      testID={`chapter-move-up-${chapter.id}`}
+                      accessibilityLabel={`Subir sección ${chapter.name}`}
+                    >
+                      <Ionicons name="chevron-up" size={16} color={Colors.secondary} />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => moveChapter(budget.id, chapter.id, 'down')}
+                      disabled={chapterIdx === budget.chapters.length - 1}
+                      style={[
+                        styles.reorderBtn,
+                        chapterIdx === budget.chapters.length - 1 && styles.reorderBtnDisabled,
+                      ]}
+                      testID={`chapter-move-down-${chapter.id}`}
+                      accessibilityLabel={`Bajar sección ${chapter.name}`}
+                    >
+                      <Ionicons name="chevron-down" size={16} color={Colors.secondary} />
+                    </TouchableOpacity>
+                  </View>
+                )}
+
                 {roleConfig.canEditBudgets && (
                   <TouchableOpacity
                     onPress={() => {
@@ -539,7 +615,7 @@ export default function BudgetEditorScreen() {
                     testID={`chapter-add-item-${chapter.id}`}
                   >
                     <Ionicons name="add" size={16} color={Colors.primary} />
-                    <Text style={styles.addPartidaText}>Partida</Text>
+                    <Text style={styles.addPartidaText}>Ítem</Text>
                   </TouchableOpacity>
                 )}
                 {roleConfig.canEditBudgets && chapter.items.length === 0 && (
@@ -547,7 +623,7 @@ export default function BudgetEditorScreen() {
                     onPress={() => handleRemoveChapter(chapter.id, chapter.name)}
                     style={styles.removeChapterBtn}
                     testID={`chapter-delete-${chapter.id}`}
-                    accessibilityLabel={`Eliminar capítulo ${chapter.name}`}
+                    accessibilityLabel={`Eliminar sección ${chapter.name}`}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   >
                     <Ionicons name="trash-outline" size={15} color={Colors.danger} />
@@ -557,48 +633,75 @@ export default function BudgetEditorScreen() {
             </View>
 
             {chapter.items.length === 0 ? (
-              <Text style={styles.noItemsText}>Capítulo sin partidas registradas.</Text>
+              <Text style={styles.noItemsText}>Sección sin ítems registrados.</Text>
             ) : (
-              chapter.items.map((item) => (
-                <TouchableOpacity
-                  key={item.id}
-                  style={styles.itemRow}
-                  activeOpacity={roleConfig.canEditBudgets ? 0.7 : 1}
-                  onPress={() => {
-                    if (roleConfig.canEditBudgets) {
-                      setEditingItemData({ item, chapterId: chapter.id, chapterName: chapter.name });
-                    }
-                  }}
-                  testID={`item-row-${item.id}`}
-                >
-                  <View style={{ flex: 1, marginRight: Spacing.sm }}>
-                    <Text style={styles.itemDesc}>{item.description}</Text>
-                    <Text style={styles.itemQty}>
-                      {item.quantity} {item.unit}
-                    </Text>
-                  </View>
-
-                  {roleConfig.canViewFinancialMargins && (
-                    <View style={styles.itemPricing}>
-                      <Text style={styles.itemPriceText}>
-                        {formatMoney(item.quantity * item.unit_cost_internal * (1 + item.margin_percentage / 100))}
+              chapter.items.map((item, itemIdx) => (
+                <View key={item.id} style={styles.itemRow} testID={`item-row-${item.id}`}>
+                  <TouchableOpacity
+                    style={styles.itemMainTouch}
+                    activeOpacity={roleConfig.canEditBudgets ? 0.7 : 1}
+                    onPress={() => {
+                      if (roleConfig.canEditBudgets) {
+                        setEditingItemData({ item, chapterId: chapter.id, chapterName: chapter.name });
+                      }
+                    }}
+                  >
+                    <View style={{ flex: 1, marginRight: Spacing.sm }}>
+                      <Text style={styles.itemDesc}>{item.description}</Text>
+                      <Text style={styles.itemQty}>
+                        {item.code ? `${item.code} · ` : ''}
+                        {item.quantity} {item.unit}
                       </Text>
-                      <View style={styles.marginPillBadge}>
-                        <Ionicons name="trending-up" size={10} color="#047857" />
-                        <Text style={styles.itemMarginText}>Margen: {item.margin_percentage}%</Text>
-                      </View>
                     </View>
-                  )}
+
+                    {roleConfig.canViewFinancialMargins && (
+                      <View style={styles.itemPricing}>
+                        <Text style={styles.itemPriceText}>
+                          {formatMoney(item.quantity * item.unit_cost_internal * (1 + item.margin_percentage / 100))}
+                        </Text>
+                        <View style={styles.marginPillBadge}>
+                          <Ionicons name="trending-up" size={10} color="#047857" />
+                          <Text style={styles.itemMarginText}>Margen: {item.margin_percentage}%</Text>
+                        </View>
+                      </View>
+                    )}
+                  </TouchableOpacity>
 
                   {roleConfig.canEditBudgets && (
                     <View style={styles.itemActionsRow}>
+                      {chapter.items.length > 1 && (
+                        <View style={styles.reorderGroup}>
+                          <TouchableOpacity
+                            onPress={() => moveItem(budget.id, chapter.id, item.id, 'up')}
+                            disabled={itemIdx === 0}
+                            style={[styles.reorderBtn, itemIdx === 0 && styles.reorderBtnDisabled]}
+                            testID={`item-move-up-${item.id}`}
+                            accessibilityLabel={`Subir ítem ${item.description}`}
+                          >
+                            <Ionicons name="chevron-up" size={15} color={Colors.secondary} />
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={() => moveItem(budget.id, chapter.id, item.id, 'down')}
+                            disabled={itemIdx === chapter.items.length - 1}
+                            style={[
+                              styles.reorderBtn,
+                              itemIdx === chapter.items.length - 1 && styles.reorderBtnDisabled,
+                            ]}
+                            testID={`item-move-down-${item.id}`}
+                            accessibilityLabel={`Bajar ítem ${item.description}`}
+                          >
+                            <Ionicons name="chevron-down" size={15} color={Colors.secondary} />
+                          </TouchableOpacity>
+                        </View>
+                      )}
+
                       <TouchableOpacity
                         onPress={() =>
                           setEditingItemData({ item, chapterId: chapter.id, chapterName: chapter.name })
                         }
                         style={styles.editItemBtn}
                         testID={`edit-item-${item.id}`}
-                        accessibilityLabel={`Editar partida ${item.description}`}
+                        accessibilityLabel={`Editar ítem ${item.description}`}
                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                       >
                         <Ionicons name="pencil-outline" size={16} color={Colors.secondary} />
@@ -615,36 +718,49 @@ export default function BudgetEditorScreen() {
                       </TouchableOpacity>
                     </View>
                   )}
-                </TouchableOpacity>
+                </View>
               ))
             )}
           </Card>
         ))}
       </ScrollView>
 
-      {/* Modal Crear Capítulo */}
+      {/* Modal Crear / Renombrar Sección */}
       <Modal
         visible={modalAddChapterVisible}
         transparent
         animationType="fade"
-        onRequestClose={() => setModalAddChapterVisible(false)}
+        onRequestClose={() => {
+          setModalAddChapterVisible(false);
+          setEditingChapterId(null);
+        }}
       >
         <View style={styles.modalOverlay}>
           <View style={styles.chapterModalCard} testID="add-chapter-modal">
             <View style={styles.modalHeader}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs }}>
                 <Ionicons name="folder-open" size={20} color={Colors.primary} />
-                <Text style={styles.modalTitle}>Nuevo Capítulo de Obra</Text>
+                <Text style={styles.modalTitle}>
+                  {editingChapterId ? 'Editar Nombre de Sección' : 'Nueva Sección de Obra'}
+                </Text>
               </View>
-              <TouchableOpacity onPress={() => setModalAddChapterVisible(false)}>
+              <TouchableOpacity
+                onPress={() => {
+                  setModalAddChapterVisible(false);
+                  setEditingChapterId(null);
+                }}
+              >
                 <Ionicons name="close" size={24} color={Colors.text} />
               </TouchableOpacity>
             </View>
 
             <Input
-              label="Nombre del Capítulo"
+              label="Nombre de la Sección"
               value={newChapterName}
-              onChangeText={setNewChapterName}
+              onChangeText={(text) => {
+                setNewChapterName(text);
+                if (newChapterError) setNewChapterError('');
+              }}
               placeholder="Ej: 04. Mampostería y Muros o Acabados"
               error={newChapterError}
               autoFocus
@@ -655,14 +771,17 @@ export default function BudgetEditorScreen() {
                 label="Cancelar"
                 variant="outline"
                 size="md"
-                onPress={() => setModalAddChapterVisible(false)}
+                onPress={() => {
+                  setModalAddChapterVisible(false);
+                  setEditingChapterId(null);
+                }}
                 style={{ flex: 1 }}
               />
               <Button
-                label="Crear Capítulo"
+                label={editingChapterId ? 'Guardar Nombre' : 'Crear Sección'}
                 variant="primary"
                 size="md"
-                onPress={handleAddChapter}
+                onPress={handleSaveChapterModal}
                 style={{ flex: 1.5 }}
                 testID="confirm-add-chapter-btn"
               />
@@ -671,16 +790,16 @@ export default function BudgetEditorScreen() {
         </View>
       </Modal>
 
-      {/* Modal Avanzado para Agregar Partidas (Catálogo o Personalizada) */}
+      {/* Modal Avanzado para Agregar Ítems (Catálogo o Personalizado) */}
       <AddPartidaModal
         visible={modalAddItemVisible}
-        chapterName={targetChapter?.name || 'Capítulo'}
+        chapterName={targetChapter?.name || 'Sección'}
         onClose={() => setModalAddItemVisible(false)}
         onAddPartida={handleAddPartida}
         testID="add-partida-modal"
       />
 
-      {/* Modal para Fijar Margen Global de Utilidad a Todas las Partidas */}
+      {/* Modal para Fijar Margen Global de Utilidad a Todos los Ítems */}
       <GlobalMarginModal
         visible={globalMarginModalVisible}
         chapters={budget.chapters}
@@ -689,11 +808,11 @@ export default function BudgetEditorScreen() {
         testID="budget-global-margin-modal"
       />
 
-      {/* Modal para Editar Partida Específica y su Margen de Utilidad */}
+      {/* Modal para Editar Ítem Específico y su Margen de Utilidad */}
       <EditPartidaModal
         visible={Boolean(editingItemData)}
         item={editingItemData?.item || null}
-        chapterName={editingItemData?.chapterName || 'Capítulo'}
+        chapterName={editingItemData?.chapterName || 'Sección'}
         onClose={() => setEditingItemData(null)}
         onSave={handleSaveEditedPartida}
         canEditCost={roleConfig.canViewFinancialMargins}
@@ -995,12 +1114,45 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
     paddingBottom: Spacing.xs,
+    gap: Spacing.xs,
+  },
+  chapterTitleRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginRight: Spacing.xs,
   },
   chapterName: {
     ...Typography.bodyBold,
     color: Colors.text,
-    flex: 1,
-    marginRight: Spacing.sm,
+    flexShrink: 1,
+  },
+  iconCompactBtn: {
+    padding: 4,
+    borderRadius: Radii.sm,
+    minWidth: 28,
+    minHeight: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  reorderGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    backgroundColor: Colors.surfaceSubtle,
+    borderRadius: Radii.sm,
+    padding: 2,
+  },
+  reorderBtn: {
+    width: 26,
+    height: 26,
+    borderRadius: Radii.xs,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  reorderBtnDisabled: {
+    opacity: 0.3,
   },
   addPartidaBtn: {
     flexDirection: 'row',
@@ -1028,6 +1180,11 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.xs,
     borderBottomWidth: 1,
     borderBottomColor: Colors.surfaceSubtle,
+  },
+  itemMainTouch: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   itemDesc: {
     ...Typography.body,

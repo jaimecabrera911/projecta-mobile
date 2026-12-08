@@ -102,9 +102,9 @@ export default function NewChangeOrderModal() {
           style={styles.multilineInput}
         />
 
-        {/* Capítulo Afectado */}
+        {/* Sección Afectada */}
         <SelectChip
-          label="Capítulo del Presupuesto Afectado"
+          label="Sección del Presupuesto Afectada"
           options={chapterOptions}
           selectedValue={chapterId}
           onSelect={setChapterId}

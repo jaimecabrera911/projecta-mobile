@@ -90,7 +90,7 @@ export default function NewExpenseModal() {
       date: new Date().toISOString().split('T')[0],
     });
 
-    Alert.alert('Éxito', 'Gasto registrado e imputado a la partida correctamente.');
+    Alert.alert('Éxito', 'Gasto registrado e imputado a la sección correctamente.');
     safeBack('/(tabs)/costing');
   };
 
@@ -185,9 +185,9 @@ export default function NewExpenseModal() {
           onSelect={(val) => setCategory(val as ExpenseCategory)}
         />
 
-        {/* Capítulo al que se imputa el gasto */}
+        {/* Sección a la que se imputa el gasto */}
         <SelectChip
-          label="Capítulo de la Obra a Imputar"
+          label="Sección de la Obra a Imputar"
           options={chapterOptions}
           selectedValue={selectedChapterId}
           onSelect={setSelectedChapterId}

@@ -166,10 +166,10 @@ export default function DesignProjectDetailScreen() {
       Alert.alert('Sin espacios', 'Agrega al menos un espacio con módulos antes de generar el presupuesto.');
       return;
     }
-    showToast('Presupuesto generado con éxito');
+    showToast('Presupuesto actualizado con el diseño');
     setTimeout(() => {
-      router.push(`/(tabs)/budgets` as any);
-    }, 700);
+      router.push(`/budgets/${budget.id}` as any);
+    }, 450);
   };
 
   const getSpaceIcon = (type: SpaceType): keyof typeof Ionicons.glyphMap => {

@@ -63,7 +63,7 @@ export function CatalogDeleteConfirmModal({
 
           <Text style={styles.description}>
             Esta acción eliminará el insumo del catálogo maestro. No afectará a los presupuestos
-            ni contratos existentes que ya hayan incluido esta partida.
+            ni contratos existentes que ya hayan incluido este ítem.
           </Text>
 
           {/* Acciones */}

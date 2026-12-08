@@ -1,6 +1,6 @@
 // src/app/proposals/[id].tsx
 // RF-016 / RF-018: Propuesta Comercial Digital con Firma Electrónica Táctil.
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
@@ -9,7 +9,7 @@ import {
   StyleSheet,
   Alert,
 } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography } from '@/theme/tokens';
 import { Card } from '@/components/ui/Card';
@@ -18,16 +18,26 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { useBudgetStore } from '@/stores/budget-store';
 import { useProjectStore } from '@/stores/project-store';
+import { useAuthStore } from '@/stores/auth-store';
 import { formatMoney, calcTotals, calcTax } from '@/lib/budget-math';
 import { exportProposalPdf } from '@/lib/pdf-service';
 import { safeBack } from '@/lib/navigation';
 
 export default function ProposalViewScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { budgets, signBudget } = useBudgetStore();
+  const { budgets, fetchBudgets, signBudget } = useBudgetStore();
   const { addProject, projects } = useProjectStore();
+  const canViewQuotes = useAuthStore((s) => s.hasPermission('crm.quotes.view'));
 
   const budget = budgets.find((b) => b.id === id);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!budget && canViewQuotes) {
+        void fetchBudgets();
+      }
+    }, [budget, canViewQuotes, fetchBudgets])
+  );
 
   const [signerName, setSignerName] = useState(budget?.client_name || '');
   const [signerId, setSignerId] = useState('CC. 1.020.345.678');
@@ -134,9 +144,9 @@ export default function ProposalViewScreen() {
           </Text>
         </Card>
 
-        {/* Desglose por Capítulos (Precios de Venta al Cliente) */}
+        {/* Desglose por Secciones (Precios de Venta al Cliente) */}
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Alcance y Desglose por Capítulos</Text>
+          <Text style={styles.sectionTitle}>Alcance y Desglose por Secciones</Text>
         </View>
 
         {budget.chapters.map((chapter) => {

@@ -1,8 +1,10 @@
 // src/stores/catalog-store.ts
-// Catálogo maestro de insumos y actividades de ObraFlow.
+// Catálogo maestro de insumos y actividades de ObraFlow sincronizado con /api/v1/catalog.
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { catalogApi } from '@/lib/catalog-api';
+import { UUID_REGEX, generateUuidV4 } from '@/lib/uuid';
 
 export type CatalogCategory = 'material' | 'labor' | 'subcontract' | 'equipment';
 
@@ -18,151 +20,152 @@ export interface CatalogItem {
   created_at: string;
 }
 
-export const INITIAL_CATALOG_ITEMS: CatalogItem[] = [
-  {
-    id: 'cat_01',
-    code: 'M-01',
-    name: 'Cemento Gris Argos Tipo UG (bulto 50kg)',
-    category: 'material',
-    unit: 'un',
-    unit_cost: 34500,
-    suggested_supplier: 'Construrama / Homecenter',
-    notes: 'Cemento estructural para mampostería, pañete y morteros de pega',
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: 'cat_02',
-    code: 'M-02',
-    name: 'Arena de revoque lavada',
-    category: 'material',
-    unit: 'm³',
-    unit_cost: 85000,
-    suggested_supplier: 'Cantera Río Claro',
-    notes: 'Arena fina de peña lavada libre de materia orgánica',
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: 'cat_03',
-    code: 'M-03',
-    name: 'Ladrillo tolete común 6x12x24cm',
-    category: 'material',
-    unit: 'un',
-    unit_cost: 1450,
-    suggested_supplier: 'Ladrillera Santafé',
-    notes: 'Para mampostería no estructural y divisiones',
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: 'cat_04',
-    code: 'M-04',
-    name: 'Placa Drywall Yeso Gyplac 1/2 pulgada (1.22x2.44m)',
-    category: 'material',
-    unit: 'un',
-    unit_cost: 48900,
-    suggested_supplier: 'Drywall SAS',
-    notes: 'Placa estándar para cielo rasos y muros',
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: 'cat_05',
-    code: 'M-05',
-    name: 'Pintura Vinilo Tipo 1 Blanco Superlavable (cuñete 5 gal)',
-    category: 'material',
-    unit: 'gl',
-    unit_cost: 68000,
-    suggested_supplier: 'Pintuco / Corona',
-    notes: 'Máximo cubrimiento en muros interiores',
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: 'cat_06',
-    code: 'M-06',
-    name: 'Cerámica Corona 30x60cm piso/pared',
-    category: 'material',
-    unit: 'm²',
-    unit_cost: 46500,
-    suggested_supplier: 'Almacenes Corona',
-    notes: 'Enchape para pisos y muros de baño y cocina',
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: 'cat_07',
-    code: 'MO-01',
-    name: 'Oficial de Obra / Enchapador (Jornal 8h)',
-    category: 'labor',
-    unit: 'dia',
-    unit_cost: 95000,
-    suggested_supplier: 'Cuadrilla Directa',
-    notes: 'Incluye dotación básica y herramientas de mano',
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: 'cat_08',
-    code: 'MO-02',
-    name: 'Ayudante Práctico de Construcción (Jornal 8h)',
-    category: 'labor',
-    unit: 'dia',
-    unit_cost: 65000,
-    suggested_supplier: 'Cuadrilla Directa',
-    notes: 'Acarreo de materiales, cargue de escombros y limpieza',
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: 'cat_09',
-    code: 'EQ-01',
-    name: 'Alquiler Trompo Mezclador 1 bulto con operador',
-    category: 'equipment',
-    unit: 'dia',
-    unit_cost: 120000,
-    suggested_supplier: 'Equipos & Andamios',
-    notes: 'Combustible y transporte incluidos',
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: 'cat_10',
-    code: 'SC-01',
-    name: 'Instalación de Red Hidrosanitaria Completa',
-    category: 'subcontract',
-    unit: 'glb',
-    unit_cost: 850000,
-    suggested_supplier: 'Plomería Técnica Especializada',
-    notes: 'Tubería PVC presión y sanitaria con pruebas hidrostáticas',
-    created_at: new Date().toISOString(),
-  },
-];
-
 interface CatalogState {
   items: CatalogItem[];
-  addItem: (item: Omit<CatalogItem, 'id' | 'created_at'>) => void;
+  loading: boolean;
+  migratedToBackend: boolean;
+  fetchCatalog: () => Promise<void>;
+  seedDefaults: () => Promise<void>;
+  addItem: (item: Omit<CatalogItem, 'id' | 'created_at'>) => CatalogItem;
   updateItem: (id: string, updates: Partial<CatalogItem>) => void;
   deleteItem: (id: string) => void;
   resetCatalog: () => void;
 }
 
+const pendingCreates = new Map<string, Promise<unknown>>();
+let inFlightFetch: Promise<void> | null = null;
+
 export const useCatalogStore = create<CatalogState>()(
   persist(
-    (set) => ({
-      items: INITIAL_CATALOG_ITEMS,
-      addItem: (item) =>
+    (set, get) => ({
+      items: [],
+      loading: false,
+      migratedToBackend: false,
+
+      fetchCatalog: async () => {
+        if (inFlightFetch) return inFlightFetch;
+        set({ loading: true });
+        inFlightFetch = (async () => {
+          try {
+            const res = await catalogApi.listCatalog();
+            const serverItems = res.data || [];
+
+            if (serverItems.length === 0 && !get().migratedToBackend) {
+              const legacyItems = get().items.filter((it) => !UUID_REGEX.test(it.id));
+              if (legacyItems.length > 0) {
+                const migrated: CatalogItem[] = [];
+                for (const legacy of legacyItems) {
+                  const saved = await catalogApi.createCatalogItem({
+                    ...legacy,
+                    id: generateUuidV4(),
+                  });
+                  migrated.push(saved);
+                }
+                set({ items: migrated, loading: false, migratedToBackend: true });
+                return;
+              }
+
+              const seeded = await catalogApi.seedDefaults();
+              set({
+                items: seeded.data || [],
+                loading: false,
+                migratedToBackend: true,
+              });
+              return;
+            }
+
+            set({
+              items: serverItems,
+              loading: false,
+              migratedToBackend: true,
+            });
+          } catch (err) {
+            console.warn('No se pudo cargar el catálogo desde el backend:', err);
+            set({ loading: false });
+          } finally {
+            inFlightFetch = null;
+          }
+        })();
+        return inFlightFetch;
+      },
+
+      seedDefaults: async () => {
+        set({ loading: true });
+        try {
+          const seeded = await catalogApi.seedDefaults();
+          set({
+            items: seeded.data || [],
+            loading: false,
+            migratedToBackend: true,
+          });
+        } catch (err) {
+          console.warn('Error cargando catálogo base:', err);
+          set({ loading: false });
+        }
+      },
+
+      addItem: (itemData) => {
+        const newItem: CatalogItem = {
+          ...itemData,
+          id: generateUuidV4(),
+          created_at: new Date().toISOString(),
+        };
         set((state) => ({
-          items: [
-            ...state.items,
-            {
-              ...item,
-              id: `cat_${Date.now()}`,
-              created_at: new Date().toISOString(),
-            },
-          ],
-        })),
-      updateItem: (id, updates) =>
+          items: [...state.items, newItem],
+          migratedToBackend: true,
+        }));
+        const req = catalogApi
+          .createCatalogItem(newItem)
+          .catch((err) => {
+            console.warn('Error creando insumo en el backend:', err);
+          })
+          .finally(() => {
+            pendingCreates.delete(newItem.id);
+          });
+        pendingCreates.set(newItem.id, req);
+        return newItem;
+      },
+
+      updateItem: (id, updates) => {
+        let updatedItem: CatalogItem | undefined;
         set((state) => ({
-          items: state.items.map((it) => (it.id === id ? { ...it, ...updates } : it)),
-        })),
-      deleteItem: (id) =>
+          items: state.items.map((it) => {
+            if (it.id !== id) return it;
+            updatedItem = { ...it, ...updates };
+            return updatedItem;
+          }),
+        }));
+        if (updatedItem && UUID_REGEX.test(id)) {
+          const toSave = updatedItem;
+          const pending = pendingCreates.get(id);
+          void (pending ? pending : Promise.resolve())
+            .then(() => catalogApi.updateCatalogItem(id, toSave))
+            .catch((err) => {
+              console.warn('Error actualizando insumo en el backend:', err);
+            });
+        }
+      },
+
+      deleteItem: (id) => {
         set((state) => ({
           items: state.items.filter((it) => it.id !== id),
-        })),
-      resetCatalog: () => set({ items: INITIAL_CATALOG_ITEMS }),
+        }));
+        if (UUID_REGEX.test(id)) {
+          const pending = pendingCreates.get(id);
+          void (pending ? pending : Promise.resolve())
+            .then(() => catalogApi.deleteCatalogItem(id))
+            .catch((err) => {
+              console.warn('Error eliminando insumo en el backend:', err);
+            });
+        }
+      },
+
+      resetCatalog: () =>
+        set({
+          items: [],
+          loading: false,
+          migratedToBackend: false,
+        }),
     }),
     {
       name: 'obraflow_catalog_storage',

@@ -194,9 +194,9 @@ function InnerCreateBudgetForm({
 
         {/* 4. Selector de Base (Plantilla vs En Blanco) */}
         <View style={styles.fieldBlock}>
-          <Text style={styles.fieldLabel}>Estructura Base / Plantilla de Partidas</Text>
+          <Text style={styles.fieldLabel}>Estructura Base / Plantilla de Ítems</Text>
           <Text style={styles.fieldDesc}>
-            Puedes empezar desde cero o precargar capítulos y partidas de una plantilla.
+            Puedes empezar desde cero o precargar secciones e ítems de una plantilla.
           </Text>
 
           <View style={styles.templatesList}>
@@ -223,7 +223,7 @@ function InnerCreateBudgetForm({
                     Presupuesto en Blanco
                   </Text>
                   <Text style={styles.templateOptionDesc}>
-                    Crea 3 capítulos base vacíos para agregar partidas manualmente.
+                    Crea 3 secciones base vacías para agregar ítems manualmente.
                   </Text>
                 </View>
                 <Badge label="En blanco" variant="secondary" />
@@ -269,11 +269,11 @@ function InnerCreateBudgetForm({
                   <View style={styles.tplFooterMeta}>
                     <View style={styles.tplMetaBadge}>
                       <Ionicons name="folder-outline" size={12} color={Colors.primary} />
-                      <Text style={styles.tplMetaBadgeText}>{tpl.chapters.length} Capítulos</Text>
+                      <Text style={styles.tplMetaBadgeText}>{tpl.chapters.length} Secciones</Text>
                     </View>
                     <View style={styles.tplMetaBadge}>
                       <Ionicons name="cube-outline" size={12} color={Colors.infoHover} />
-                      <Text style={styles.tplMetaBadgeText}>{itemsCount} Partidas</Text>
+                      <Text style={styles.tplMetaBadgeText}>{itemsCount} Ítems</Text>
                     </View>
                     <Badge
                       label={tpl.tax_scheme.toUpperCase()}
