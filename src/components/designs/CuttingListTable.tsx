@@ -32,7 +32,6 @@ import {
   type EdgeBandingType,
   type EdgeBandingColor,
   type DrillingType,
-  DEFAULT_CUTTING_PIECES,
 } from '@/stores/design-store';
 
 export type MeasurementUnit = 'mm' | 'cm';
@@ -82,16 +81,14 @@ export function formatThousands(value: number, decimals: number = 0): string {
 }
 
 export function CuttingListTable({
-  initialPieces = DEFAULT_CUTTING_PIECES,
+  initialPieces = [],
   initialWasteFactor = 1.16056,
   initialUnit = 'mm',
   onSave,
   testID = 'cutting-list-table',
 }: CuttingListTableProps) {
   const [unit, setUnit] = useState<MeasurementUnit>(initialUnit);
-  const [pieces, setPieces] = useState<CuttingPiece[]>(
-    initialPieces && initialPieces.length > 0 ? initialPieces : DEFAULT_CUTTING_PIECES
-  );
+  const [pieces, setPieces] = useState<CuttingPiece[]>(initialPieces ?? []);
   const [wasteFactor, setWasteFactor] = useState<number>(initialWasteFactor);
   const [wasteFactorInput, setWasteFactorInput] = useState<string>(
     initialWasteFactor.toString()
@@ -196,10 +193,6 @@ export function CuttingListTable({
 
   // 5. Eliminar Fila
   const handleDeleteRow = (id: string) => {
-    if (pieces.length <= 1) {
-      showFeedback('Debe haber al menos una pieza en la lista');
-      return;
-    }
     const updated = pieces.filter((p) => p.id !== id);
     notifyChange(updated, wasteFactor, unit);
     showFeedback('Fila eliminada');
@@ -666,7 +659,14 @@ export function CuttingListTable({
 
           {/* CUERPO DE LA TABLA (FILAS DE PIEZAS) */}
           <ScrollView style={styles.tableBodyScroll} nestedScrollEnabled>
-            {calculatedRows.map((row, index) => {
+            {calculatedRows.length === 0 ? (
+              <View style={styles.emptyRowsBanner}>
+                <Text style={styles.emptyRowsText}>
+                  Sin piezas en el despiece. Pulsa &quot;Agregar Fila&quot; para añadir la primera pieza.
+                </Text>
+              </View>
+            ) : (
+              calculatedRows.map((row, index) => {
               const edgeColorObj =
                 EDGE_COLORS.find((c) => c.value === row.edgeColor) || EDGE_COLORS[0];
               const drillingObj =
@@ -962,7 +962,8 @@ export function CuttingListTable({
                   </View>
                 </View>
               );
-            })}
+            })
+            )}
           </ScrollView>
 
           {/* 3. FILA DE TOTALES FIJA (TFOOT) */}
@@ -1516,6 +1517,17 @@ const styles = StyleSheet.create({
   // Filas de Datos
   tableBodyScroll: {
     maxHeight: 480,
+  },
+  emptyRowsBanner: {
+    paddingVertical: 28,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyRowsText: {
+    fontSize: 13,
+    color: '#64748B',
+    fontWeight: '600',
   },
   tableRow: {
     flexDirection: 'row',

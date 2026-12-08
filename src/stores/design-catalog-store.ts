@@ -20,6 +20,26 @@ export interface CatalogMaterialPreset {
   description: string;
 }
 
+export type CatalogCategory = CatalogMaterialPreset['category'];
+
+export const CATALOG_CATEGORIES: { id: CatalogCategory; label: string }[] = [
+  { id: 'board', label: 'Tableros / Estructura' },
+  { id: 'countertop', label: 'Cubiertas y Mesones' },
+  { id: 'hardware', label: 'Herrajes & Mecanismos' },
+  { id: 'appliance', label: 'Electrodomésticos' },
+  { id: 'fixture', label: 'Aparatos de Baño' },
+  { id: 'floor_wall', label: 'Pisos y Muros' },
+];
+
+export const CATALOG_CATEGORY_LABELS: Record<CatalogCategory, string> = {
+  board: 'Tableros / Estructura',
+  countertop: 'Cubiertas y Mesones',
+  hardware: 'Herrajes & Mecanismos',
+  appliance: 'Electrodomésticos',
+  fixture: 'Aparatos de Baño',
+  floor_wall: 'Pisos y Muros',
+};
+
 const DEFAULT_PRESETS: CatalogMaterialPreset[] = [
   // 1. Tableros y Maderas
   {
@@ -200,7 +220,7 @@ const DEFAULT_PRESETS: CatalogMaterialPreset[] = [
 
 interface DesignCatalogState {
   presets: CatalogMaterialPreset[];
-  addPreset: (preset: Omit<CatalogMaterialPreset, 'id'>) => void;
+  addPreset: (preset: Omit<CatalogMaterialPreset, 'id'>) => CatalogMaterialPreset;
   removePreset: (id: string) => void;
   getByCategory: (category: CatalogMaterialPreset['category']) => CatalogMaterialPreset[];
   searchPresets: (query: string) => CatalogMaterialPreset[];
@@ -217,6 +237,7 @@ export const useDesignCatalogStore = create<DesignCatalogState>()(
           id: `preset_${Date.now()}`,
         };
         set((state) => ({ presets: [newPreset, ...state.presets] }));
+        return newPreset;
       },
 
       removePreset: (id) => {

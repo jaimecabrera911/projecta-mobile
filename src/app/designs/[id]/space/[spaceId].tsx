@@ -14,7 +14,6 @@ import {
   TouchableOpacity,
   StyleSheet,
   TextInput,
-  Image,
   Modal,
   Alert,
   Platform,
@@ -34,6 +33,8 @@ import { safeBack } from '@/lib/navigation';
 import { EditSpaceModal } from '@/components/designs/EditSpaceModal';
 import { DeleteSpaceConfirmModal } from '@/components/designs/DeleteSpaceConfirmModal';
 import { CuttingListTable } from '@/components/designs/CuttingListTable';
+import { QuickCreateFinishForm } from '@/components/designs/QuickCreateFinishForm';
+import { AuthenticatedImage } from '@/components/ui';
 import { Toast } from '@/components/ui/Toast';
 
 export default function SpaceDetailScreen() {
@@ -48,10 +49,10 @@ export default function SpaceDetailScreen() {
     removeModule,
     addMaterial,
     removeMaterial,
-    addPhoto,
+    uploadAndAddPhoto,
     removePhoto,
   } = useDesignStore();
-  const { presets } = useDesignCatalogStore();
+  const { presets, addPreset } = useDesignCatalogStore();
 
   const project = getProjectById(projectId);
   const activeVersion = getActiveVersion(projectId);
@@ -73,9 +74,12 @@ export default function SpaceDetailScreen() {
 
   // Modal de Fotos / Lightbox
   const [lightboxUri, setLightboxUri] = useState<string | null>(null);
+  const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
 
   // Modal de Catálogo para agregar material
   const [catalogModalVisible, setCatalogModalVisible] = useState(false);
+  const [catalogSearch, setCatalogSearch] = useState('');
+  const [catalogCreateOpen, setCatalogCreateOpen] = useState(false);
 
   // Toast feedback (siempre flotante, nunca embebido en el scroll)
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -110,18 +114,22 @@ export default function SpaceDetailScreen() {
 
   // Capturar foto o plano
   const handleAddPhoto = async (type: 'site_before' | 'plan_2d') => {
+    if (isUploadingPhoto) return;
     try {
       const uri = await captureOrPickPhoto({ source: 'library' });
-      if (uri) {
-        addPhoto(project.id, space.id, {
-          uri,
-          type,
-          title: type === 'plan_2d' ? 'Plano / Boceto 2D' : 'Foto de Obra',
-        });
-        showToast('Imagen agregada y comprimida');
-      }
-    } catch {
-      Alert.alert('Error', 'No se pudo cargar la imagen.');
+      if (!uri) return;
+      setIsUploadingPhoto(true);
+      await uploadAndAddPhoto(project.id, space.id, {
+        uri,
+        type,
+        title: type === 'plan_2d' ? 'Plano / Boceto 2D' : 'Foto de Obra',
+      });
+      showToast('Imagen guardada correctamente');
+    } catch (err) {
+      const msg = err instanceof Error && err.message ? err.message : 'No se pudo guardar la imagen.';
+      showToast(msg);
+    } finally {
+      setIsUploadingPhoto(false);
     }
   };
 
@@ -197,8 +205,22 @@ export default function SpaceDetailScreen() {
       estimatedCost: preset.estimatedPrice,
     });
     setCatalogModalVisible(false);
+    setCatalogCreateOpen(false);
+    setCatalogSearch('');
     showToast(`${preset.name} agregado`);
   };
+
+  const filteredCatalogPresets = presets.filter((preset) => {
+    const q = catalogSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      preset.name.toLowerCase().includes(q) ||
+      preset.brand.toLowerCase().includes(q) ||
+      preset.reference.toLowerCase().includes(q) ||
+      preset.colorFinish.toLowerCase().includes(q) ||
+      preset.categoryLabel.toLowerCase().includes(q)
+    );
+  });
 
   return (
     <View style={styles.container}>
@@ -421,7 +443,7 @@ export default function SpaceDetailScreen() {
                 </View>
                 <View style={styles.badgePiecesCount}>
                   <Text style={styles.badgePiecesCountText}>
-                    {space.cuttingList?.length || 4} piezas
+                    {space.cuttingList?.length ?? 0} piezas
                   </Text>
                 </View>
               </View>
@@ -447,18 +469,24 @@ export default function SpaceDetailScreen() {
             <View style={styles.photosActionRow}>
               <TouchableOpacity
                 onPress={() => handleAddPhoto('site_before')}
-                style={[styles.photoActionBtn, styles.photoActionSite]}
+                disabled={isUploadingPhoto}
+                style={[styles.photoActionBtn, styles.photoActionSite, isUploadingPhoto && { opacity: 0.6 }]}
               >
                 <Ionicons name="camera" size={18} color="#047857" />
-                <Text style={styles.photoActionSiteText}>Foto de Obra</Text>
+                <Text style={styles.photoActionSiteText}>
+                  {isUploadingPhoto ? 'Subiendo...' : 'Foto de Obra'}
+                </Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 onPress={() => handleAddPhoto('plan_2d')}
-                style={[styles.photoActionBtn, styles.photoActionPlan]}
+                disabled={isUploadingPhoto}
+                style={[styles.photoActionBtn, styles.photoActionPlan, isUploadingPhoto && { opacity: 0.6 }]}
               >
                 <Ionicons name="document-attach" size={18} color={Colors.primary} />
-                <Text style={styles.photoActionPlanText}>Plano / Boceto 2D</Text>
+                <Text style={styles.photoActionPlanText}>
+                  {isUploadingPhoto ? 'Subiendo...' : 'Plano / Boceto 2D'}
+                </Text>
               </TouchableOpacity>
             </View>
 
@@ -479,7 +507,11 @@ export default function SpaceDetailScreen() {
                       activeOpacity={0.9}
                       onPress={() => setLightboxUri(photo.uri)}
                     >
-                      <Image source={{ uri: photo.uri }} style={styles.photoThumb} />
+                      <AuthenticatedImage
+                        uri={photo.uri}
+                        requiresAuth={photo.uri.startsWith('/designs/') || photo.uri.startsWith('/crm/')}
+                        style={styles.photoThumb}
+                      />
                     </TouchableOpacity>
 
                     <View style={styles.photoInfo}>
@@ -599,9 +631,10 @@ export default function SpaceDetailScreen() {
               <TouchableOpacity
                 onPress={() => setCatalogModalVisible(true)}
                 style={styles.addPrimaryBtn}
+                accessibilityRole="button"
               >
                 <Ionicons name="add" size={18} color="#FFFFFF" />
-                <Text style={styles.addPrimaryBtnText}>Desde Catálogo</Text>
+                <Text style={styles.addPrimaryBtnText}>Catálogo</Text>
               </TouchableOpacity>
             </View>
 
@@ -656,7 +689,12 @@ export default function SpaceDetailScreen() {
             <Ionicons name="close" size={28} color="#FFFFFF" />
           </TouchableOpacity>
           {lightboxUri && (
-            <Image source={{ uri: lightboxUri }} style={styles.lightboxImage} resizeMode="contain" />
+            <AuthenticatedImage
+              uri={lightboxUri}
+              requiresAuth={lightboxUri.startsWith('/designs/') || lightboxUri.startsWith('/crm/')}
+              style={styles.lightboxImage}
+              resizeMode="contain"
+            />
           )}
         </View>
       </Modal>
@@ -674,13 +712,80 @@ export default function SpaceDetailScreen() {
           <View style={styles.catalogModalCard}>
             <View style={styles.catalogModalHeader}>
               <Text style={styles.catalogModalTitle}>Catálogo Maestro de Acabados</Text>
-              <TouchableOpacity onPress={() => setCatalogModalVisible(false)}>
+              <TouchableOpacity
+                onPress={() => {
+                  setCatalogModalVisible(false);
+                  setCatalogCreateOpen(false);
+                }}
+              >
                 <Ionicons name="close" size={24} color="#64748B" />
               </TouchableOpacity>
             </View>
 
+            <View style={styles.catalogTopBar}>
+              <View style={styles.catalogSearchBox}>
+                <Ionicons name="search-outline" size={16} color="#94A3B8" />
+                <TextInput
+                  style={styles.catalogSearchInput}
+                  value={catalogSearch}
+                  onChangeText={setCatalogSearch}
+                  placeholder="Buscar acabado, marca o color..."
+                  placeholderTextColor="#94A3B8"
+                />
+                {catalogSearch.length > 0 && (
+                  <TouchableOpacity onPress={() => setCatalogSearch('')}>
+                    <Ionicons name="close-circle" size={16} color="#94A3B8" />
+                  </TouchableOpacity>
+                )}
+              </View>
+
+              <TouchableOpacity
+                onPress={() => setCatalogCreateOpen((prev) => !prev)}
+                style={styles.catalogNewBtn}
+                accessibilityRole="button"
+                testID="modal-new-finish-btn"
+              >
+                <Ionicons name={catalogCreateOpen ? 'close' : 'add'} size={16} color="#FFFFFF" />
+                <Text style={styles.catalogNewBtnText}>
+                  {catalogCreateOpen ? 'Cerrar' : 'Nuevo'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
             <ScrollView style={styles.catalogList}>
-              {presets.map((preset) => (
+              {catalogCreateOpen && (
+                <QuickCreateFinishForm
+                  initialName={catalogSearch.trim()}
+                  submitLabel="Crear y agregar"
+                  onSubmit={(presetData) => {
+                    const created = addPreset(presetData);
+                    handleImportMaterial(created);
+                  }}
+                  onCancel={() => setCatalogCreateOpen(false)}
+                />
+              )}
+
+              {filteredCatalogPresets.length === 0 && !catalogCreateOpen ? (
+                <View style={styles.catalogEmptyBox}>
+                  <Text style={styles.catalogEmptyText}>
+                    No encontramos ese acabado en el catálogo.
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() => setCatalogCreateOpen(true)}
+                    style={styles.catalogEmptyCreateBtn}
+                    accessibilityRole="button"
+                  >
+                    <Ionicons name="add" size={16} color="#FFFFFF" />
+                    <Text style={styles.catalogEmptyCreateText}>
+                      {catalogSearch.trim()
+                        ? `Crear "${catalogSearch.trim()}"`
+                        : 'Crear nuevo acabado'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              ) : null}
+
+              {filteredCatalogPresets.map((preset) => (
                 <TouchableOpacity
                   key={preset.id}
                   style={styles.catalogItem}
@@ -1476,6 +1581,67 @@ const styles = StyleSheet.create({
   },
   catalogList: {
     flexGrow: 0,
+  },
+  catalogTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 12,
+  },
+  catalogSearchBox: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#F1F5F9',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    minHeight: 42,
+  },
+  catalogSearchInput: {
+    flex: 1,
+    fontSize: 13,
+    color: '#0F172A',
+    paddingVertical: 8,
+  },
+  catalogNewBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    backgroundColor: Colors.primary,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    minHeight: 42,
+  },
+  catalogNewBtnText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  catalogEmptyBox: {
+    paddingVertical: 20,
+    alignItems: 'center',
+    gap: 10,
+  },
+  catalogEmptyText: {
+    fontSize: 13,
+    color: '#64748B',
+    textAlign: 'center',
+  },
+  catalogEmptyCreateBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: Colors.primary,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    minHeight: 44,
+  },
+  catalogEmptyCreateText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   catalogItem: {
     flexDirection: 'row',

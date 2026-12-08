@@ -37,11 +37,20 @@ import { LeadsDataTable } from '@/components/leads/LeadsDataTable';
 import { LeadActionMenuModal } from '@/components/leads/LeadActionMenuModal';
 import { LeadDeleteConfirmModal } from '@/components/leads/LeadDeleteConfirmModal';
 import { CreateBudgetModal } from '@/components/budgets/CreateBudgetModal';
+import {
+  CreateDesignProjectModal,
+  type CreateDesignProjectInput,
+} from '@/components/designs/CreateDesignProjectModal';
+import { useDesignStore } from '@/stores/design-store';
 import type { Budget } from '@/stores/budget-store';
 
 export default function CRMScreen() {
   const router = useRouter();
   const { leads, setLocalDealMeta } = useLeadStore();
+  const designProjects = useDesignStore((s) => s.projects);
+  const fetchDesigns = useDesignStore((s) => s.fetchDesigns);
+  const getDesignByLeadId = useDesignStore((s) => s.getProjectByLeadId);
+  const createDesignProject = useDesignStore((s) => s.createProject);
   const crmClientsCount = useCrmStore((s) => s.clients.length);
   const fetchCRMData = useCrmStore((s) => s.fetchCRMData);
   const crmLoading = useCrmStore((s) => s.loading);
@@ -61,15 +70,18 @@ export default function CRMScreen() {
 
   const loadCrm = useCallback(
     async (silent = false) => {
-      await fetchCRMData({
-        silent,
-        canViewBranches,
-        canViewClients: canViewClients || canViewDeals,
-        canViewDeals,
-        canViewActivities,
-      });
+      await Promise.all([
+        fetchCRMData({
+          silent,
+          canViewBranches,
+          canViewClients: canViewClients || canViewDeals,
+          canViewDeals,
+          canViewActivities,
+        }),
+        canViewDeals ? fetchDesigns() : Promise.resolve(),
+      ]);
     },
-    [fetchCRMData, canViewBranches, canViewClients, canViewDeals, canViewActivities]
+    [fetchCRMData, fetchDesigns, canViewBranches, canViewClients, canViewDeals, canViewActivities]
   );
 
   useFocusEffect(
@@ -98,6 +110,12 @@ export default function CRMScreen() {
   const [budgetLead, setBudgetLead] = useState<Lead | null>(null);
   const [actionMenuLead, setActionMenuLead] = useState<Lead | null>(null);
   const [deleteConfirmLead, setDeleteConfirmLead] = useState<Lead | null>(null);
+  const [designModalLead, setDesignModalLead] = useState<Lead | null>(null);
+
+  const designLeadIds = useMemo(
+    () => new Set(designProjects.map((p) => p.leadId).filter(Boolean)),
+    [designProjects]
+  );
 
   // Toast feedback
   const [toastVisible, setToastVisible] = useState(false);
@@ -134,6 +152,30 @@ export default function CRMScreen() {
   const handleOpenCreateBudget = (lead: Lead) => {
     setBudgetLead(lead);
     setCreateBudgetModalVisible(true);
+  };
+
+  const handleOpenDesign = (lead: Lead) => {
+    const existing = getDesignByLeadId(lead.id);
+    if (existing) {
+      router.push(`/designs/${existing.id}` as any);
+      return;
+    }
+    setDesignModalLead(lead);
+  };
+
+  const handleCreateDesignProject = (data: CreateDesignProjectInput) => {
+    const created = createDesignProject({
+      leadId: data.leadId || designModalLead?.id || `lead_gen_${Date.now()}`,
+      projectName: data.projectName,
+      clientName: data.clientName,
+      clientPhone: data.clientPhone || '+57 300 000 0000',
+      clientAddress: data.clientAddress || 'Dirección por definir en visita',
+    });
+    setDesignModalLead(null);
+    showToast(`Proyecto de diseño "${created.projectName}" creado`, 'success');
+    setTimeout(() => {
+      router.push(`/designs/${created.id}` as any);
+    }, 350);
   };
 
   const handleBudgetCreated = async (newBudget: Budget) => {
@@ -529,9 +571,11 @@ export default function CRMScreen() {
                         lead={lead}
                         isKanbanCard
                         isDragging={draggedLeadId === lead.id}
+                        hasDesign={designLeadIds.has(lead.id)}
                         onCall={handleCall}
                         onWhatsApp={handleWhatsApp}
                         onVisit={(id) => router.push(`/leads/${id}/visit` as any)}
+                        onOpenDesign={handleOpenDesign}
                         onEdit={(l) => setEditingLead(l)}
                         onCreateBudget={handleOpenCreateBudget}
                         onDelete={handleDeleteLead}
@@ -686,6 +730,7 @@ export default function CRMScreen() {
           ) : (
             <LeadsDataTable
               leads={paginatedListLeads}
+              designLeadIds={designLeadIds}
               page={listSafePage}
               limit={listLimit}
               total={listFilteredLeads.length}
@@ -693,6 +738,7 @@ export default function CRMScreen() {
               onCall={handleCall}
               onWhatsApp={handleWhatsApp}
               onVisit={(id) => router.push(`/leads/${id}/visit` as any)}
+              onOpenDesign={handleOpenDesign}
               onEdit={(l) => setEditingLead(l)}
               onChangeStage={(l) => setStageModalLead(l)}
               onDelete={handleDeleteLead}
@@ -858,9 +904,19 @@ export default function CRMScreen() {
         onWhatsApp={(l) => handleWhatsApp(l.phone, l.name, l.project_type, l.address)}
         onCall={(l) => handleCall(l.phone)}
         onVisit={(id) => router.push(`/leads/${id}/visit` as any)}
+        onOpenDesign={handleOpenDesign}
         onCreateBudget={handleOpenCreateBudget}
         onDelete={handleDeleteLead}
         testID="lead-action-menu-modal"
+      />
+
+      {/* Modal Nuevo Proyecto de Diseño desde Card del CRM */}
+      <CreateDesignProjectModal
+        visible={Boolean(designModalLead)}
+        leads={leads}
+        initialLead={designModalLead}
+        onClose={() => setDesignModalLead(null)}
+        onSave={handleCreateDesignProject}
       />
 
       {/* Modal de Confirmación Segura para Eliminar Prospecto */}

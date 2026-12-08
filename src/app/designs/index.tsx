@@ -2,7 +2,7 @@
 // Tablero Principal del Módulo de Diseño y Especificaciones Técnicas (HU-Design).
 // Lista de proyectos de diseño con filtrado, estado de versión y acceso al levantamiento técnico.
 
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -12,15 +12,25 @@ import {
   TextInput,
   Platform,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/tokens';
 import { useDesignStore } from '@/stores/design-store';
+import { useAuthStore } from '@/stores/auth-store';
 import { safeBack } from '@/lib/navigation';
 
 export default function DesignsListScreen() {
   const router = useRouter();
-  const { projects } = useDesignStore();
+  const { projects, fetchDesigns } = useDesignStore();
+  const canViewDeals = useAuthStore((s) => s.hasPermission('crm.deals.view'));
+
+  useFocusEffect(
+    useCallback(() => {
+      if (canViewDeals) {
+        void fetchDesigns();
+      }
+    }, [canViewDeals, fetchDesigns])
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilter, setSelectedFilter] = useState<'all' | 'approved' | 'in_review' | 'draft'>('all');
 

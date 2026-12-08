@@ -15,6 +15,7 @@ import {
 import { useRoleStore, type UserRole } from '@/stores/role-store';
 import { usePlatformStore } from '@/stores/platform-store';
 import { useCrmStore } from '@/stores/crm-store';
+import { useDesignStore } from '@/stores/design-store';
 
 function mapTenantRoleToAppRole(roleName: string): UserRole {
   const normalized = roleName.trim().toLowerCase();
@@ -223,6 +224,7 @@ export const useAuthStore = create<AuthState>()(
           applySessionPayload(session);
           usePlatformStore.getState().reset();
           useCrmStore.getState().reset();
+          useDesignStore.getState().reset();
           await get().fetchMe(session.accessToken);
         },
 
@@ -230,6 +232,7 @@ export const useAuthStore = create<AuthState>()(
           applySessionPayload(session);
           usePlatformStore.getState().reset();
           useCrmStore.getState().reset();
+          useDesignStore.getState().reset();
           try {
             await get().fetchMe(session.accessToken);
           } catch {
@@ -253,6 +256,7 @@ export const useAuthStore = create<AuthState>()(
         clearSession: () => {
           usePlatformStore.getState().reset();
           useCrmStore.getState().reset();
+          useDesignStore.getState().reset();
           set({
             accessToken: null,
             refreshToken: null,

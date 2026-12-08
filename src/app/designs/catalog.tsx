@@ -14,13 +14,21 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/tokens';
-import { useDesignCatalogStore, type CatalogMaterialPreset } from '@/stores/design-catalog-store';
+import {
+  useDesignCatalogStore,
+  type CatalogCategory,
+  type CatalogMaterialPreset,
+} from '@/stores/design-catalog-store';
+import { QuickCreateFinishForm } from '@/components/designs/QuickCreateFinishForm';
+import { Toast } from '@/components/ui/Toast';
 import { safeBack } from '@/lib/navigation';
 
 export default function DesignCatalogScreen() {
-  const { presets } = useDesignCatalogStore();
+  const { presets, addPreset } = useDesignCatalogStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [createFormOpen, setCreateFormOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const filteredPresets = presets.filter((preset) => {
     const matchesCategory = selectedCategory === 'all' || preset.category === selectedCategory;
@@ -40,7 +48,16 @@ export default function DesignCatalogScreen() {
     { id: 'hardware', label: 'Herrajes' },
     { id: 'appliance', label: 'Electrodomésticos' },
     { id: 'fixture', label: 'Baños' },
+    { id: 'floor_wall', label: 'Pisos y Muros' },
   ];
+
+  const handleCreatePreset = (presetData: Omit<CatalogMaterialPreset, 'id'>) => {
+    const created = addPreset(presetData);
+    setCreateFormOpen(false);
+    setSelectedCategory('all');
+    setSearchQuery('');
+    setToastMessage(`"${created.name}" agregado al catálogo`);
+  };
 
   return (
     <View style={styles.container}>
@@ -61,6 +78,19 @@ export default function DesignCatalogScreen() {
             <Text style={styles.screenTitle}>Catálogo de Acabados</Text>
             <Text style={styles.screenSubtitle}>Presets estándar de la industria</Text>
           </View>
+
+          <TouchableOpacity
+            onPress={() => setCreateFormOpen((prev) => !prev)}
+            style={styles.newFinishBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Crear nuevo acabado"
+            testID="catalog-new-finish-btn"
+          >
+            <Ionicons name={createFormOpen ? 'close' : 'add'} size={18} color="#FFFFFF" />
+            <Text style={styles.newFinishBtnText}>
+              {createFormOpen ? 'Cerrar' : 'Nuevo'}
+            </Text>
+          </TouchableOpacity>
         </View>
 
         {/* Buscador */}
@@ -114,6 +144,38 @@ export default function DesignCatalogScreen() {
         contentContainerStyle={styles.mainContent}
         showsVerticalScrollIndicator={false}
       >
+        {createFormOpen && (
+          <QuickCreateFinishForm
+            initialName={searchQuery.trim()}
+            initialCategory={
+              selectedCategory !== 'all' ? (selectedCategory as CatalogCategory) : 'board'
+            }
+            submitLabel="Guardar acabado"
+            onSubmit={handleCreatePreset}
+            onCancel={() => setCreateFormOpen(false)}
+          />
+        )}
+
+        {filteredPresets.length === 0 && !createFormOpen ? (
+          <View style={styles.emptyCard}>
+            <Ionicons name="color-palette-outline" size={34} color="#94A3B8" />
+            <Text style={styles.emptyTitle}>No encontramos ese acabado</Text>
+            <Text style={styles.emptySubtitle}>
+              Puedes crearlo directamente aquí arriba para tenerlo disponible en tus diseños.
+            </Text>
+            <TouchableOpacity
+              onPress={() => setCreateFormOpen(true)}
+              style={styles.emptyCreateBtn}
+              accessibilityRole="button"
+            >
+              <Ionicons name="add" size={18} color="#FFFFFF" />
+              <Text style={styles.emptyCreateBtnText}>
+                {searchQuery.trim() ? `Crear "${searchQuery.trim()}"` : 'Crear nuevo acabado'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+
         {filteredPresets.map((preset: CatalogMaterialPreset) => (
           <View key={preset.id} style={styles.presetCard}>
             <View style={styles.presetTop}>
@@ -161,6 +223,12 @@ export default function DesignCatalogScreen() {
           </View>
         ))}
       </ScrollView>
+
+      <Toast
+        visible={!!toastMessage}
+        message={toastMessage ?? ''}
+        onDismiss={() => setToastMessage(null)}
+      />
     </View>
   );
 }
@@ -194,6 +262,22 @@ const styles = StyleSheet.create({
   headerTitles: {
     flex: 1,
     marginLeft: 10,
+  },
+  newFinishBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    backgroundColor: Colors.primary,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    minHeight: 44,
+    marginLeft: 8,
+  },
+  newFinishBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   screenTitle: {
     fontSize: 17,
@@ -252,6 +336,42 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 12,
     paddingBottom: 40,
+  },
+  emptyCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 20,
+    alignItems: 'center',
+    gap: 8,
+  },
+  emptyTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  emptySubtitle: {
+    fontSize: 12.5,
+    color: '#64748B',
+    textAlign: 'center',
+    lineHeight: 18,
+  },
+  emptyCreateBtn: {
+    marginTop: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: Colors.primary,
+    borderRadius: 10,
+    paddingHorizontal: 16,
+    minHeight: 44,
+  },
+  emptyCreateBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   presetCard: {
     backgroundColor: '#FFFFFF',

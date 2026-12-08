@@ -3,7 +3,7 @@
 // Permite gestionar proyectos de diseño, levantamiento de medidas, planos, distribución de módulos,
 // acabados y aprobación contractual con firma digital.
 
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -11,24 +11,32 @@ import {
   TouchableOpacity,
   StyleSheet,
   TextInput,
-  Modal,
-  Alert,
   Platform,
-  KeyboardAvoidingView,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/tokens';
 import { useDesignStore, type DesignProject } from '@/stores/design-store';
 import { useLeadStore } from '@/stores/lead-store';
+import { useAuthStore } from '@/stores/auth-store';
+import { CreateDesignProjectModal } from '@/components/designs/CreateDesignProjectModal';
 import { EditDesignProjectModal } from '@/components/designs/EditDesignProjectModal';
 import { DeleteDesignConfirmModal } from '@/components/designs/DeleteDesignConfirmModal';
 import { Toast } from '@/components/ui/Toast';
 
 export default function TabDesignsScreen() {
   const router = useRouter();
-  const { projects, createProject, updateProject, deleteProject } = useDesignStore();
+  const { projects, fetchDesigns, createProject, updateProject, deleteProject } = useDesignStore();
   const { leads } = useLeadStore();
+  const canViewDeals = useAuthStore((s) => s.hasPermission('crm.deals.view'));
+
+  useFocusEffect(
+    useCallback(() => {
+      if (canViewDeals) {
+        void fetchDesigns();
+      }
+    }, [canViewDeals, fetchDesigns])
+  );
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilter, setSelectedFilter] = useState<'all' | 'approved' | 'in_review' | 'draft'>('all');
@@ -404,179 +412,6 @@ export default function TabDesignsScreen() {
         onConfirm={handleConfirmDelete}
       />
     </View>
-  );
-}
-
-// ==================== SUBCOMPONENTE MODAL AISLADO ====================
-
-interface CreateDesignProjectModalProps {
-  visible: boolean;
-  leads: { id: string; name: string; project_type: string; phone: string; address: string }[];
-  onClose: () => void;
-  onSave: (data: {
-    leadId?: string;
-    projectName: string;
-    clientName: string;
-    clientPhone: string;
-    clientAddress: string;
-  }) => void;
-}
-
-function CreateDesignProjectModal({ visible, leads, onClose, onSave }: CreateDesignProjectModalProps) {
-  const [projectName, setProjectName] = useState('');
-  const [clientName, setClientName] = useState('');
-  const [clientPhone, setClientPhone] = useState('');
-  const [clientAddress, setClientAddress] = useState('');
-  const [selectedLeadId, setSelectedLeadId] = useState<string>('');
-
-  const handleClose = () => {
-    setProjectName('');
-    setClientName('');
-    setClientPhone('');
-    setClientAddress('');
-    setSelectedLeadId('');
-    onClose();
-  };
-
-  const handleSelectLeadPreset = (leadId: string) => {
-    const lead = leads.find((l) => l.id === leadId);
-    if (!lead) return;
-    setSelectedLeadId(lead.id);
-    setProjectName(`Diseño ${lead.project_type} - ${lead.name}`);
-    setClientName(lead.name);
-    setClientPhone(lead.phone);
-    setClientAddress(lead.address);
-  };
-
-  const handleSave = () => {
-    if (!projectName.trim() || !clientName.trim()) {
-      Alert.alert('Datos requeridos', 'Por favor ingresa al menos el nombre del proyecto y del cliente.');
-      return;
-    }
-    onSave({
-      leadId: selectedLeadId || undefined,
-      projectName: projectName.trim(),
-      clientName: clientName.trim(),
-      clientPhone: clientPhone.trim(),
-      clientAddress: clientAddress.trim(),
-    });
-    handleClose();
-  };
-
-  return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={handleClose}
-    >
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.modalOverlay}
-      >
-        <View style={styles.modalSheet}>
-          <View style={styles.modalHeaderRow}>
-            <View style={{ flex: 1, paddingRight: 8 }}>
-              <Text style={styles.modalTitle}>Nuevo Proyecto de Diseño</Text>
-              <Text style={styles.modalSubtitle}>
-                Inicia el levantamiento de medidas, planos y distribución modular.
-              </Text>
-            </View>
-            <TouchableOpacity
-              onPress={handleClose}
-              style={styles.modalCloseBtn}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              accessibilityRole="button"
-              accessibilityLabel="Cerrar modal"
-            >
-              <Ionicons name="close" size={22} color="#64748B" />
-            </TouchableOpacity>
-          </View>
-
-          {/* Selector rápido desde Prospectos del CRM */}
-          {leads.length > 0 && (
-            <View style={styles.presetSection}>
-              <Text style={styles.inputLabel}>O vincular a un Prospecto existente:</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.leadsPresetScroll}>
-                {leads.map((l) => (
-                  <TouchableOpacity
-                    key={l.id}
-                    onPress={() => handleSelectLeadPreset(l.id)}
-                    style={[
-                      styles.leadPresetChip,
-                      selectedLeadId === l.id && styles.leadPresetChipActive,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.leadPresetChipText,
-                        selectedLeadId === l.id && styles.leadPresetChipTextActive,
-                      ]}
-                    >
-                      {l.name} ({l.project_type})
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            </View>
-          )}
-
-          <Text style={styles.inputLabel}>Nombre del Proyecto:</Text>
-          <TextInput
-            style={styles.modalInput}
-            placeholder="Ej: Remodelación Cocina y Baños Apto 502"
-            placeholderTextColor="#94A3B8"
-            value={projectName}
-            onChangeText={setProjectName}
-            autoFocus
-          />
-
-          <Text style={styles.inputLabel}>Nombre del Cliente:</Text>
-          <TextInput
-            style={styles.modalInput}
-            placeholder="Ej: Arq. Mariana Silva"
-            placeholderTextColor="#94A3B8"
-            value={clientName}
-            onChangeText={setClientName}
-          />
-
-          <View style={styles.dimsRow}>
-            <View style={styles.dimInputBox}>
-              <Text style={styles.dimLabel}>Teléfono / WhatsApp</Text>
-              <TextInput
-                style={styles.modalInput}
-                placeholder="+57 310 000 0000"
-                placeholderTextColor="#94A3B8"
-                value={clientPhone}
-                onChangeText={setClientPhone}
-              />
-            </View>
-            <View style={styles.dimInputBox}>
-              <Text style={styles.dimLabel}>Dirección de Obra</Text>
-              <TextInput
-                style={styles.modalInput}
-                placeholder="Calle 127 # 15-40"
-                placeholderTextColor="#94A3B8"
-                value={clientAddress}
-                onChangeText={setClientAddress}
-              />
-            </View>
-          </View>
-
-          <View style={styles.modalButtonsRow}>
-            <TouchableOpacity
-              onPress={handleClose}
-              style={styles.modalCancelBtn}
-            >
-              <Text style={styles.modalCancelText}>Cancelar</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={handleSave} style={styles.modalConfirmBtn}>
-              <Text style={styles.modalConfirmText}>Crear Diseño</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
   );
 }
 

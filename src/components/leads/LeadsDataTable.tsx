@@ -31,6 +31,7 @@ function getInitials(fullName: string): string {
 
 export interface LeadsDataTableProps {
   leads: Lead[];
+  designLeadIds?: Set<string>;
   page: number;
   limit: number;
   total: number;
@@ -43,6 +44,7 @@ export interface LeadsDataTableProps {
     address: string
   ) => void;
   onVisit: (leadId: string) => void;
+  onOpenDesign?: (lead: Lead) => void;
   onEdit: (lead: Lead) => void;
   onChangeStage: (lead: Lead) => void;
   onDelete: (lead: Lead) => void;
@@ -53,6 +55,7 @@ export interface LeadsDataTableProps {
 
 export function LeadsDataTable({
   leads,
+  designLeadIds,
   page,
   limit,
   total,
@@ -60,6 +63,7 @@ export function LeadsDataTable({
   onCall,
   onWhatsApp,
   onVisit,
+  onOpenDesign,
   onEdit,
   onChangeStage,
   onDelete,
@@ -223,6 +227,20 @@ export function LeadsDataTable({
                         badgeCount: photosCount,
                         onPress: () => onVisit(lead.id),
                       },
+                      ...(onOpenDesign
+                        ? [
+                            {
+                              key: 'design',
+                              label: designLeadIds?.has(lead.id)
+                                ? 'Ver proyecto de diseño'
+                                : 'Nuevo proyecto de diseño',
+                              icon: 'shapes-outline' as const,
+                              iosIcon: 'square.grid.2x2' as const,
+                              tone: 'primary' as const,
+                              onPress: () => onOpenDesign(lead),
+                            },
+                          ]
+                        : []),
                       {
                         key: 'whatsapp',
                         label: 'Enviar WhatsApp',

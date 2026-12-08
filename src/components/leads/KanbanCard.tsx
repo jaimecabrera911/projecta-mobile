@@ -22,6 +22,7 @@ export interface KanbanCardProps {
   onCall: (phone: string) => void;
   onWhatsApp: (phone: string, clientName: string, projectType: string, address: string) => void;
   onVisit: (leadId: string) => void;
+  hasDesign?: boolean;
   onOpenDesign?: (lead: Lead) => void;
   onEdit: (lead: Lead) => void;
   onCreateBudget?: (lead: Lead) => void;
@@ -69,6 +70,7 @@ export function KanbanCard({
   onCall,
   onWhatsApp,
   onVisit,
+  hasDesign = false,
   onOpenDesign,
   onEdit,
   onCreateBudget,
@@ -167,7 +169,7 @@ export function KanbanCard({
         </Text>
       ) : null}
 
-      {/* 5. Barra de Acciones: 5 Botones Táctiles en Fila */}
+      {/* 5. Barra de Acciones: Botones Táctiles en Fila */}
       <View style={styles.actionToolbar}>
         {/* Botón 1: WhatsApp */}
         <TouchableOpacity
@@ -178,7 +180,7 @@ export function KanbanCard({
           accessibilityLabel={`Enviar WhatsApp a ${lead.name}`}
           testID={`lead-whatsapp-btn-${lead.id}`}
         >
-          <Ionicons name="logo-whatsapp" size={21} color="#059669" />
+          <Ionicons name="logo-whatsapp" size={20} color="#059669" />
         </TouchableOpacity>
 
         {/* Botón 2: Llamada */}
@@ -190,7 +192,7 @@ export function KanbanCard({
           accessibilityLabel={`Llamar a ${lead.name}`}
           testID={`lead-call-btn-${lead.id}`}
         >
-          <Ionicons name="call-outline" size={20} color="#475569" />
+          <Ionicons name="call-outline" size={19} color="#475569" />
         </TouchableOpacity>
 
         {/* Botón 3: Cámara / Levantamiento Técnico con Contador */}
@@ -202,7 +204,7 @@ export function KanbanCard({
           accessibilityLabel={`Visita técnica de ${lead.name}`}
           testID={`lead-visit-btn-${lead.id}`}
         >
-          <Ionicons name="camera-outline" size={21} color="#334155" />
+          <Ionicons name="camera-outline" size={20} color="#334155" />
           {photosCount > 0 && (
             <View style={styles.cameraBadge}>
               <Text style={styles.cameraBadgeText}>{photosCount}</Text>
@@ -210,7 +212,33 @@ export function KanbanCard({
           )}
         </TouchableOpacity>
 
-        {/* Botón 4: Editar */}
+        {/* Botón 4: Nuevo / Ver Proyecto de Diseño */}
+        {onOpenDesign ? (
+          <TouchableOpacity
+            activeOpacity={0.75}
+            onPress={() => onOpenDesign(lead)}
+            style={[
+              styles.tileBtn,
+              hasDesign ? styles.tileBtnDesignActive : styles.tileBtnDesign,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel={
+              hasDesign
+                ? `Ver proyecto de diseño de ${lead.name}`
+                : `Nuevo proyecto de diseño para ${lead.name}`
+            }
+            testID={`lead-design-btn-${lead.id}`}
+          >
+            <Ionicons
+              name="shapes-outline"
+              size={19}
+              color={hasDesign ? '#1D4ED8' : '#EA580C'}
+            />
+            {hasDesign && <View style={styles.designActiveDot} />}
+          </TouchableOpacity>
+        ) : null}
+
+        {/* Botón 5: Editar */}
         <TouchableOpacity
           activeOpacity={0.75}
           onPress={() => onEdit(lead)}
@@ -219,10 +247,10 @@ export function KanbanCard({
           accessibilityLabel={`Editar datos de ${lead.name}`}
           testID={`lead-edit-btn-${lead.id}`}
         >
-          <Ionicons name="create-outline" size={20} color="#475569" />
+          <Ionicons name="create-outline" size={19} color="#475569" />
         </TouchableOpacity>
 
-        {/* Botón 5: Eliminar */}
+        {/* Botón 6: Eliminar */}
         <TouchableOpacity
           activeOpacity={0.75}
           onPress={() => onDelete?.(lead)}
@@ -231,7 +259,7 @@ export function KanbanCard({
           accessibilityLabel={`Eliminar prospecto ${lead.name}`}
           testID={`lead-delete-btn-${lead.id}`}
         >
-          <Ionicons name="trash-outline" size={20} color="#EF4444" />
+          <Ionicons name="trash-outline" size={19} color="#EF4444" />
         </TouchableOpacity>
       </View>
     </View>
@@ -276,7 +304,9 @@ export function KanbanCard({
             key="design"
             onSelect={() => onOpenDesign(lead)}
           >
-            <ContextMenu.ItemTitle>Diseño & Especificaciones</ContextMenu.ItemTitle>
+            <ContextMenu.ItemTitle>
+              {hasDesign ? 'Ver Proyecto de Diseño' : 'Nuevo Proyecto de Diseño'}
+            </ContextMenu.ItemTitle>
             <ContextMenu.ItemIcon ios={{ name: 'ruler' }} />
           </ContextMenu.Item>
         )}
@@ -498,10 +528,11 @@ const styles = StyleSheet.create({
   actionToolbar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
   },
   tileBtn: {
     flex: 1,
+    minWidth: 36,
     height: 48,
     borderRadius: 14,
     borderWidth: 1,
@@ -517,9 +548,26 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderColor: '#E2E8F0',
   },
+  tileBtnDesign: {
+    backgroundColor: '#FFF7ED',
+    borderColor: '#FED7AA',
+  },
+  tileBtnDesignActive: {
+    backgroundColor: '#EFF6FF',
+    borderColor: '#BFDBFE',
+  },
   tileBtnDelete: {
     borderColor: '#FEE2E2',
     backgroundColor: '#FEF2F2',
+  },
+  designActiveDot: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#2563EB',
   },
   cameraBadge: {
     position: 'absolute',

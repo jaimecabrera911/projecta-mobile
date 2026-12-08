@@ -6,7 +6,22 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { designApi } from '@/lib/design-api';
 import { useBudgetStore, type Budget, type BudgetChapter, type BudgetItem } from './budget-store';
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function generateUuidV4(): string {
+  const c = typeof globalThis !== 'undefined' ? (globalThis as { crypto?: { randomUUID?: () => string } }).crypto : undefined;
+  if (c && typeof c.randomUUID === 'function') {
+    return c.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (ch) => {
+    const r = (Math.random() * 16) | 0;
+    const v = ch === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
 
 export type SpaceType =
   | 'kitchen'
@@ -428,6 +443,9 @@ const INITIAL_DESIGN_PROJECTS: DesignProject[] = [
 
 interface DesignStoreState {
   projects: DesignProject[];
+  loading: boolean;
+  fetchDesigns: () => Promise<void>;
+  reset: () => void;
   getProjectByLeadId: (leadId: string) => DesignProject | undefined;
   getProjectById: (projectId: string) => DesignProject | undefined;
   getActiveVersion: (projectId: string) => DesignVersion | undefined;
@@ -482,16 +500,51 @@ interface DesignStoreState {
 
   // Acciones de Fotos / Planos
   addPhoto: (projectId: string, spaceId: string, photoData: Omit<DesignPhoto, 'id' | 'createdAt'>) => DesignPhoto;
+  uploadAndAddPhoto: (
+    projectId: string,
+    spaceId: string,
+    photoData: Omit<DesignPhoto, 'id' | 'createdAt'>
+  ) => Promise<DesignPhoto>;
   removePhoto: (projectId: string, spaceId: string, photoId: string) => void;
 
   // Conversión a Presupuesto
   convertDesignToBudget: (projectId: string) => Budget | null;
 }
 
+const pendingCreates = new Map<string, Promise<unknown>>();
+const DESIGN_PHOTO_PATH_REGEX = /^\/designs\/[^/]+\/photos\/([^/]+)\/file$/;
+
+async function syncUpdatedProject(get: () => DesignStoreState, projectId: string) {
+  if (!UUID_REGEX.test(projectId)) return;
+  const pending = pendingCreates.get(projectId);
+  if (pending) await pending;
+  const proj = get().projects.find((p) => p.id === projectId);
+  if (!proj) return;
+  try {
+    await designApi.updateDesign(projectId, proj);
+  } catch (err) {
+    console.warn('Error sincronizando diseño con el backend:', err);
+  }
+}
+
 export const useDesignStore = create<DesignStoreState>()(
   persist(
     (set, get) => ({
       projects: INITIAL_DESIGN_PROJECTS,
+      loading: false,
+
+      fetchDesigns: async () => {
+        set({ loading: true });
+        try {
+          const res = await designApi.listDesigns();
+          set({ projects: res.data || [], loading: false });
+        } catch (err) {
+          console.warn('No se pudieron cargar los diseños desde el backend:', err);
+          set({ loading: false });
+        }
+      },
+
+      reset: () => set({ projects: [], loading: false }),
 
       getProjectByLeadId: (leadId) => {
         return get().projects.find((p) => p.leadId === leadId);
@@ -520,7 +573,7 @@ export const useDesignStore = create<DesignStoreState>()(
         };
 
         const newProject: DesignProject = {
-          id: `design_${Date.now()}`,
+          id: generateUuidV4(),
           leadId: data.leadId,
           projectName: data.projectName,
           clientName: data.clientName,
@@ -533,6 +586,15 @@ export const useDesignStore = create<DesignStoreState>()(
         };
 
         set((state) => ({ projects: [newProject, ...state.projects] }));
+        const createReq = designApi
+          .createDesign(newProject)
+          .catch((err) => {
+            console.warn('Error creando diseño en el backend:', err);
+          })
+          .finally(() => {
+            pendingCreates.delete(newProject.id);
+          });
+        pendingCreates.set(newProject.id, createReq);
         return newProject;
       },
 
@@ -548,12 +610,18 @@ export const useDesignStore = create<DesignStoreState>()(
               : p
           ),
         }));
+        syncUpdatedProject(get, projectId);
       },
 
       deleteProject: (projectId) => {
         set((state) => ({
           projects: state.projects.filter((p) => p.id !== projectId),
         }));
+        if (UUID_REGEX.test(projectId)) {
+          void designApi.deleteDesign(projectId).catch((err) => {
+            console.warn('Error eliminando diseño en el backend:', err);
+          });
+        }
       },
 
       createNewVersion: (projectId, changeLog) => {
@@ -589,6 +657,7 @@ export const useDesignStore = create<DesignStoreState>()(
               : p
           ),
         }));
+        syncUpdatedProject(get, projectId);
 
         return newVersion;
       },
@@ -599,6 +668,7 @@ export const useDesignStore = create<DesignStoreState>()(
             p.id === projectId ? { ...p, activeVersionId: versionId, updatedAt: new Date().toISOString() } : p
           ),
         }));
+        syncUpdatedProject(get, projectId);
       },
 
       approveVersion: (projectId, versionId, approvalData) => {
@@ -623,6 +693,7 @@ export const useDesignStore = create<DesignStoreState>()(
             };
           }),
         }));
+        syncUpdatedProject(get, projectId);
       },
 
       addSpace: (projectId, spaceData) => {
@@ -632,7 +703,7 @@ export const useDesignStore = create<DesignStoreState>()(
           photos: [],
           modules: [],
           materials: [],
-          cuttingList: DEFAULT_CUTTING_PIECES,
+          cuttingList: [],
           wasteFactor: 1.16056,
         };
 
@@ -653,6 +724,7 @@ export const useDesignStore = create<DesignStoreState>()(
             };
           }),
         }));
+        syncUpdatedProject(get, projectId);
 
         return newSpace;
       },
@@ -683,6 +755,7 @@ export const useDesignStore = create<DesignStoreState>()(
             };
           }),
         }));
+        syncUpdatedProject(get, projectId);
       },
 
       updateSpace: (projectId, spaceId, updates) => {
@@ -703,6 +776,7 @@ export const useDesignStore = create<DesignStoreState>()(
             };
           }),
         }));
+        syncUpdatedProject(get, projectId);
       },
 
       removeSpace: (projectId, spaceId) => {
@@ -723,6 +797,7 @@ export const useDesignStore = create<DesignStoreState>()(
             };
           }),
         }));
+        syncUpdatedProject(get, projectId);
       },
 
       addModule: (projectId, spaceId, moduleData) => {
@@ -750,6 +825,7 @@ export const useDesignStore = create<DesignStoreState>()(
             };
           }),
         }));
+        syncUpdatedProject(get, projectId);
 
         return newModule;
       },
@@ -778,6 +854,7 @@ export const useDesignStore = create<DesignStoreState>()(
             };
           }),
         }));
+        syncUpdatedProject(get, projectId);
       },
 
       removeModule: (projectId, spaceId, moduleId) => {
@@ -804,6 +881,7 @@ export const useDesignStore = create<DesignStoreState>()(
             };
           }),
         }));
+        syncUpdatedProject(get, projectId);
       },
 
       addMaterial: (projectId, spaceId, materialData) => {
@@ -831,6 +909,7 @@ export const useDesignStore = create<DesignStoreState>()(
             };
           }),
         }));
+        syncUpdatedProject(get, projectId);
 
         return newMaterial;
       },
@@ -859,6 +938,7 @@ export const useDesignStore = create<DesignStoreState>()(
             };
           }),
         }));
+        syncUpdatedProject(get, projectId);
       },
 
       addPhoto: (projectId, spaceId, photoData) => {
@@ -887,11 +967,61 @@ export const useDesignStore = create<DesignStoreState>()(
             };
           }),
         }));
+        void syncUpdatedProject(get, projectId);
 
         return newPhoto;
       },
 
+      uploadAndAddPhoto: async (projectId, spaceId, photoData) => {
+        let resolvedUri = photoData.uri;
+        let resolvedId = `photo_${Date.now()}`;
+        let resolvedCreatedAt = new Date().toISOString();
+
+        if (UUID_REGEX.test(projectId)) {
+          const pending = pendingCreates.get(projectId);
+          if (pending) await pending;
+          const uploaded = await designApi.uploadPhoto(projectId, { uri: photoData.uri });
+          resolvedId = uploaded.id;
+          resolvedUri = uploaded.url;
+          resolvedCreatedAt = uploaded.createdAt || resolvedCreatedAt;
+        }
+
+        const newPhoto: DesignPhoto = {
+          ...photoData,
+          id: resolvedId,
+          uri: resolvedUri,
+          createdAt: resolvedCreatedAt,
+        };
+
+        set((state) => ({
+          projects: state.projects.map((p) => {
+            if (p.id !== projectId) return p;
+            return {
+              ...p,
+              versions: p.versions.map((v) => {
+                if (v.id !== p.activeVersionId) return v;
+                return {
+                  ...v,
+                  spaces: v.spaces.map((s) =>
+                    s.id === spaceId ? { ...s, photos: [...s.photos, newPhoto] } : s
+                  ),
+                  updatedAt: new Date().toISOString(),
+                };
+              }),
+              updatedAt: new Date().toISOString(),
+            };
+          }),
+        }));
+        await syncUpdatedProject(get, projectId);
+        return newPhoto;
+      },
+
       removePhoto: (projectId, spaceId, photoId) => {
+        const proj = get().projects.find((p) => p.id === projectId);
+        const activeVer = proj?.versions.find((v) => v.id === proj.activeVersionId) || proj?.versions[0];
+        const targetSpace = activeVer?.spaces.find((s) => s.id === spaceId);
+        const targetPhoto = targetSpace?.photos.find((ph) => ph.id === photoId);
+
         set((state) => ({
           projects: state.projects.map((p) => {
             if (p.id !== projectId) return p;
@@ -915,6 +1045,14 @@ export const useDesignStore = create<DesignStoreState>()(
             };
           }),
         }));
+        void syncUpdatedProject(get, projectId);
+
+        const match = targetPhoto?.uri.match(DESIGN_PHOTO_PATH_REGEX);
+        if (UUID_REGEX.test(projectId) && match) {
+          void designApi.deletePhoto(projectId, match[1]).catch((err) => {
+            console.warn('Error eliminando imagen del backend:', err);
+          });
+        }
       },
 
       convertDesignToBudget: (projectId) => {
