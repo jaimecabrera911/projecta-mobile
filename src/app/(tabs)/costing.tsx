@@ -4,9 +4,16 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
+import { SelectChip } from '@/components/ui/SelectChip';
+import { AuthenticatedImage } from '@/components/ui/AuthenticatedImage';
 import { formatMoney } from '@/lib/budget-math';
+import { captureOrPickPhoto } from '@/lib/image-utils';
 import { useBudgetStore } from '@/stores/budget-store';
-import { useCostingStore } from '@/stores/costing-store';
+import {
+  useCostingStore,
+  type ExpenseCategory,
+  type ExpenseRecord,
+} from '@/stores/costing-store';
 import { useProjectStore } from '@/stores/project-store';
 import { useRoleStore } from '@/stores/role-store';
 import { Colors, Radii, Shadows, Spacing, Typography } from '@/theme/tokens';
@@ -15,7 +22,6 @@ import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
     ActivityIndicator,
-    Image,
     Modal,
     ScrollView,
     StyleSheet,
@@ -23,6 +29,20 @@ import {
     TouchableOpacity,
     View,
 } from 'react-native';
+
+const EXPENSE_CATEGORY_LABELS: Record<ExpenseCategory, string> = {
+  material: 'Material',
+  labor: 'Mano de Obra',
+  equipment: 'Equipo',
+  subcontract: 'Subcontrato',
+};
+
+const EXPENSE_CATEGORY_OPTIONS = (
+  Object.keys(EXPENSE_CATEGORY_LABELS) as ExpenseCategory[]
+).map((value) => ({ value, label: EXPENSE_CATEGORY_LABELS[value] }));
+
+const isProtectedReceiptPath = (uri: string) =>
+  uri.startsWith('/crm/') || uri.startsWith('/designs/');
 
 export default function CostingScreen() {
   const router = useRouter();
@@ -44,6 +64,9 @@ export default function CostingScreen() {
     getProjectSummary,
     fetchProjectCosting,
     createChapterRemote,
+    updateExpenseRemote,
+    deleteExpenseRemote,
+    uploadExpenseReceiptRemote,
     approveChangeOrderRemote,
     clearCosting,
     isLoading: costingLoading,
@@ -54,8 +77,26 @@ export default function CostingScreen() {
 
   const [selectedReceipt, setSelectedReceipt] = useState<string | null>(null);
   const [projectSelectorVisible, setProjectSelectorVisible] = useState(false);
+  const [projectSearch, setProjectSearch] = useState('');
+  const [collapsedChapterIds, setCollapsedChapterIds] = useState<Record<string, boolean>>({});
   const [createProjectVisible, setCreateProjectVisible] = useState(false);
   const [createChapterVisible, setCreateChapterVisible] = useState(false);
+
+  const [selectedExpense, setSelectedExpense] = useState<ExpenseRecord | null>(null);
+  const [editingExpense, setEditingExpense] = useState<ExpenseRecord | null>(null);
+  const [expenseToDelete, setExpenseToDelete] = useState<ExpenseRecord | null>(null);
+  const [editConcept, setEditConcept] = useState('');
+  const [editAmount, setEditAmount] = useState('');
+  const [editVendor, setEditVendor] = useState('');
+  const [editCategory, setEditCategory] = useState<ExpenseCategory>('material');
+  const [editChapterId, setEditChapterId] = useState('');
+  const [editNotes, setEditNotes] = useState('');
+  const [editReceiptPhoto, setEditReceiptPhoto] = useState<string | null>(null);
+  const [isPickingEditReceipt, setIsPickingEditReceipt] = useState(false);
+  const [editExpenseError, setEditExpenseError] = useState<string | null>(null);
+  const [deleteExpenseError, setDeleteExpenseError] = useState<string | null>(null);
+  const [isSavingExpense, setIsSavingExpense] = useState(false);
+  const [isDeletingExpense, setIsDeletingExpense] = useState(false);
 
   const [newProjectName, setNewProjectName] = useState('');
   const [newProjectAddress, setNewProjectAddress] = useState('');
@@ -85,6 +126,7 @@ export default function CostingScreen() {
 
   const openCreateProjectModal = () => {
     setProjectSelectorVisible(false);
+    setProjectSearch('');
     setNewProjectName('');
     setNewProjectAddress('');
     setNewProjectClient('');
@@ -151,6 +193,129 @@ export default function CostingScreen() {
 
   const summary = getProjectSummary(activeProjectId);
 
+  const chapterNameById = new Map(chapters.map((chapter) => [chapter.chapter_id, chapter.name]));
+
+  const normalizedProjectQuery = projectSearch.trim().toLowerCase();
+  const filteredProjects = normalizedProjectQuery
+    ? projects.filter((project) =>
+        `${project.name} ${project.address} ${project.client_name}`
+          .toLowerCase()
+          .includes(normalizedProjectQuery)
+      )
+    : projects;
+
+  const openProjectSelector = () => {
+    setProjectSearch('');
+    setProjectSelectorVisible(true);
+  };
+
+  const closeProjectSelector = () => {
+    setProjectSelectorVisible(false);
+    setProjectSearch('');
+  };
+
+  const chapterOptions = chapters.map((chapter) => ({
+    value: chapter.chapter_id,
+    label: chapter.name,
+  }));
+
+  const openExpenseDetail = (expense: ExpenseRecord) => {
+    setSelectedExpense(expense);
+  };
+
+  const openExpenseEdit = (expense: ExpenseRecord) => {
+    setSelectedExpense(null);
+    setEditingExpense(expense);
+    setEditConcept(expense.concept);
+    setEditAmount(String(expense.amount));
+    setEditVendor(expense.vendor);
+    setEditCategory(expense.category);
+    setEditChapterId(expense.chapter_id ?? '');
+    setEditNotes(expense.notes ?? '');
+    setEditReceiptPhoto(expense.receipt_url);
+    setEditExpenseError(null);
+  };
+
+  const handleReplaceEditReceipt = async (source: 'camera' | 'library') => {
+    setIsPickingEditReceipt(true);
+    const uri = await captureOrPickPhoto({ source, maxDimension: 1200, quality: 0.7 });
+    setIsPickingEditReceipt(false);
+    if (uri) {
+      setEditReceiptPhoto(uri);
+    }
+  };
+
+  const requestDeleteExpense = (expense: ExpenseRecord) => {
+    setSelectedExpense(null);
+    setEditingExpense(null);
+    setDeleteExpenseError(null);
+    setExpenseToDelete(expense);
+  };
+
+  const handleSaveExpenseEdit = async () => {
+    if (!editingExpense || !activeProjectId) return;
+
+    const cleanAmount = parseInt(editAmount.replace(/[^0-9]/g, ''), 10);
+    if (!editConcept.trim()) {
+      setEditExpenseError('El concepto del gasto es obligatorio.');
+      return;
+    }
+    if (!cleanAmount || cleanAmount <= 0) {
+      setEditExpenseError('Ingresa un monto válido mayor a cero.');
+      return;
+    }
+
+    setIsSavingExpense(true);
+    setEditExpenseError(null);
+    try {
+      // Si el usuario reemplazó la foto, primero se sube el nuevo comprobante.
+      // Sin comprobante no se permite guardar (RN-003).
+      let receiptUrl = editingExpense.receipt_url;
+      if (editReceiptPhoto && editReceiptPhoto !== editingExpense.receipt_url) {
+        const uploadedReceipt = await uploadExpenseReceiptRemote(activeProjectId, {
+          uri: editReceiptPhoto,
+        });
+        receiptUrl = uploadedReceipt.url;
+      }
+
+      await updateExpenseRemote(activeProjectId, editingExpense.id, {
+        ...(editChapterId ? { chapterId: editChapterId } : {}),
+        concept: editConcept.trim(),
+        category: editCategory,
+        registeredBy: editingExpense.registered_by,
+        amount: cleanAmount,
+        receiptUrl,
+        vendor: editVendor.trim() || 'Proveedor Local',
+        date: editingExpense.date,
+        ...(editNotes.trim() ? { notes: editNotes.trim() } : {}),
+      });
+      setEditingExpense(null);
+    } catch (err) {
+      setEditExpenseError(
+        err instanceof Error ? err.message : 'No se pudo actualizar el gasto en el servidor.'
+      );
+    } finally {
+      setIsSavingExpense(false);
+    }
+  };
+
+  const handleConfirmDeleteExpense = async () => {
+    if (!expenseToDelete || !activeProjectId) return;
+
+    setIsDeletingExpense(true);
+    setDeleteExpenseError(null);
+    try {
+      await deleteExpenseRemote(activeProjectId, expenseToDelete.id);
+      setExpenseToDelete(null);
+    } catch (err) {
+      setDeleteExpenseError(
+        err instanceof Error ? err.message : 'No se pudo eliminar el gasto en el servidor.'
+      );
+    } finally {
+      setIsDeletingExpense(false);
+    }
+  };
+
   const getStatusColor = (status: 'normal' | 'warning' | 'danger') => {
     switch (status) {
       case 'danger':
@@ -170,7 +335,7 @@ export default function CostingScreen() {
         <View style={styles.projectHeaderBanner}>
           <TouchableOpacity
             activeOpacity={0.8}
-            onPress={() => setProjectSelectorVisible(true)}
+            onPress={openProjectSelector}
             style={styles.projectSelectorBtn}
             testID="costing-project-selector-btn"
             accessibilityLabel="Seleccionar proyecto u obra"
@@ -339,7 +504,15 @@ export default function CostingScreen() {
           )}
         </View>
 
-        {chapters.map((ch) => (
+        {chapters.map((ch) => {
+          const chapterExpenses = expenses.filter((expense) => expense.chapter_id === ch.chapter_id);
+          const chapterExpensesTotal = chapterExpenses.reduce(
+            (total, expense) => total + expense.amount,
+            0
+          );
+          const isExpensesExpanded = !collapsedChapterIds[ch.chapter_id];
+
+          return (
           <Card key={ch.chapter_id} style={styles.chapterCard}>
             <View style={styles.chapterTop}>
               <Text style={styles.chapterName} numberOfLines={1}>
@@ -376,7 +549,7 @@ export default function CostingScreen() {
               </View>
             ) : (
               <Text style={styles.chFieldOnlyText}>
-                {expenses.filter((e) => e.chapter_id === ch.chapter_id).length} gastos imputados a esta sección
+                {chapterExpenses.length} gastos imputados a esta sección
               </Text>
             )}
 
@@ -392,8 +565,120 @@ export default function CostingScreen() {
                 ]}
               />
             </View>
+
+            {/* Gastos imputados y acción rápida de esta sección */}
+            <View style={styles.chapterFooterRow}>
+              {chapterExpenses.length > 0 ? (
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={() =>
+                    setCollapsedChapterIds((prev) => ({
+                      ...prev,
+                      [ch.chapter_id]: !prev[ch.chapter_id],
+                    }))
+                  }
+                  style={styles.chapterExpensesToggle}
+                  testID={`costing-chapter-expenses-toggle-${ch.chapter_id}`}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: isExpensesExpanded }}
+                  accessibilityLabel={`${isExpensesExpanded ? 'Ocultar' : 'Mostrar'} los ${
+                    chapterExpenses.length
+                  } gastos de la sección ${ch.name}`}
+                >
+                  <Ionicons name="receipt-outline" size={16} color={Colors.info} />
+                  <Text style={styles.chapterExpensesToggleText} numberOfLines={1}>
+                    {chapterExpenses.length}{' '}
+                    {chapterExpenses.length === 1 ? 'gasto imputado' : 'gastos imputados'}
+                  </Text>
+                  {roleConfig.canViewFinancialMargins && (
+                    <Text style={styles.chapterExpensesTotal}>
+                      {formatMoney(chapterExpensesTotal)}
+                    </Text>
+                  )}
+                  <Ionicons
+                    name={isExpensesExpanded ? 'chevron-up' : 'chevron-down'}
+                    size={16}
+                    color={Colors.textMuted}
+                  />
+                </TouchableOpacity>
+              ) : (
+                <Text style={styles.emptyChapterExpenses}>
+                  Sin gastos imputados a esta sección.
+                </Text>
+              )}
+
+              {Boolean(activeProjectId) && (
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={() => router.push(`/expenses/new?chapterId=${ch.chapter_id}` as any)}
+                  style={styles.chapterAddExpenseBtn}
+                  testID={`costing-chapter-add-expense-${ch.chapter_id}`}
+                  accessibilityLabel={`Registrar gasto en la sección ${ch.name}`}
+                >
+                  <Ionicons name="add-circle-outline" size={16} color={Colors.primaryHover} />
+                  <Text style={styles.chapterAddExpenseText}>Gasto</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {chapterExpenses.length > 0 && isExpensesExpanded && (
+              <View style={styles.chapterExpensesList}>
+                {chapterExpenses.map((expense) => (
+                  <View key={expense.id} style={styles.chapterExpenseRow}>
+                    <TouchableOpacity
+                      activeOpacity={0.75}
+                      onPress={() => openExpenseDetail(expense)}
+                      style={styles.chapterExpenseMain}
+                      testID={`costing-chapter-expense-${expense.id}`}
+                      accessibilityLabel={`Ver detalle del gasto ${expense.concept}`}
+                    >
+                      <AuthenticatedImage
+                        uri={expense.receipt_url}
+                        requiresAuth={isProtectedReceiptPath(expense.receipt_url)}
+                        style={styles.chapterExpenseThumb}
+                      />
+                      <View style={styles.chapterExpenseInfo}>
+                        <Text style={styles.chapterExpenseConcept} numberOfLines={1}>
+                          {expense.concept}
+                        </Text>
+                        <Text style={styles.chapterExpenseMeta} numberOfLines={1}>
+                          {expense.vendor} · {expense.date}
+                        </Text>
+                      </View>
+                      {roleConfig.canViewFinancialMargins && (
+                        <Text style={styles.chapterExpenseAmount}>
+                          {formatMoney(expense.amount)}
+                        </Text>
+                      )}
+                    </TouchableOpacity>
+
+                    {roleConfig.canEditBudgets && (
+                      <View style={styles.expenseIconActions}>
+                        <TouchableOpacity
+                          onPress={() => openExpenseEdit(expense)}
+                          style={styles.iconOnlyBtn}
+                          testID={`costing-expense-edit-${expense.id}`}
+                          accessibilityLabel={`Editar gasto ${expense.concept}`}
+                        >
+                          <Ionicons name="pencil" size={17} color={Colors.info} />
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() => requestDeleteExpense(expense)}
+                          style={styles.iconOnlyBtn}
+                          testID={`costing-expense-delete-${expense.id}`}
+                          accessibilityLabel={`Eliminar gasto ${expense.concept}`}
+                        >
+                          <Ionicons name="trash-outline" size={17} color={Colors.danger} />
+                        </TouchableOpacity>
+                      </View>
+                    )}
+                  </View>
+                ))}
+              </View>
+            )}
           </Card>
-        ))}
+          );
+        })}
 
         {/* ================= ÓRDENES DE CAMBIO (ADICIONALES) ================= */}
         <View style={[styles.sectionHeader, { marginTop: Spacing.lg }]}>
@@ -453,25 +738,58 @@ export default function CostingScreen() {
         {expenses.map((exp) => (
           <Card key={exp.id} style={styles.expenseCard}>
             <View style={styles.expenseRow}>
-              {/* Foto de recibo / Factura */}
               <TouchableOpacity
-                onPress={() => setSelectedReceipt(exp.receipt_url)}
-                style={styles.receiptThumbBox}
+                activeOpacity={0.75}
+                onPress={() => openExpenseDetail(exp)}
+                style={styles.expenseMain}
+                testID={`costing-expense-card-${exp.id}`}
+                accessibilityLabel={`Ver detalle del gasto ${exp.concept}`}
               >
-                <Image source={{ uri: exp.receipt_url }} style={styles.receiptThumb} />
-                <View style={styles.zoomBadge}>
-                  <Ionicons name="search" size={10} color={Colors.textInverse} />
+                {/* Foto de recibo / Factura */}
+                <View style={styles.receiptThumbBox}>
+                  <AuthenticatedImage
+                    uri={exp.receipt_url}
+                    requiresAuth={isProtectedReceiptPath(exp.receipt_url)}
+                    style={styles.receiptThumb}
+                  />
+                  <View style={styles.zoomBadge}>
+                    <Ionicons name="search" size={10} color={Colors.textInverse} />
+                  </View>
                 </View>
+
+                <View style={styles.expenseInfo}>
+                  <Text style={styles.expenseConcept}>{exp.concept}</Text>
+                  <Text style={styles.expenseChapter} numberOfLines={1}>
+                    {chapterNameById.get(exp.chapter_id) ?? 'Sin sección asignada'}
+                  </Text>
+                  <Text style={styles.expenseVendor}>{exp.vendor} · {exp.date}</Text>
+                  <Text style={styles.expenseAuthor}>Registrado por {exp.registered_by}</Text>
+                </View>
+
+                {roleConfig.canViewFinancialMargins && (
+                  <Text style={styles.expenseAmount}>{formatMoney(exp.amount)}</Text>
+                )}
               </TouchableOpacity>
 
-              <View style={styles.expenseInfo}>
-                <Text style={styles.expenseConcept}>{exp.concept}</Text>
-                <Text style={styles.expenseVendor}>{exp.vendor} · {exp.date}</Text>
-                <Text style={styles.expenseAuthor}>Registrado por {exp.registered_by}</Text>
-              </View>
-
-              {roleConfig.canViewFinancialMargins && (
-                <Text style={styles.expenseAmount}>{formatMoney(exp.amount)}</Text>
+              {roleConfig.canEditBudgets && (
+                <View style={styles.expenseIconActions}>
+                  <TouchableOpacity
+                    onPress={() => openExpenseEdit(exp)}
+                    style={styles.iconOnlyBtn}
+                    testID={`costing-expense-card-edit-${exp.id}`}
+                    accessibilityLabel={`Editar gasto ${exp.concept}`}
+                  >
+                    <Ionicons name="pencil" size={17} color={Colors.info} />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => requestDeleteExpense(exp)}
+                    style={styles.iconOnlyBtn}
+                    testID={`costing-expense-card-delete-${exp.id}`}
+                    accessibilityLabel={`Eliminar gasto ${exp.concept}`}
+                  >
+                    <Ionicons name="trash-outline" size={17} color={Colors.danger} />
+                  </TouchableOpacity>
+                </View>
               )}
             </View>
           </Card>
@@ -494,8 +812,9 @@ export default function CostingScreen() {
             <Ionicons name="close" size={24} color={Colors.textInverse} />
           </TouchableOpacity>
           {selectedReceipt && (
-            <Image
-              source={{ uri: selectedReceipt }}
+            <AuthenticatedImage
+              uri={selectedReceipt}
+              requiresAuth={isProtectedReceiptPath(selectedReceipt)}
               style={styles.lightboxImage}
               resizeMode="contain"
             />
@@ -508,38 +827,83 @@ export default function CostingScreen() {
         visible={projectSelectorVisible}
         transparent
         animationType="fade"
-        onRequestClose={() => setProjectSelectorVisible(false)}
+        onRequestClose={closeProjectSelector}
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard} testID="costing-project-selector-modal">
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Seleccionar Obra</Text>
               <TouchableOpacity
-                onPress={() => setProjectSelectorVisible(false)}
+                onPress={closeProjectSelector}
                 style={styles.modalCloseBtn}
                 testID="costing-project-selector-close-btn"
+                accessibilityLabel="Cerrar selector de obras"
               >
                 <Ionicons name="close" size={22} color={Colors.text} />
               </TouchableOpacity>
             </View>
 
-            <ScrollView style={styles.projectListScroll}>
+            {projects.length > 0 && (
+              <Input
+                placeholder="Buscar por obra, dirección o cliente..."
+                value={projectSearch}
+                onChangeText={setProjectSearch}
+                autoCorrect={false}
+                returnKeyType="search"
+                testID="costing-project-search-input"
+                containerStyle={styles.projectSearchContainer}
+                leftAccessory={<Ionicons name="search" size={18} color={Colors.textMuted} />}
+                rightAccessory={
+                  projectSearch.length > 0 ? (
+                    <TouchableOpacity
+                      onPress={() => setProjectSearch('')}
+                      style={styles.searchClearBtn}
+                      testID="costing-project-search-clear-btn"
+                      accessibilityLabel="Limpiar búsqueda de obras"
+                    >
+                      <Ionicons name="close-circle" size={18} color={Colors.textMuted} />
+                    </TouchableOpacity>
+                  ) : undefined
+                }
+              />
+            )}
+
+            <ScrollView
+              style={styles.projectListScroll}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
               {projects.length === 0 ? (
                 <Text style={styles.emptyModalText}>
                   No hay obras registradas aún. Crea una nueva obra para iniciar el control de costos.
                 </Text>
+              ) : filteredProjects.length === 0 ? (
+                <View style={styles.emptySearchBox} testID="costing-project-search-empty">
+                  <Ionicons name="search-outline" size={28} color={Colors.textMuted} />
+                  <Text style={styles.emptyModalText}>
+                    No hay obras que coincidan con &quot;{projectSearch.trim()}&quot;.
+                  </Text>
+                  <Button
+                    label="Limpiar búsqueda"
+                    variant="outline"
+                    size="sm"
+                    onPress={() => setProjectSearch('')}
+                    testID="costing-project-search-reset-btn"
+                  />
+                </View>
               ) : (
-                projects.map((p) => {
+                filteredProjects.map((p) => {
                   const isSelected = p.id === activeProjectId;
                   return (
                     <TouchableOpacity
                       key={p.id}
                       onPress={() => {
                         setActiveProjectId(p.id);
-                        setProjectSelectorVisible(false);
+                        closeProjectSelector();
                       }}
                       style={[styles.projectOption, isSelected && styles.projectOptionActive]}
                       testID={`costing-project-option-${p.id}`}
+                      accessibilityLabel={`Seleccionar obra ${p.name}`}
                     >
                       <View style={{ flex: 1 }}>
                         <Text style={[styles.projectOptionTitle, isSelected && styles.projectOptionTitleActive]}>
@@ -763,6 +1127,349 @@ export default function CostingScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* Modal Detalle de Gasto */}
+      <Modal
+        visible={Boolean(selectedExpense)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSelectedExpense(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard} testID="costing-expense-detail-modal">
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Detalle del Gasto</Text>
+              <TouchableOpacity
+                onPress={() => setSelectedExpense(null)}
+                style={styles.modalCloseBtn}
+                testID="expense-detail-close-btn"
+              >
+                <Ionicons name="close" size={22} color={Colors.text} />
+              </TouchableOpacity>
+            </View>
+
+            {selectedExpense && (
+              <ScrollView
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={styles.expenseDetailScroll}
+              >
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() => setSelectedReceipt(selectedExpense.receipt_url)}
+                  style={styles.expenseDetailImageBox}
+                  testID="expense-detail-receipt-btn"
+                  accessibilityLabel="Ampliar comprobante del gasto"
+                >
+                  <AuthenticatedImage
+                    uri={selectedExpense.receipt_url}
+                    requiresAuth={isProtectedReceiptPath(selectedExpense.receipt_url)}
+                    style={styles.expenseDetailImage}
+                    resizeMode="cover"
+                  />
+                  <View style={styles.expenseDetailZoom}>
+                    <Ionicons name="expand-outline" size={14} color={Colors.textInverse} />
+                    <Text style={styles.expenseDetailZoomText}>Ver comprobante</Text>
+                  </View>
+                </TouchableOpacity>
+
+                <Text style={styles.expenseDetailConcept}>{selectedExpense.concept}</Text>
+
+                <View style={styles.expenseDetailBadgeRow}>
+                  <Badge
+                    label={EXPENSE_CATEGORY_LABELS[selectedExpense.category]}
+                    variant="neutral"
+                    size="sm"
+                  />
+                  <Badge
+                    label={chapterNameById.get(selectedExpense.chapter_id) ?? 'Sin sección'}
+                    variant="primary"
+                    size="sm"
+                  />
+                </View>
+
+                <View style={styles.expenseDetailGrid}>
+                  <View style={styles.expenseDetailCol}>
+                    <Text style={styles.expenseDetailLabel}>Monto</Text>
+                    <Text style={styles.expenseDetailValue}>
+                      {roleConfig.canViewFinancialMargins
+                        ? formatMoney(selectedExpense.amount)
+                        : 'Restringido'}
+                    </Text>
+                  </View>
+                  <View style={styles.expenseDetailCol}>
+                    <Text style={styles.expenseDetailLabel}>Fecha</Text>
+                    <Text style={styles.expenseDetailValue}>{selectedExpense.date}</Text>
+                  </View>
+                  <View style={styles.expenseDetailCol}>
+                    <Text style={styles.expenseDetailLabel}>Proveedor</Text>
+                    <Text style={styles.expenseDetailValue}>{selectedExpense.vendor}</Text>
+                  </View>
+                  <View style={styles.expenseDetailCol}>
+                    <Text style={styles.expenseDetailLabel}>Registrado por</Text>
+                    <Text style={styles.expenseDetailValue}>{selectedExpense.registered_by}</Text>
+                  </View>
+                </View>
+
+                {selectedExpense.notes ? (
+                  <View style={styles.expenseDetailNotesBox}>
+                    <Text style={styles.expenseDetailLabel}>Notas</Text>
+                    <Text style={styles.expenseDetailNotes}>{selectedExpense.notes}</Text>
+                  </View>
+                ) : null}
+              </ScrollView>
+            )}
+
+            <View style={styles.modalFooter}>
+              <Button
+                label="Cerrar"
+                variant="outline"
+                onPress={() => setSelectedExpense(null)}
+                testID="expense-detail-close-footer-btn"
+                style={{ flex: 1 }}
+              />
+              {roleConfig.canEditBudgets && selectedExpense && (
+                <Button
+                  label="Editar"
+                  onPress={() => openExpenseEdit(selectedExpense)}
+                  testID="expense-detail-edit-btn"
+                  icon={<Ionicons name="pencil" size={16} color={Colors.textInverse} />}
+                  style={{ flex: 1 }}
+                />
+              )}
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Modal Editar Gasto */}
+      <Modal
+        visible={Boolean(editingExpense)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setEditingExpense(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard} testID="costing-expense-edit-modal">
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Editar Gasto</Text>
+              <TouchableOpacity
+                onPress={() => setEditingExpense(null)}
+                style={styles.modalCloseBtn}
+                testID="expense-edit-close-btn"
+              >
+                <Ionicons name="close" size={22} color={Colors.text} />
+              </TouchableOpacity>
+            </View>
+
+            {editExpenseError && (
+              <View style={styles.errorBanner} testID="expense-edit-error">
+                <Ionicons name="alert-circle" size={16} color={Colors.danger} />
+                <Text style={styles.errorBannerText}>{editExpenseError}</Text>
+              </View>
+            )}
+
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.expenseEditScroll}
+            >
+              <Text style={styles.expenseEditFieldLabel}>Comprobante / Factura *</Text>
+              <View style={styles.editReceiptRow}>
+                <View style={styles.editReceiptPreviewBox}>
+                  {editReceiptPhoto ? (
+                    <AuthenticatedImage
+                      uri={editReceiptPhoto}
+                      requiresAuth={isProtectedReceiptPath(editReceiptPhoto)}
+                      style={styles.editReceiptPreview}
+                      testID="expense-edit-receipt-preview"
+                    />
+                  ) : (
+                    <View style={styles.editReceiptEmpty}>
+                      <Ionicons name="receipt-outline" size={24} color={Colors.textMuted} />
+                    </View>
+                  )}
+                </View>
+
+                <View style={styles.editReceiptActions}>
+                  <TouchableOpacity
+                    onPress={() => handleReplaceEditReceipt('camera')}
+                    disabled={isPickingEditReceipt || isSavingExpense}
+                    style={[
+                      styles.editReceiptBtn,
+                      (isPickingEditReceipt || isSavingExpense) && styles.editReceiptBtnDisabled,
+                    ]}
+                    testID="expense-edit-receipt-camera-btn"
+                    accessibilityLabel="Tomar nueva foto del comprobante"
+                  >
+                    <Ionicons name="camera-outline" size={18} color={Colors.primaryHover} />
+                    <Text style={styles.editReceiptBtnText}>Tomar foto</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    onPress={() => handleReplaceEditReceipt('library')}
+                    disabled={isPickingEditReceipt || isSavingExpense}
+                    style={[
+                      styles.editReceiptBtn,
+                      (isPickingEditReceipt || isSavingExpense) && styles.editReceiptBtnDisabled,
+                    ]}
+                    testID="expense-edit-receipt-gallery-btn"
+                    accessibilityLabel="Elegir nuevo comprobante de la galería"
+                  >
+                    <Ionicons name="images-outline" size={18} color={Colors.secondary} />
+                    <Text style={styles.editReceiptBtnText}>Galería</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+              <Text style={styles.expenseEditReceiptHint}>
+                Puedes reemplazar el comprobante. El gasto siempre debe conservar una foto
+                (RN-003).
+              </Text>
+
+              <Input
+                label="Concepto *"
+                placeholder="Ej. Compra de cemento"
+                value={editConcept}
+                onChangeText={setEditConcept}
+                testID="expense-edit-concept-input"
+              />
+              <Input
+                label="Monto ($) *"
+                placeholder="Ej. 150000"
+                keyboardType="numeric"
+                value={editAmount}
+                onChangeText={setEditAmount}
+                testID="expense-edit-amount-input"
+              />
+              <Input
+                label="Proveedor"
+                placeholder="Ej. Ferretería El Tornillo"
+                value={editVendor}
+                onChangeText={setEditVendor}
+                testID="expense-edit-vendor-input"
+              />
+
+              <Text style={styles.expenseEditFieldLabel}>Categoría</Text>
+              <SelectChip
+                options={EXPENSE_CATEGORY_OPTIONS}
+                selectedValue={editCategory}
+                onSelect={setEditCategory}
+                testID="expense-edit-category-chip"
+              />
+
+              <Text style={[styles.expenseEditFieldLabel, { marginTop: Spacing.md }]}>
+                Sección
+              </Text>
+              <SelectChip
+                options={chapterOptions}
+                selectedValue={editChapterId}
+                onSelect={setEditChapterId}
+                scrollable
+                testID="expense-edit-chapter-chip"
+              />
+
+              <Input
+                label="Notas"
+                placeholder="Observaciones del gasto (opcional)"
+                value={editNotes}
+                onChangeText={setEditNotes}
+                multiline
+                style={{ minHeight: 80, textAlignVertical: 'top' }}
+                testID="expense-edit-notes-input"
+              />
+            </ScrollView>
+
+            <View style={styles.modalFooter}>
+              <Button
+                label="Cancelar"
+                variant="outline"
+                onPress={() => setEditingExpense(null)}
+                disabled={isSavingExpense}
+                testID="expense-edit-cancel-btn"
+                style={{ flex: 1 }}
+              />
+              <Button
+                label={
+                  isSavingExpense
+                    ? 'Guardando...'
+                    : isPickingEditReceipt
+                    ? 'Cargando foto...'
+                    : 'Guardar'
+                }
+                onPress={handleSaveExpenseEdit}
+                disabled={isSavingExpense || isPickingEditReceipt}
+                testID="expense-edit-save-btn"
+                style={{ flex: 1 }}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Modal Confirmar Eliminación de Gasto */}
+      <Modal
+        visible={Boolean(expenseToDelete)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setExpenseToDelete(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard} testID="costing-expense-delete-modal">
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Eliminar Gasto</Text>
+              <TouchableOpacity
+                onPress={() => setExpenseToDelete(null)}
+                style={styles.modalCloseBtn}
+                testID="expense-delete-close-btn"
+              >
+                <Ionicons name="close" size={22} color={Colors.text} />
+              </TouchableOpacity>
+            </View>
+
+            {deleteExpenseError && (
+              <View style={styles.errorBanner} testID="expense-delete-error">
+                <Ionicons name="alert-circle" size={16} color={Colors.danger} />
+                <Text style={styles.errorBannerText}>{deleteExpenseError}</Text>
+              </View>
+            )}
+
+            <View style={styles.deleteExpenseBody}>
+              <View style={styles.deleteExpenseIcon}>
+                <Ionicons name="trash-outline" size={28} color={Colors.danger} />
+              </View>
+              <Text style={styles.deleteExpenseText}>
+                ¿Eliminar el gasto{' '}
+                <Text style={styles.deleteExpenseStrong}>{expenseToDelete?.concept}</Text>?
+              </Text>
+              {roleConfig.canViewFinancialMargins && expenseToDelete && (
+                <Text style={styles.deleteExpenseAmount}>
+                  {formatMoney(expenseToDelete.amount)}
+                </Text>
+              )}
+              <Text style={styles.deleteExpenseHint}>
+                Esta acción no se puede deshacer y ajustará el gasto real de la sección.
+              </Text>
+            </View>
+
+            <View style={styles.modalFooter}>
+              <Button
+                label="Cancelar"
+                variant="outline"
+                onPress={() => setExpenseToDelete(null)}
+                disabled={isDeletingExpense}
+                testID="expense-delete-cancel-btn"
+                style={{ flex: 1 }}
+              />
+              <Button
+                label={isDeletingExpense ? 'Eliminando...' : 'Eliminar'}
+                variant="danger"
+                onPress={handleConfirmDeleteExpense}
+                disabled={isDeletingExpense}
+                testID="expense-delete-confirm-btn"
+                style={{ flex: 1 }}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -893,6 +1600,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  projectSearchContainer: {
+    marginBottom: Spacing.sm,
+  },
+  searchClearBtn: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   projectListScroll: {
     maxHeight: 320,
   },
@@ -901,6 +1617,11 @@ const styles = StyleSheet.create({
     color: Colors.textMuted,
     textAlign: 'center',
     paddingVertical: Spacing.lg,
+  },
+  emptySearchBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.sm,
   },
   projectOption: {
     flexDirection: 'row',
@@ -1160,6 +1881,111 @@ const styles = StyleSheet.create({
     height: '100%',
     borderRadius: Radii.full,
   },
+  chapterFooterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    marginTop: Spacing.sm,
+  },
+  chapterExpensesToggle: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    minHeight: 48,
+    paddingHorizontal: Spacing.sm,
+    borderRadius: Radii.sm,
+    backgroundColor: Colors.surfaceSubtle,
+  },
+  chapterAddExpenseBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    minHeight: 48,
+    paddingHorizontal: Spacing.md,
+    borderRadius: Radii.md,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+    backgroundColor: Colors.primaryLight,
+  },
+  chapterAddExpenseText: {
+    ...Typography.caption,
+    fontWeight: '700',
+    color: Colors.primaryHover,
+  },
+  chapterExpensesToggleText: {
+    ...Typography.caption,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+    flex: 1,
+  },
+  chapterExpensesTotal: {
+    ...Typography.caption,
+    fontWeight: '700',
+    color: Colors.text,
+  },
+  chapterExpensesList: {
+    marginTop: Spacing.xs,
+  },
+  chapterExpenseRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    minHeight: 56,
+    paddingVertical: Spacing.xs,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.border,
+  },
+  chapterExpenseMain: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    minHeight: 48,
+  },
+  expenseIconActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  iconOnlyBtn: {
+    width: 44,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: Radii.sm,
+  },
+  chapterExpenseThumb: {
+    width: 44,
+    height: 44,
+    borderRadius: Radii.sm,
+    backgroundColor: Colors.surfaceSubtle,
+  },
+  chapterExpenseInfo: {
+    flex: 1,
+  },
+  chapterExpenseConcept: {
+    ...Typography.bodyBold,
+    fontSize: 13,
+    color: Colors.text,
+  },
+  chapterExpenseMeta: {
+    ...Typography.caption,
+    color: Colors.textMuted,
+    marginTop: 2,
+  },
+  chapterExpenseAmount: {
+    ...Typography.bodyBold,
+    fontSize: 13,
+    color: Colors.secondary,
+    marginLeft: Spacing.xs,
+  },
+  emptyChapterExpenses: {
+    flex: 1,
+    ...Typography.caption,
+    color: Colors.textMuted,
+  },
   emptyCard: {
     padding: Spacing.md,
     alignItems: 'center',
@@ -1214,6 +2040,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
+  expenseMain: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 48,
+  },
   receiptThumbBox: {
     position: 'relative',
     width: 48,
@@ -1241,6 +2073,12 @@ const styles = StyleSheet.create({
     ...Typography.bodyBold,
     fontSize: 13,
     color: Colors.text,
+  },
+  expenseChapter: {
+    ...Typography.caption,
+    fontWeight: '600',
+    color: Colors.info,
+    marginTop: 2,
   },
   expenseVendor: {
     ...Typography.caption,
@@ -1278,5 +2116,178 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '80%',
     borderRadius: Radii.md,
+  },
+  expenseDetailScroll: {
+    paddingBottom: Spacing.xs,
+  },
+  expenseDetailImageBox: {
+    position: 'relative',
+    width: '100%',
+    height: 160,
+    borderRadius: Radii.md,
+    overflow: 'hidden',
+    backgroundColor: Colors.surfaceSubtle,
+    marginBottom: Spacing.sm,
+  },
+  expenseDetailImage: {
+    width: '100%',
+    height: '100%',
+  },
+  expenseDetailZoom: {
+    position: 'absolute',
+    bottom: Spacing.xs,
+    right: Spacing.xs,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(15, 23, 42, 0.72)',
+    paddingHorizontal: Spacing.xs,
+    paddingVertical: 4,
+    borderRadius: Radii.full,
+  },
+  expenseDetailZoomText: {
+    ...Typography.caption,
+    fontSize: 10,
+    fontWeight: '700',
+    color: Colors.textInverse,
+  },
+  expenseDetailConcept: {
+    ...Typography.headline,
+    fontSize: 16,
+    color: Colors.text,
+    marginBottom: Spacing.xs,
+  },
+  expenseDetailBadgeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    marginBottom: Spacing.sm,
+  },
+  expenseDetailGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    backgroundColor: Colors.surfaceSubtle,
+    borderRadius: Radii.md,
+    padding: Spacing.sm,
+    gap: Spacing.sm,
+  },
+  expenseDetailCol: {
+    width: '46%',
+  },
+  expenseDetailLabel: {
+    ...Typography.caption,
+    fontSize: 10,
+    fontWeight: '700',
+    color: Colors.textMuted,
+    letterSpacing: 0.3,
+    textTransform: 'uppercase',
+  },
+  expenseDetailValue: {
+    ...Typography.bodyBold,
+    fontSize: 13,
+    color: Colors.text,
+    marginTop: 2,
+  },
+  expenseDetailNotesBox: {
+    marginTop: Spacing.sm,
+  },
+  expenseDetailNotes: {
+    ...Typography.body,
+    fontSize: 13,
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+  expenseEditScroll: {
+    paddingBottom: Spacing.xs,
+  },
+  expenseEditFieldLabel: {
+    ...Typography.bodyBold,
+    fontSize: 13,
+    color: Colors.text,
+    marginBottom: Spacing.xs,
+  },
+  editReceiptRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  editReceiptPreviewBox: {
+    width: 88,
+    height: 88,
+    borderRadius: Radii.md,
+    overflow: 'hidden',
+    backgroundColor: Colors.surfaceSubtle,
+  },
+  editReceiptPreview: {
+    width: '100%',
+    height: '100%',
+  },
+  editReceiptEmpty: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  editReceiptActions: {
+    flex: 1,
+    gap: Spacing.xs,
+  },
+  editReceiptBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.xs,
+    minHeight: 48,
+    borderRadius: Radii.md,
+    borderWidth: 1,
+    borderColor: Colors.borderMedium,
+    backgroundColor: Colors.surface,
+  },
+  editReceiptBtnDisabled: {
+    opacity: 0.5,
+  },
+  editReceiptBtnText: {
+    ...Typography.caption,
+    fontWeight: '700',
+    color: Colors.text,
+  },
+  expenseEditReceiptHint: {
+    ...Typography.caption,
+    color: Colors.textMuted,
+    marginTop: Spacing.xs,
+  },
+  deleteExpenseBody: {
+    alignItems: 'center',
+    paddingVertical: Spacing.sm,
+  },
+  deleteExpenseIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: Radii.full,
+    backgroundColor: Colors.dangerLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.sm,
+  },
+  deleteExpenseText: {
+    ...Typography.body,
+    color: Colors.text,
+    textAlign: 'center',
+  },
+  deleteExpenseStrong: {
+    fontWeight: '700',
+    color: Colors.text,
+  },
+  deleteExpenseAmount: {
+    ...Typography.headline,
+    fontSize: 16,
+    color: Colors.secondary,
+    marginTop: Spacing.xs,
+  },
+  deleteExpenseHint: {
+    ...Typography.caption,
+    color: Colors.textMuted,
+    textAlign: 'center',
+    marginTop: Spacing.xs,
   },
 });

@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { round2 } from '@/lib/budget-math';
-import { costingApi } from '@/lib/costing-api';
+import { costingApi, type UploadedExpenseReceipt } from '@/lib/costing-api';
 import { UUID_REGEX } from '@/lib/uuid';
 
 export type ExpenseCategory = 'material' | 'labor' | 'equipment' | 'subcontract';
@@ -166,6 +166,26 @@ interface CostingState {
       notes?: string;
     }
   ) => Promise<ExpenseRecord>;
+  updateExpenseRemote: (
+    projectId: string,
+    expenseId: string,
+    input: {
+      chapterId?: string;
+      concept: string;
+      category: ExpenseCategory;
+      registeredBy: string;
+      amount: number;
+      receiptUrl: string;
+      vendor: string;
+      date: string;
+      notes?: string;
+    }
+  ) => Promise<ExpenseRecord>;
+  deleteExpenseRemote: (projectId: string, expenseId: string) => Promise<void>;
+  uploadExpenseReceiptRemote: (
+    projectId: string,
+    input: { uri: string; fileName?: string; mimeType?: string }
+  ) => Promise<UploadedExpenseReceipt>;
   createChangeOrderRemote: (
     projectId: string,
     input: {
@@ -227,6 +247,18 @@ export const useCostingStore = create<CostingState>()(
         const exp = await costingApi.createExpense(projectId, input);
         await get().fetchProjectCosting(projectId);
         return exp;
+      },
+      updateExpenseRemote: async (projectId, expenseId, input) => {
+        const exp = await costingApi.updateExpense(projectId, expenseId, input);
+        await get().fetchProjectCosting(projectId);
+        return exp;
+      },
+      deleteExpenseRemote: async (projectId, expenseId) => {
+        await costingApi.deleteExpense(projectId, expenseId);
+        await get().fetchProjectCosting(projectId);
+      },
+      uploadExpenseReceiptRemote: async (projectId, input) => {
+        return costingApi.uploadExpenseReceipt(projectId, input);
       },
       createChangeOrderRemote: async (projectId, input) => {
         const co = await costingApi.createChangeOrder(projectId, input);

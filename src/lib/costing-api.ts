@@ -1,5 +1,6 @@
 // src/lib/costing-api.ts
 // Cliente HTTP tipado para Proyectos (/crm/projects) y Control de Costos (/crm/projects/:id/costing).
+import { Platform } from 'react-native';
 import { apiRequest } from './api-client';
 import type { Project } from '@/stores/project-store';
 import type {
@@ -48,6 +49,15 @@ interface ExpenseApiDto {
   vendor: string;
   date: string;
   notes?: string | null;
+  createdAt: string;
+}
+
+export interface UploadedExpenseReceipt {
+  id: string;
+  projectId: string;
+  url: string;
+  contentType: string;
+  fileSize: number;
   createdAt: string;
 }
 
@@ -206,6 +216,36 @@ export const costingApi = {
     return mapChapter(dto);
   },
 
+  async uploadExpenseReceipt(
+    projectId: string,
+    input: { uri: string; fileName?: string; mimeType?: string }
+  ): Promise<UploadedExpenseReceipt> {
+    const formData = new FormData();
+    const fileName = input.fileName || `receipt-${Date.now()}.jpg`;
+    const mimeType = input.mimeType || 'image/jpeg';
+
+    if (Platform.OS === 'web') {
+      const response = await fetch(input.uri);
+      const blob = await response.blob();
+      formData.append('file', blob, fileName);
+    } else {
+      formData.append('file', {
+        uri: input.uri,
+        name: fileName,
+        type: mimeType,
+      } as unknown as Blob);
+    }
+
+    return apiRequest<UploadedExpenseReceipt>(
+      `/crm/projects/${projectId}/expense-receipts`,
+      {
+        method: 'POST',
+        requiresAuth: true,
+        body: formData,
+      }
+    );
+  },
+
   async createExpense(
     projectId: string,
     input: {
@@ -219,13 +259,45 @@ export const costingApi = {
       date: string;
       notes?: string;
     }
-  ): Promise<ExpenseRecord> {
-    const dto = await apiRequest<ExpenseApiDto>(`/crm/projects/${projectId}/expenses`, {
+  ): Promise<ExpenseRecord> {    const dto = await apiRequest<ExpenseApiDto>(`/crm/projects/${projectId}/expenses`, {
       method: 'POST',
       requiresAuth: true,
       body: input,
     });
     return mapExpense(dto);
+  },
+
+  async updateExpense(
+    projectId: string,
+    expenseId: string,
+    input: {
+      chapterId?: string;
+      concept: string;
+      category: ExpenseCategory;
+      registeredBy: string;
+      amount: number;
+      receiptUrl: string;
+      vendor: string;
+      date: string;
+      notes?: string;
+    }
+  ): Promise<ExpenseRecord> {
+    const dto = await apiRequest<ExpenseApiDto>(
+      `/crm/projects/${projectId}/expenses/${expenseId}`,
+      {
+        method: 'PUT',
+        requiresAuth: true,
+        body: input,
+      }
+    );
+    return mapExpense(dto);
+  },
+
+  async deleteExpense(projectId: string, expenseId: string): Promise<void> {
+    await apiRequest<void>(`/crm/projects/${projectId}/expenses/${expenseId}`, {
+      method: 'DELETE',
+      requiresAuth: true,
+    });
   },
 
   async createChangeOrder(

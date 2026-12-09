@@ -1,6 +1,7 @@
 // src/app/expenses/new.tsx
 // HU-14 / RF-021: Registro Rápido de Gastos de Obra en 3 Toques con Foto de Recibo Obligatoria.
 import React, { useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
 import {
   View,
   Text,
@@ -23,17 +24,33 @@ import { safeBack } from '@/lib/navigation';
 export default function NewExpenseModal() {
   const { activeProjectId, getActiveProject } = useProjectStore();
   const activeProject = getActiveProject();
-  const { chapters, createExpenseRemote } = useCostingStore();
+  const { chapters, createExpenseRemote, uploadExpenseReceiptRemote } = useCostingStore();
   const { roleConfig } = useRoleStore();
+  const { chapterId } = useLocalSearchParams<{ chapterId?: string }>();
 
   const [category, setCategory] = useState<ExpenseCategory>('material');
-  const [selectedChapterId, setSelectedChapterId] = useState(chapters[0]?.chapter_id || '');
+  const [chapterOverride, setChapterOverride] = useState<string | null>(null);
+
+  // La sección inicial viene de ?chapterId=... (acción rápida desde Costos).
+  // Si el capítulo aún no está cargado o el override ya no existe, se usa el primero.
+  const requestedChapterId = typeof chapterId === 'string' ? chapterId : '';
+  const defaultChapterId = chapters.some(
+    (chapter) => chapter.chapter_id === requestedChapterId
+  )
+    ? requestedChapterId
+    : chapters[0]?.chapter_id || '';
+  const selectedChapterId =
+    chapterOverride &&
+    chapters.some((chapter) => chapter.chapter_id === chapterOverride)
+      ? chapterOverride
+      : defaultChapterId;
   const [amount, setAmount] = useState('');
   const [concept, setConcept] = useState('');
   const [vendor, setVendor] = useState('');
   const [receiptPhoto, setReceiptPhoto] = useState<string | null>(null);
   const [isCapturing, setIsCapturing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isUploadingReceipt, setIsUploadingReceipt] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
   const categoryOptions: { value: ExpenseCategory; label: string }[] = [
@@ -86,13 +103,21 @@ export default function NewExpenseModal() {
     setIsSaving(true);
     setFormError(null);
     try {
+      // La foto se comprime en el cliente (RN-006) y se sube como binario protegido.
+      // La URI local del dispositivo no sirve como recibo persistente.
+      setIsUploadingReceipt(true);
+      const uploadedReceipt = await uploadExpenseReceiptRemote(activeProjectId, {
+        uri: receiptPhoto,
+      });
+      setIsUploadingReceipt(false);
+
       await createExpenseRemote(activeProjectId, {
         ...(selectedChapterId ? { chapterId: selectedChapterId } : {}),
         concept: concept.trim(),
         category,
         registeredBy: roleConfig.name,
         amount: cleanAmount,
-        receiptUrl: receiptPhoto,
+        receiptUrl: uploadedReceipt.url,
         vendor: vendor.trim() || 'Proveedor Local',
         date: new Date().toISOString().split('T')[0],
       });
@@ -102,6 +127,7 @@ export default function NewExpenseModal() {
         err instanceof Error ? err.message : 'No se pudo registrar el gasto en el servidor.'
       );
     } finally {
+      setIsUploadingReceipt(false);
       setIsSaving(false);
     }
   };
@@ -202,7 +228,7 @@ export default function NewExpenseModal() {
           label="Sección de la Obra a Imputar"
           options={chapterOptions}
           selectedValue={selectedChapterId}
-          onSelect={setSelectedChapterId}
+          onSelect={setChapterOverride}
           scrollable
         />
 
@@ -215,11 +241,17 @@ export default function NewExpenseModal() {
 
         {/* Botón Guardar */}
         <Button
-          label={isSaving ? 'Guardando...' : 'Imputar Gasto a Obra'}
+          label={
+            isUploadingReceipt
+              ? 'Subiendo comprobante...'
+              : isSaving
+              ? 'Guardando...'
+              : 'Imputar Gasto a Obra'
+          }
           variant="primary"
           size="lg"
           onPress={handleSaveExpense}
-          loading={isCapturing || isSaving}
+          loading={isCapturing || isUploadingReceipt || isSaving}
           testID="expense-submit-btn"
           style={styles.saveBtn}
         />

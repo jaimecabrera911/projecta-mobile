@@ -1,15 +1,14 @@
 // src/app/(tabs)/daily-logs.tsx
 // Tab 4: Bitácora Diaria de Obra (Daily Logs) con Fotos y Privacidad.
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
   ScrollView,
   TouchableOpacity,
   StyleSheet,
-  Image,
   Modal,
-  Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography, Shadows } from '@/theme/tokens';
@@ -17,20 +16,49 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { SelectChip } from '@/components/ui/SelectChip';
-import { useDailyLogStore, type WeatherType } from '@/stores/daily-log-store';
+import { AuthenticatedImage } from '@/components/ui/AuthenticatedImage';
+import { useDailyLogStore, type DailyLogEntry, type WeatherType } from '@/stores/daily-log-store';
 import { useProjectStore } from '@/stores/project-store';
 import { useRoleStore } from '@/stores/role-store';
 import { captureOrPickPhoto } from '@/lib/image-utils';
 
-export default function DailyLogsScreen() {
-  const { logs, addLog, toggleLogVisibility } = useDailyLogStore();
-  const { activeProjectId } = useProjectStore();
-  const { roleConfig } = useRoleStore();
+const WEATHER_OPTIONS = [
+  { value: 'sunny', label: 'Soleado' },
+  { value: 'rainy', label: 'Lluvioso' },
+  { value: 'cloudy', label: 'Nublado' },
+];
 
-  const [modalVisible, setModalVisible] = useState(false);
+interface PendingPhoto {
+  id: string;
+  uri: string;
+  caption: string;
+}
+
+export default function DailyLogsScreen() {
+  const {
+    logs,
+    isLoading,
+    isSaving,
+    error,
+    fetchDailyLogs,
+    createLogRemote,
+    updateLogRemote,
+    setLogVisibilityRemote,
+    deleteLogRemote,
+  } = useDailyLogStore();
+  const { activeProjectId, projects } = useProjectStore();
+  const { roleConfig } = useRoleStore();
+  const canCreate = roleConfig.canRegisterFieldExpenses;
+  const canDelete = roleConfig.canEditBudgets;
+
+  const activeProject = projects.find((p) => p.id === activeProjectId);
+
+  const [formVisible, setFormVisible] = useState(false);
+  const [editingLog, setEditingLog] = useState<DailyLogEntry | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<DailyLogEntry | null>(null);
   const [selectedPhoto, setSelectedPhoto] = useState<string | null>(null);
 
-  // Estados del Formulario de Nueva Bitácora
+  // Estados del Formulario
   const [weather, setWeather] = useState<WeatherType>('sunny');
   const [officials, setOfficials] = useState('3');
   const [helpers, setHelpers] = useState('2');
@@ -38,91 +66,180 @@ export default function DailyLogsScreen() {
   const [downtimeReason, setDowntimeReason] = useState('');
   const [notes, setNotes] = useState('');
   const [visibleToClient, setVisibleToClient] = useState(true);
-  const [photos, setPhotos] = useState<{ id: string; url: string; caption?: string; created_at: string }[]>([]);
+  const [pendingPhotos, setPendingPhotos] = useState<PendingPhoto[]>([]);
+  const [formError, setFormError] = useState<string | null>(null);
   const [isCapturing, setIsCapturing] = useState(false);
 
-  const weatherOptions = [
-    { value: 'sunny', label: 'Soleado' },
-    { value: 'rainy', label: 'Lluvioso' },
-    { value: 'cloudy', label: 'Nublado' },
-  ];
+  useEffect(() => {
+    if (!activeProjectId) return;
+    void fetchDailyLogs(activeProjectId);
+  }, [activeProjectId, fetchDailyLogs]);
+
+  const resetForm = () => {
+    setWeather('sunny');
+    setOfficials('3');
+    setHelpers('2');
+    setDowntimeHours('0');
+    setDowntimeReason('');
+    setNotes('');
+    setVisibleToClient(true);
+    setPendingPhotos([]);
+    setFormError(null);
+  };
+
+  const openCreateForm = () => {
+    setEditingLog(null);
+    resetForm();
+    setFormVisible(true);
+  };
+
+  const openEditForm = (log: DailyLogEntry) => {
+    setEditingLog(log);
+    setWeather(log.weather);
+    setOfficials(String(log.officials_count));
+    setHelpers(String(log.helpers_count));
+    setDowntimeHours(String(log.downtime_hours));
+    setDowntimeReason(log.downtime_reason);
+    setNotes(log.notes);
+    setVisibleToClient(log.visible_to_client);
+    setPendingPhotos([]);
+    setFormError(null);
+    setFormVisible(true);
+  };
+
+  const closeForm = () => {
+    setFormVisible(false);
+    setEditingLog(null);
+    resetForm();
+  };
 
   const handleAddPhoto = async (source: 'camera' | 'library') => {
     setIsCapturing(true);
     const uri = await captureOrPickPhoto({ source, maxDimension: 1200, quality: 0.7 });
     setIsCapturing(false);
-
     if (uri) {
-      setPhotos((prev) => [
+      setPendingPhotos((prev) => [
         ...prev,
-        {
-          id: `photo_${Date.now()}`,
-          url: uri,
-          caption: 'Foto de avance diario',
-          created_at: new Date().toISOString(),
-        },
+        { id: `photo_${Date.now()}_${prev.length}`, uri, caption: 'Foto de avance diario' },
       ]);
     }
   };
 
-  const handleSaveLog = () => {
+  const handleSaveLog = async () => {
     if (!notes.trim()) {
-      Alert.alert('Faltan datos', 'Por favor describe las actividades y avances de la jornada.');
+      setFormError('Describe las actividades y avances de la jornada antes de guardar.');
+      return;
+    }
+    if (!activeProjectId) {
+      setFormError('Selecciona una obra activa para registrar la bitácora.');
       return;
     }
 
     const offCount = parseInt(officials, 10) || 0;
     const helpCount = parseInt(helpers, 10) || 0;
-
-    addLog({
-      project_id: activeProjectId,
+    const downtime = parseFloat(downtimeHours) || 0;
+    const input = {
       date: new Date().toISOString().split('T')[0],
       weather,
-      officials_count: offCount,
-      helpers_count: helpCount,
-      total_workers: offCount + helpCount,
-      downtime_hours: parseInt(downtimeHours, 10) || 0,
-      downtime_reason: downtimeReason,
+      officialsCount: offCount,
+      helpersCount: helpCount,
+      downtimeHours: weather === 'rainy' ? downtime : 0,
+      downtimeReason: weather === 'rainy' ? downtimeReason.trim() : '',
       notes: notes.trim(),
-      visible_to_client: visibleToClient,
-      author_name: roleConfig.name,
-      author_role: roleConfig.label,
-      photos,
-    });
+      visibleToClient,
+      authorName: roleConfig.name,
+      authorRole: roleConfig.label,
+    };
 
-    // Resetear formulario
-    setNotes('');
-    setPhotos([]);
-    setDowntimeHours('0');
-    setDowntimeReason('');
-    setModalVisible(false);
+    setFormError(null);
+    try {
+      if (editingLog) {
+        await updateLogRemote(activeProjectId, editingLog.id, { ...input, date: editingLog.date }, pendingPhotos);
+      } else {
+        await createLogRemote(activeProjectId, input, pendingPhotos);
+      }
+      closeForm();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'No se pudo guardar la bitácora.');
+    }
   };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget || !activeProjectId) return;
+    try {
+      await deleteLogRemote(activeProjectId, deleteTarget.id);
+      setDeleteTarget(null);
+    } catch {
+      // El store ya expone el mensaje de error en el banner superior.
+      setDeleteTarget(null);
+    }
+  };
+
+  const handleRefresh = () => {
+    if (activeProjectId) void fetchDailyLogs(activeProjectId);
+  };
+
+  const isEditing = Boolean(editingLog);
 
   return (
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* Banner Superior con Botón de Nueva Entrada */}
         <View style={styles.topBanner}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.bannerTitle}>Bitácora Diaria de Obra</Text>
+            <Text style={styles.bannerTitle}>Bitácora Diaria</Text>
             <Text style={styles.bannerSubtitle}>
-              Documenta cuadrilla, clima y avances fotográficos de la jornada
+              {activeProject ? activeProject.name : 'Documenta cuadrilla, clima y avances'}
             </Text>
           </View>
-          <TouchableOpacity
-            onPress={() => setModalVisible(true)}
-            style={styles.addEntryBtn}
-            accessibilityLabel="Nueva entrada de bitácora"
-          >
-            <Ionicons name="add" size={20} color={Colors.textInverse} />
-            <Text style={styles.addEntryBtnText}>Nueva</Text>
-          </TouchableOpacity>
+          {canCreate && (
+            <TouchableOpacity
+              onPress={openCreateForm}
+              style={styles.addEntryBtn}
+              testID="daily-log-new-btn"
+              accessibilityLabel="Nueva entrada de bitácora"
+            >
+              <Ionicons name="add" size={20} color={Colors.textInverse} />
+              <Text style={styles.addEntryBtnText}>Nueva</Text>
+            </TouchableOpacity>
+          )}
         </View>
 
-        {/* Listado de Entradas de Bitácora */}
+        {error && (
+          <View style={styles.errorBanner} testID="daily-log-error-banner">
+            <Ionicons name="alert-circle" size={16} color={Colors.danger} />
+            <Text style={styles.errorBannerText}>{error}</Text>
+            <TouchableOpacity onPress={handleRefresh} style={styles.retryBtn} testID="daily-log-retry-btn">
+              <Text style={styles.retryText}>Reintentar</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {!activeProjectId && (
+          <Card style={styles.emptyCard} testID="daily-log-no-project">
+            <Ionicons name="business-outline" size={36} color={Colors.textMuted} />
+            <Text style={styles.emptyText}>Selecciona una obra para ver su bitácora.</Text>
+          </Card>
+        )}
+
+        {activeProjectId && isLoading && (
+          <View style={styles.loadingBox} testID="daily-log-loading">
+            <ActivityIndicator size="large" color={Colors.primary} />
+            <Text style={styles.loadingText}>Cargando bitácora...</Text>
+          </View>
+        )}
+
+        {activeProjectId && !isLoading && logs.length === 0 && (
+          <Card style={styles.emptyCard} testID="daily-log-empty">
+            <Ionicons name="camera-outline" size={36} color={Colors.textMuted} />
+            <Text style={styles.emptyTitle}>Sin entradas de bitácora</Text>
+            <Text style={styles.emptyText}>
+              Registra la primera jornada con clima, cuadrilla y fotos de avance.
+            </Text>
+          </Card>
+        )}
+
         {logs.map((log) => (
-          <Card key={log.id} style={styles.logCard}>
-            {/* Cabecera de la Entrada */}
+          <Card key={log.id} style={styles.logCard} testID={`daily-log-card-${log.id}`}>
             <View style={styles.logHeader}>
               <View style={styles.dateGroup}>
                 <View style={styles.weatherIconBox}>
@@ -138,25 +255,32 @@ export default function DailyLogsScreen() {
                     color={log.weather === 'sunny' ? '#D97706' : '#2563EB'}
                   />
                 </View>
-                <View>
+                <View style={{ flex: 1 }}>
                   <Text style={styles.logDate}>{log.date}</Text>
-                  <Text style={styles.logAuthor}>
+                  <Text style={styles.logAuthor} numberOfLines={1}>
                     Por {log.author_name} ({log.author_role})
                   </Text>
                 </View>
               </View>
 
-              {/* Selector de Privacidad */}
               <TouchableOpacity
-                onPress={() => toggleLogVisibility(log.id)}
+                onPress={() =>
+                  setLogVisibilityRemote(activeProjectId, log.id, !log.visible_to_client)
+                }
                 style={[
                   styles.visibilityToggle,
                   log.visible_to_client ? styles.visPublic : styles.visPrivate,
                 ]}
+                testID={`daily-log-visibility-${log.id}`}
+                accessibilityLabel={
+                  log.visible_to_client
+                    ? 'Ocultar al cliente esta entrada'
+                    : 'Hacer visible al cliente esta entrada'
+                }
               >
                 <Ionicons
                   name={log.visible_to_client ? 'eye-outline' : 'eye-off-outline'}
-                  size={14}
+                  size={16}
                   color={log.visible_to_client ? Colors.successDark : Colors.infoHover}
                 />
                 <Text
@@ -170,28 +294,24 @@ export default function DailyLogsScreen() {
               </TouchableOpacity>
             </View>
 
-            {/* Cuadrilla y Paros */}
             <View style={styles.crewInfoRow}>
               <View style={styles.crewTag}>
                 <Ionicons name="people" size={13} color={Colors.secondary} />
                 <Text style={styles.crewText}>
-                  {log.officials_count} Oficiales · {log.helpers_count} Ayudantes (Total: {log.total_workers})
+                  {log.officials_count} Oficiales · {log.helpers_count} Ayudantes (Total:{' '}
+                  {log.total_workers})
                 </Text>
               </View>
               {log.downtime_hours > 0 && (
                 <View style={styles.downtimeTag}>
                   <Ionicons name="alert-circle" size={13} color={Colors.danger} />
-                  <Text style={styles.downtimeText}>
-                    Paro de {log.downtime_hours}h por clima
-                  </Text>
+                  <Text style={styles.downtimeText}>Paro de {log.downtime_hours}h por clima</Text>
                 </View>
               )}
             </View>
 
-            {/* Notas de la Jornada */}
             <Text style={styles.logNotes}>{log.notes}</Text>
 
-            {/* Galería de Fotografías */}
             {log.photos.length > 0 && (
               <ScrollView
                 horizontal
@@ -204,8 +324,14 @@ export default function DailyLogsScreen() {
                     key={photo.id}
                     onPress={() => setSelectedPhoto(photo.url)}
                     style={styles.photoThumbContainer}
+                    testID={`daily-log-photo-${photo.id}`}
                   >
-                    <Image source={{ uri: photo.url }} style={styles.photoThumb} />
+                    <AuthenticatedImage
+                      uri={photo.url}
+                      requiresAuth
+                      style={styles.photoThumb}
+                      testID={`daily-log-photo-img-${photo.id}`}
+                    />
                     {photo.caption && (
                       <View style={styles.captionOverlay}>
                         <Text style={styles.captionText} numberOfLines={1}>
@@ -217,35 +343,70 @@ export default function DailyLogsScreen() {
                 ))}
               </ScrollView>
             )}
+
+            {(canCreate || canDelete) && (
+              <View style={styles.cardActions}>
+                {canCreate && (
+                  <TouchableOpacity
+                    onPress={() => openEditForm(log)}
+                    style={styles.actionBtn}
+                    testID={`daily-log-edit-${log.id}`}
+                    accessibilityLabel="Editar entrada de bitácora"
+                  >
+                    <Ionicons name="pencil" size={18} color={Colors.secondary} />
+                  </TouchableOpacity>
+                )}
+                {canDelete && (
+                  <TouchableOpacity
+                    onPress={() => setDeleteTarget(log)}
+                    style={[styles.actionBtn, styles.actionBtnDanger]}
+                    testID={`daily-log-delete-${log.id}`}
+                    accessibilityLabel="Eliminar entrada de bitácora"
+                  >
+                    <Ionicons name="trash-outline" size={18} color={Colors.danger} />
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
           </Card>
         ))}
       </ScrollView>
 
-      {/* Modal Formulario de Nueva Bitácora */}
+      {/* Modal Formulario: Nueva / Editar Bitácora */}
       <Modal
-        visible={modalVisible}
+        visible={formVisible}
         animationType="slide"
         presentationStyle="pageSheet"
-        onRequestClose={() => setModalVisible(false)}
+        onRequestClose={closeForm}
       >
-        <View style={styles.modalContent}>
+        <View style={styles.modalContent} testID="daily-log-form-modal">
           <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Nueva Bitácora de Obra</Text>
-            <TouchableOpacity onPress={() => setModalVisible(false)}>
+            <Text style={styles.modalTitle}>{isEditing ? 'Editar Bitácora' : 'Nueva Bitácora'}</Text>
+            <TouchableOpacity
+              onPress={closeForm}
+              style={styles.modalCloseBtn}
+              testID="daily-log-form-close-btn"
+            >
               <Ionicons name="close" size={24} color={Colors.text} />
             </TouchableOpacity>
           </View>
 
           <ScrollView style={styles.formScroll} showsVerticalScrollIndicator={false}>
-            {/* Clima */}
+            {formError && (
+              <View style={styles.formErrorBanner} testID="daily-log-form-error">
+                <Ionicons name="alert-circle" size={16} color={Colors.danger} />
+                <Text style={styles.errorBannerText}>{formError}</Text>
+              </View>
+            )}
+
             <SelectChip
               label="Condición Climática de la Jornada"
-              options={weatherOptions}
+              options={WEATHER_OPTIONS}
               selectedValue={weather}
               onSelect={(val) => setWeather(val as WeatherType)}
+              testID="daily-log-weather-chip"
             />
 
-            {/* Cuadrilla */}
             <View style={styles.formRow}>
               <View style={{ flex: 1, marginRight: Spacing.sm }}>
                 <Input
@@ -254,6 +415,7 @@ export default function DailyLogsScreen() {
                   value={officials}
                   onChangeText={setOfficials}
                   placeholder="3"
+                  testID="daily-log-officials-input"
                 />
               </View>
               <View style={{ flex: 1 }}>
@@ -263,11 +425,11 @@ export default function DailyLogsScreen() {
                   value={helpers}
                   onChangeText={setHelpers}
                   placeholder="2"
+                  testID="daily-log-helpers-input"
                 />
               </View>
             </View>
 
-            {/* Paro por lluvia o fuerza mayor */}
             {weather === 'rainy' && (
               <View style={styles.downtimeBox}>
                 <Input
@@ -276,17 +438,18 @@ export default function DailyLogsScreen() {
                   value={downtimeHours}
                   onChangeText={setDowntimeHours}
                   placeholder="2"
+                  testID="daily-log-downtime-input"
                 />
                 <Input
                   label="Causa del Paro"
                   value={downtimeReason}
                   onChangeText={setDowntimeReason}
                   placeholder="Ej: Fuerte aguacero impidió cargue exterior..."
+                  testID="daily-log-downtime-reason-input"
                 />
               </View>
             )}
 
-            {/* Notas Técnicas */}
             <Input
               label="Notas y Avances de la Jornada"
               required
@@ -296,20 +459,41 @@ export default function DailyLogsScreen() {
               onChangeText={setNotes}
               placeholder="Describe las tareas ejecutadas hoy, materiales recibidos o imprevistos..."
               style={styles.multilineInput}
+              testID="daily-log-notes-input"
             />
 
-            {/* Fotografías de Avance */}
+            {isEditing && editingLog && editingLog.photos.length > 0 && (
+              <View style={styles.photoCaptureSection}>
+                <Text style={styles.formSectionLabel}>Fotos ya guardadas</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                  <View style={styles.previewGrid}>
+                    {editingLog.photos.map((photo) => (
+                      <View key={photo.id} style={styles.previewThumbBox}>
+                        <AuthenticatedImage
+                          uri={photo.url}
+                          requiresAuth
+                          style={styles.previewThumb}
+                          testID={`daily-log-edit-photo-${photo.id}`}
+                        />
+                      </View>
+                    ))}
+                  </View>
+                </ScrollView>
+              </View>
+            )}
+
             <View style={styles.photoCaptureSection}>
-              <Text style={styles.formSectionLabel}>Fotos de Avance de Obra</Text>
+              <Text style={styles.formSectionLabel}>Agregar Fotos de Avance</Text>
               <View style={styles.photoActionButtons}>
                 <Button
-                  label="Tomar Foto (Cámara)"
+                  label="Cámara"
                   size="sm"
                   variant="primary"
                   icon={<Ionicons name="camera" size={16} color={Colors.textInverse} />}
                   onPress={() => handleAddPhoto('camera')}
                   loading={isCapturing}
                   style={{ flex: 1, marginRight: Spacing.xs }}
+                  testID="daily-log-camera-btn"
                 />
                 <Button
                   label="Galería"
@@ -318,18 +502,26 @@ export default function DailyLogsScreen() {
                   icon={<Ionicons name="image" size={16} color={Colors.secondary} />}
                   onPress={() => handleAddPhoto('library')}
                   style={{ flex: 1 }}
+                  testID="daily-log-gallery-btn"
                 />
               </View>
 
-              {/* Vista previa de fotos adjuntadas */}
-              {photos.length > 0 && (
+              {pendingPhotos.length > 0 && (
                 <View style={styles.previewGrid}>
-                  {photos.map((ph) => (
+                  {pendingPhotos.map((ph) => (
                     <View key={ph.id} style={styles.previewThumbBox}>
-                      <Image source={{ uri: ph.url }} style={styles.previewThumb} />
+                      <AuthenticatedImage
+                        uri={ph.uri}
+                        style={styles.previewThumb}
+                        testID={`daily-log-pending-photo-${ph.id}`}
+                      />
                       <TouchableOpacity
-                        onPress={() => setPhotos((prev) => prev.filter((p) => p.id !== ph.id))}
+                        onPress={() =>
+                          setPendingPhotos((prev) => prev.filter((p) => p.id !== ph.id))
+                        }
                         style={styles.removePhotoBtn}
+                        testID={`daily-log-remove-photo-${ph.id}`}
+                        accessibilityLabel="Quitar foto"
                       >
                         <Ionicons name="trash" size={12} color={Colors.textInverse} />
                       </TouchableOpacity>
@@ -339,14 +531,14 @@ export default function DailyLogsScreen() {
               )}
             </View>
 
-            {/* Selector de Privacidad para el Cliente */}
             <TouchableOpacity
               onPress={() => setVisibleToClient(!visibleToClient)}
               style={styles.privacyCheckboxRow}
+              testID="daily-log-privacy-toggle"
             >
               <Ionicons
                 name={visibleToClient ? 'checkbox' : 'square-outline'}
-                size={22}
+                size={24}
                 color={visibleToClient ? Colors.primary : Colors.textMuted}
               />
               <View style={{ flex: 1, marginLeft: Spacing.sm }}>
@@ -357,19 +549,66 @@ export default function DailyLogsScreen() {
               </View>
             </TouchableOpacity>
 
-            {/* Guardar Entrada */}
             <Button
-              label="Guardar Entrada en Bitácora"
+              label={
+                isSaving
+                  ? 'Guardando bitácora...'
+                  : isEditing
+                  ? 'Guardar Cambios'
+                  : 'Guardar Entrada en Bitácora'
+              }
               variant="primary"
               size="lg"
               onPress={handleSaveLog}
+              disabled={isSaving}
               style={{ marginTop: Spacing.lg, marginBottom: Spacing.xxl }}
+              testID="daily-log-save-btn"
             />
           </ScrollView>
         </View>
       </Modal>
 
-      {/* Lightbox Modal de Foto de Bitácora */}
+      {/* Modal Confirmar Eliminación */}
+      <Modal
+        visible={Boolean(deleteTarget)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setDeleteTarget(null)}
+      >
+        <View style={styles.confirmBackdrop}>
+          <View style={styles.confirmCard} testID="daily-log-delete-modal">
+            <View style={styles.confirmIconBox}>
+              <Ionicons name="trash-outline" size={26} color={Colors.danger} />
+            </View>
+            <Text style={styles.confirmTitle}>Eliminar entrada de bitácora</Text>
+            <Text style={styles.confirmText}>
+              {deleteTarget
+                ? `Se eliminará la entrada del ${deleteTarget.date} y sus fotos. Esta acción no se puede deshacer.`
+                : ''}
+            </Text>
+            <View style={styles.confirmActions}>
+              <Button
+                label="Cancelar"
+                variant="outline"
+                onPress={() => setDeleteTarget(null)}
+                disabled={isSaving}
+                style={{ flex: 1 }}
+                testID="daily-log-delete-cancel-btn"
+              />
+              <Button
+                label={isSaving ? 'Eliminando...' : 'Eliminar'}
+                variant="danger"
+                onPress={handleConfirmDelete}
+                disabled={isSaving}
+                style={{ flex: 1 }}
+                testID="daily-log-delete-confirm-btn"
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Lightbox de Foto */}
       <Modal
         visible={Boolean(selectedPhoto)}
         transparent
@@ -380,14 +619,17 @@ export default function DailyLogsScreen() {
           <TouchableOpacity
             style={styles.lightboxCloseBtn}
             onPress={() => setSelectedPhoto(null)}
+            testID="daily-log-lightbox-close-btn"
           >
             <Ionicons name="close" size={24} color={Colors.textInverse} />
           </TouchableOpacity>
           {selectedPhoto && (
-            <Image
-              source={{ uri: selectedPhoto }}
-              style={styles.lightboxImage}
+            <AuthenticatedImage
+              uri={selectedPhoto}
+              requiresAuth
               resizeMode="contain"
+              style={styles.lightboxImage}
+              testID="daily-log-lightbox-image"
             />
           )}
         </View>
@@ -424,7 +666,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: Colors.primary,
     paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
+    minHeight: 48,
     borderRadius: Radii.md,
     gap: 4,
     ...Shadows.fab,
@@ -434,6 +676,64 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.textInverse,
   },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    backgroundColor: Colors.dangerLight,
+    borderRadius: Radii.md,
+    padding: Spacing.sm,
+    marginBottom: Spacing.md,
+  },
+  errorBannerText: {
+    ...Typography.caption,
+    color: Colors.danger,
+    flex: 1,
+  },
+  retryBtn: {
+    minHeight: 32,
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.sm,
+  },
+  retryText: {
+    ...Typography.caption,
+    fontWeight: '700',
+    color: Colors.danger,
+  },
+  formErrorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    backgroundColor: Colors.dangerLight,
+    borderRadius: Radii.md,
+    padding: Spacing.sm,
+    marginBottom: Spacing.sm,
+  },
+  loadingBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: Spacing.xxl,
+    gap: Spacing.sm,
+  },
+  loadingText: {
+    ...Typography.caption,
+    color: Colors.textMuted,
+  },
+  emptyCard: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: Spacing.xxl,
+    gap: Spacing.xs,
+  },
+  emptyTitle: {
+    ...Typography.bodyBold,
+    color: Colors.text,
+  },
+  emptyText: {
+    ...Typography.caption,
+    color: Colors.textMuted,
+    textAlign: 'center',
+  },
   logCard: {
     marginBottom: Spacing.md,
   },
@@ -442,6 +742,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'flex-start',
     marginBottom: Spacing.xs,
+    gap: Spacing.sm,
   },
   dateGroup: {
     flexDirection: 'row',
@@ -469,8 +770,9 @@ const styles = StyleSheet.create({
   visibilityToggle: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     paddingHorizontal: Spacing.sm,
-    paddingVertical: 3,
+    minHeight: 48,
     borderRadius: Radii.full,
     gap: 4,
   },
@@ -482,7 +784,7 @@ const styles = StyleSheet.create({
   },
   visibilityText: {
     ...Typography.caption,
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
   },
   crewInfoRow: {
@@ -559,6 +861,25 @@ const styles = StyleSheet.create({
     fontSize: 9,
     color: Colors.textInverse,
   },
+  cardActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: Spacing.sm,
+    marginTop: Spacing.sm,
+  },
+  actionBtn: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: Radii.md,
+    borderWidth: 1,
+    borderColor: Colors.borderMedium,
+    backgroundColor: Colors.surface,
+  },
+  actionBtnDanger: {
+    borderColor: Colors.dangerLight,
+  },
   modalContent: {
     flex: 1,
     backgroundColor: Colors.surface,
@@ -572,6 +893,12 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.sm,
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
+  },
+  modalCloseBtn: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   modalTitle: {
     ...Typography.headline,
@@ -628,12 +955,13 @@ const styles = StyleSheet.create({
     right: 4,
     backgroundColor: 'rgba(239,68,68,0.9)',
     borderRadius: Radii.full,
-    padding: 4,
+    padding: 6,
   },
   privacyCheckboxRow: {
     flexDirection: 'row',
     alignItems: 'center',
     padding: Spacing.sm,
+    minHeight: 48,
     backgroundColor: Colors.surfaceSubtle,
     borderRadius: Radii.md,
     marginVertical: Spacing.sm,
@@ -647,6 +975,48 @@ const styles = StyleSheet.create({
     ...Typography.caption,
     color: Colors.textMuted,
     fontSize: 11,
+  },
+  confirmBackdrop: {
+    flex: 1,
+    backgroundColor: Colors.backdrop,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: Spacing.lg,
+  },
+  confirmCard: {
+    width: '100%',
+    maxWidth: 420,
+    backgroundColor: Colors.surface,
+    borderRadius: Radii.lg,
+    padding: Spacing.lg,
+    alignItems: 'center',
+  },
+  confirmIconBox: {
+    width: 56,
+    height: 56,
+    borderRadius: Radii.full,
+    backgroundColor: Colors.dangerLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.sm,
+  },
+  confirmTitle: {
+    ...Typography.headline,
+    fontSize: 17,
+    color: Colors.text,
+    textAlign: 'center',
+    marginBottom: Spacing.xs,
+  },
+  confirmText: {
+    ...Typography.body,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+    marginBottom: Spacing.lg,
+  },
+  confirmActions: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    width: '100%',
   },
   lightboxContainer: {
     flex: 1,

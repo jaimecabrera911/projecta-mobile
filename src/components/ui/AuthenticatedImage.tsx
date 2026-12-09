@@ -12,7 +12,7 @@ import {
   type StyleProp,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { apiFetchBlob } from '@/lib/api-client';
+import { apiFetchBlob, apiFetchPublicBlob } from '@/lib/api-client';
 import { Colors } from '@/theme/tokens';
 
 const resolvedUriCache = new Map<string, string>();
@@ -25,7 +25,9 @@ function isDirectRenderableUri(uri: string): boolean {
     uri.startsWith('file:') ||
     uri.startsWith('asset:') ||
     uri.startsWith('ph:') ||
-    uri.startsWith('content:')
+    uri.startsWith('content:') ||
+    uri.startsWith('http://') ||
+    uri.startsWith('https://')
   );
 }
 
@@ -44,32 +46,40 @@ function blobToDataUri(blob: Blob): Promise<string> {
   });
 }
 
-async function resolveProtectedUri(endpointOrUrl: string): Promise<string> {
-  const cached = resolvedUriCache.get(endpointOrUrl);
+async function resolveProtectedUri(
+  endpointOrUrl: string,
+  publicAccess: boolean
+): Promise<string> {
+  const cacheKey = `${publicAccess ? 'public' : 'auth'}:${endpointOrUrl}`;
+  const cached = resolvedUriCache.get(cacheKey);
   if (cached) return cached;
 
-  const existing = inFlightRequests.get(endpointOrUrl);
+  const existing = inFlightRequests.get(cacheKey);
   if (existing) return existing;
 
   const promise = (async () => {
-    const blob = await apiFetchBlob(endpointOrUrl);
+    const blob = publicAccess
+      ? await apiFetchPublicBlob(endpointOrUrl)
+      : await apiFetchBlob(endpointOrUrl);
     const localUri =
       Platform.OS === 'web' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
         ? URL.createObjectURL(blob)
         : await blobToDataUri(blob);
-    resolvedUriCache.set(endpointOrUrl, localUri);
+    resolvedUriCache.set(cacheKey, localUri);
     return localUri;
   })().finally(() => {
-    inFlightRequests.delete(endpointOrUrl);
+    inFlightRequests.delete(cacheKey);
   });
 
-  inFlightRequests.set(endpointOrUrl, promise);
+  inFlightRequests.set(cacheKey, promise);
   return promise;
 }
 
 export interface AuthenticatedImageProps {
   uri: string;
   requiresAuth?: boolean;
+  // Fuerza la descarga del binario sin JWT (rutas públicas del portal del cliente).
+  publicAccess?: boolean;
   style?: StyleProp<ImageStyle>;
   resizeMode?: ImageResizeMode;
   testID?: string;
@@ -78,12 +88,15 @@ export interface AuthenticatedImageProps {
 export function AuthenticatedImage({
   uri,
   requiresAuth = false,
+  publicAccess = false,
   style,
   resizeMode = 'cover',
   testID,
 }: AuthenticatedImageProps) {
-  const direct = !requiresAuth || isDirectRenderableUri(uri);
-  const cachedUri = direct ? uri : resolvedUriCache.get(uri) ?? null;
+  const cacheKey = `${publicAccess ? 'public' : 'auth'}:${uri}`;
+  const shouldFetch = !isDirectRenderableUri(uri) && (publicAccess || requiresAuth);
+  const direct = !shouldFetch;
+  const cachedUri = direct ? uri : resolvedUriCache.get(cacheKey) ?? null;
 
   const [asyncState, setAsyncState] = useState<{
     key: string;
@@ -95,24 +108,24 @@ export function AuthenticatedImage({
     if (direct || cachedUri) return;
     let active = true;
 
-    resolveProtectedUri(uri)
+    resolveProtectedUri(uri, publicAccess)
       .then((next) => {
         if (active) {
-          setAsyncState({ key: uri, resolvedUri: next, failed: false });
+          setAsyncState({ key: cacheKey, resolvedUri: next, failed: false });
         }
       })
       .catch(() => {
         if (active) {
-          setAsyncState({ key: uri, resolvedUri: null, failed: true });
+          setAsyncState({ key: cacheKey, resolvedUri: null, failed: true });
         }
       });
 
     return () => {
       active = false;
     };
-  }, [uri, direct, cachedUri]);
+  }, [uri, direct, cachedUri, publicAccess, cacheKey]);
 
-  const activeAsync = asyncState?.key === uri ? asyncState : null;
+  const activeAsync = asyncState?.key === cacheKey ? asyncState : null;
   const finalUri = cachedUri ?? activeAsync?.resolvedUri ?? null;
   const failed = !cachedUri && Boolean(activeAsync?.failed);
 

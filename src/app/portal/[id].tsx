@@ -1,13 +1,12 @@
 // src/app/portal/[id].tsx
 // HU-19 / HU-20: Portal Web / Móvil Consolidado del Cliente sin Contraseña.
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
   ScrollView,
   TouchableOpacity,
   StyleSheet,
-  Image,
   Alert,
 } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
@@ -17,6 +16,7 @@ import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { AuthenticatedImage } from '@/components/ui/AuthenticatedImage';
 import { useProjectStore } from '@/stores/project-store';
 import { useDailyLogStore } from '@/stores/daily-log-store';
 import { useCostingStore } from '@/stores/costing-store';

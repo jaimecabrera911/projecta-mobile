@@ -183,6 +183,22 @@ export async function apiFetchBlob(endpoint: string): Promise<Blob> {
   return response.blob();
 }
 
+// Descarga binarios de rutas públicas (portal del cliente) sin adjuntar el JWT.
+export async function apiFetchPublicBlob(endpoint: string): Promise<Blob> {
+  const response = await fetchWithAuthRetry(endpoint, {
+    method: 'GET',
+    requiresAuth: false,
+    headers: { Accept: 'image/*,application/octet-stream' },
+  });
+
+  if (!response.ok) {
+    const parsedData = await parseResponseBody(response);
+    throw normalizeApiError(response.status, parsedData);
+  }
+
+  return response.blob();
+}
+
 export async function apiRequest<T>(
   endpoint: string,
   options: ApiRequestOptions = {}
