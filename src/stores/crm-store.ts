@@ -552,6 +552,7 @@ export const useCrmStore = create<CrmState>((set, get) => ({
     // Sincronizar también en el selector de obras activas de la cabecera
     const client = get().clients.find((c) => c.id === res.project.clientId);
     useProjectStore.getState().addProject({
+      id: res.project.id,
       lead_id: dealId,
       budget_id: `crm_${res.project.id}`,
       name: `${res.project.code} · ${res.project.name}`,
@@ -561,6 +562,7 @@ export const useCrmStore = create<CrmState>((set, get) => ({
       total_contract_value: fromCents(res.project.initialBudget),
       budget_direct_cost: fromCents(res.project.initialBudget),
     });
+    void useProjectStore.getState().fetchProjects();
 
     return res;
   },

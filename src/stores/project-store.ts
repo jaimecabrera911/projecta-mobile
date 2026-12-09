@@ -3,6 +3,8 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { costingApi } from '@/lib/costing-api';
+import { UUID_REGEX, generateUuidV4 } from '@/lib/uuid';
 
 export interface Project {
   id: string;
@@ -33,8 +35,18 @@ export const INITIAL_PROJECT: Project = {
 interface ProjectState {
   projects: Project[];
   activeProjectId: string;
+  isLoading: boolean;
+  error: string | null;
   setActiveProjectId: (id: string) => void;
-  addProject: (project: Omit<Project, 'id' | 'created_at'>) => Project;
+  fetchProjects: () => Promise<Project[]>;
+  createProjectRemote: (input: {
+    name: string;
+    address?: string;
+    clientName?: string;
+    budgetId?: string;
+    initialBudget?: number;
+  }) => Promise<Project>;
+  addProject: (project: Omit<Project, 'id' | 'created_at'> & { id?: string }) => Project;
   updateProject: (id: string, updates: Partial<Project>) => void;
   getActiveProject: () => Project | undefined;
   resetProjects: () => void;
@@ -43,13 +55,50 @@ interface ProjectState {
 export const useProjectStore = create<ProjectState>()(
   persist(
     (set, get) => ({
-      projects: [INITIAL_PROJECT],
-      activeProjectId: INITIAL_PROJECT.id,
+      projects: [],
+      activeProjectId: '',
+      isLoading: false,
+      error: null,
       setActiveProjectId: (id) => set({ activeProjectId: id }),
+      fetchProjects: async () => {
+        set({ isLoading: true, error: null });
+        try {
+          const remoteProjects = await costingApi.listProjects();
+          set((state) => {
+            const hasActive = remoteProjects.some((p) => p.id === state.activeProjectId);
+            return {
+              projects: remoteProjects,
+              activeProjectId: hasActive ? state.activeProjectId : (remoteProjects[0]?.id ?? ''),
+              isLoading: false,
+            };
+          });
+          return remoteProjects;
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'No se pudieron cargar los proyectos';
+          set({ isLoading: false, error: msg });
+          return get().projects;
+        }
+      },
+      createProjectRemote: async (input) => {
+        set({ isLoading: true, error: null });
+        try {
+          const created = await costingApi.createProject(input);
+          set((state) => ({
+            projects: [created, ...state.projects.filter((p) => p.id !== created.id)],
+            activeProjectId: created.id,
+            isLoading: false,
+          }));
+          return created;
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'No se pudo crear el proyecto';
+          set({ isLoading: false, error: msg });
+          throw err;
+        }
+      },
       addProject: (data) => {
         const newProject: Project = {
           ...data,
-          id: `prj_${Date.now()}`,
+          id: data.id && UUID_REGEX.test(data.id) ? data.id : generateUuidV4(),
           created_at: new Date().toISOString(),
         };
         set((state) => ({
@@ -67,11 +116,23 @@ export const useProjectStore = create<ProjectState>()(
         return projects.find((p) => p.id === activeProjectId) || projects[0];
       },
       resetProjects: () =>
-        set({ projects: [INITIAL_PROJECT], activeProjectId: INITIAL_PROJECT.id }),
+        set({ projects: [], activeProjectId: '', error: null }),
     }),
     {
       name: 'obraflow_project_storage',
       storage: createJSONStorage(() => AsyncStorage),
+      onRehydrateStorage: () => (state) => {
+        if (!state) return;
+        const validProjects = state.projects.filter((p) => UUID_REGEX.test(p.id));
+        const hasValidActive = UUID_REGEX.test(state.activeProjectId) &&
+          validProjects.some((p) => p.id === state.activeProjectId);
+        if (validProjects.length !== state.projects.length || !hasValidActive) {
+          useProjectStore.setState({
+            projects: validProjects,
+            activeProjectId: hasValidActive ? state.activeProjectId : (validProjects[0]?.id ?? ''),
+          });
+        }
+      },
     }
   )
 );

@@ -1,0 +1,8 @@
+# Local (no versionado). Ajusta segun tu entorno.
+# Emulador Android: http://10.0.2.2:3000/api/v1
+# Dispositivo fisico: http://<IP-LAN>:3000/api/v1
+EXPO_PUBLIC_API_URL=http://localhost:3000/api/v1
+EXPO_PUBLIC_WEB_URL=https://obraflow.app
+EXPO_PUBLIC_COMPANY_NAME=ObraFlow Constructores SAS
+EXPO_PUBLIC_COMPANY_TAX_ID=901.458.293-1
+EXPO_PUBLIC_COMPANY_TAGLINE=Plataforma de Presupuestos y Gestion de Obra

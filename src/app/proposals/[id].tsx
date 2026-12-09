@@ -29,7 +29,7 @@ import { safeBack } from '@/lib/navigation';
 export default function ProposalViewScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { budgets, fetchBudgets, signBudget } = useBudgetStore();
-  const { addProject, projects } = useProjectStore();
+  const { createProjectRemote, addProject, projects } = useProjectStore();
   const canViewQuotes = useAuthStore((s) => s.hasPermission('crm.quotes.view'));
   const activeTenantName = useAuthStore((s) => s.activeTenant?.name);
 
@@ -117,14 +117,22 @@ export default function ProposalViewScreen() {
         .join(', ')
         .trim();
 
-      addProject({
-        budget_id: budget.id,
+      void createProjectRemote({
+        budgetId: budget.id,
         name: budget.title,
         address: projectAddress || 'Dirección por confirmar',
-        client_name: budget.client_name,
-        status: 'active',
-        total_contract_value: taxCalculations.grandTotal,
-        budget_direct_cost: taxCalculations.directCost,
+        clientName: budget.client_name,
+        initialBudget: Math.round(taxCalculations.directCost),
+      }).catch(() => {
+        addProject({
+          budget_id: budget.id,
+          name: budget.title,
+          address: projectAddress || 'Dirección por confirmar',
+          client_name: budget.client_name,
+          status: 'active',
+          total_contract_value: taxCalculations.grandTotal,
+          budget_direct_cost: taxCalculations.directCost,
+        });
       });
     }
 

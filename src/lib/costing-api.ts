@@ -1,0 +1,265 @@
+// src/lib/costing-api.ts
+// Cliente HTTP tipado para Proyectos (/crm/projects) y Control de Costos (/crm/projects/:id/costing).
+import { apiRequest } from './api-client';
+import type { Project } from '@/stores/project-store';
+import type {
+  ChangeOrder,
+  CostingChapter,
+  ExpenseCategory,
+  ExpenseRecord,
+} from '@/stores/costing-store';
+
+interface ProjectApiDto {
+  id: string;
+  dealId?: string | null;
+  budgetId?: string | null;
+  code: string;
+  name: string;
+  address?: string;
+  clientName?: string;
+  status: string;
+  currency: string;
+  initialBudget: number;
+  createdAt: string;
+}
+
+interface CostingChapterApiDto {
+  id: string;
+  name: string;
+  orderIndex: number;
+  baseCost: number;
+  changeOrdersCost: number;
+  currentBudget: number;
+  actualSpent: number;
+  variance: number;
+  utilizationPct: number;
+  status: 'normal' | 'warning' | 'danger';
+}
+
+interface ExpenseApiDto {
+  id: string;
+  projectId: string;
+  chapterId?: string | null;
+  concept: string;
+  category: ExpenseCategory;
+  registeredBy: string;
+  amount: number;
+  receiptUrl: string;
+  vendor: string;
+  date: string;
+  notes?: string | null;
+  createdAt: string;
+}
+
+interface ChangeOrderApiDto {
+  id: string;
+  projectId: string;
+  chapterId?: string | null;
+  title: string;
+  description: string;
+  costAmount: number;
+  saleAmount: number;
+  status: 'draft' | 'pending_signature' | 'approved' | 'rejected';
+  requestedBy: string;
+  approvedAt?: string | null;
+  clientSignature?: string | null;
+  createdAt: string;
+}
+
+export interface ProjectCostingDto {
+  projectId: string;
+  chapters: CostingChapter[];
+  expenses: ExpenseRecord[];
+  changeOrders: ChangeOrder[];
+  summary: {
+    totalBudget: number;
+    totalSpent: number;
+    remaining: number;
+    utilizationPct: number;
+  };
+}
+
+function mapProject(dto: ProjectApiDto): Project {
+  const status: Project['status'] =
+    dto.status === 'completed' || dto.status === 'paused' ? dto.status : 'active';
+  return {
+    id: dto.id,
+    ...(dto.dealId ? { lead_id: dto.dealId } : {}),
+    budget_id: dto.budgetId ?? '',
+    name: dto.name,
+    address: dto.address || 'Dirección por confirmar',
+    client_name: dto.clientName || 'Cliente por confirmar',
+    status,
+    total_contract_value: dto.initialBudget || 0,
+    budget_direct_cost: dto.initialBudget || 0,
+    created_at: dto.createdAt,
+  };
+}
+
+function mapChapter(dto: CostingChapterApiDto): CostingChapter {
+  return {
+    chapter_id: dto.id,
+    name: dto.name,
+    order_index: dto.orderIndex,
+    base_cost: dto.baseCost,
+    change_orders_cost: dto.changeOrdersCost,
+    current_budget: dto.currentBudget,
+    actual_spent: dto.actualSpent,
+    variance: dto.variance,
+    utilization_pct: dto.utilizationPct,
+    status: dto.status,
+  };
+}
+
+function mapExpense(dto: ExpenseApiDto): ExpenseRecord {
+  return {
+    id: dto.id,
+    project_id: dto.projectId,
+    chapter_id: dto.chapterId ?? '',
+    concept: dto.concept,
+    category: dto.category,
+    registered_by: dto.registeredBy,
+    amount: dto.amount,
+    receipt_url: dto.receiptUrl,
+    vendor: dto.vendor,
+    date: dto.date,
+    ...(dto.notes ? { notes: dto.notes } : {}),
+    created_at: dto.createdAt,
+  };
+}
+
+function mapChangeOrder(dto: ChangeOrderApiDto): ChangeOrder {
+  return {
+    id: dto.id,
+    project_id: dto.projectId,
+    ...(dto.chapterId ? { chapter_id: dto.chapterId } : {}),
+    title: dto.title,
+    description: dto.description,
+    cost_amount: dto.costAmount,
+    sale_amount: dto.saleAmount,
+    status: dto.status,
+    requested_by: dto.requestedBy,
+    ...(dto.approvedAt ? { approved_at: dto.approvedAt } : {}),
+    ...(dto.clientSignature ? { client_signature: dto.clientSignature } : {}),
+    created_at: dto.createdAt,
+  };
+}
+
+export const costingApi = {
+  async listProjects(): Promise<Project[]> {
+    const res = await apiRequest<{ items: ProjectApiDto[] }>('/crm/projects', {
+      method: 'GET',
+      requiresAuth: true,
+    });
+    return (res.items || []).map(mapProject);
+  },
+
+  async createProject(input: {
+    name: string;
+    address?: string;
+    clientName?: string;
+    budgetId?: string;
+    initialBudget?: number;
+  }): Promise<Project> {
+    const dto = await apiRequest<ProjectApiDto>('/crm/projects', {
+      method: 'POST',
+      requiresAuth: true,
+      body: input,
+    });
+    return mapProject(dto);
+  },
+
+  async getProjectCosting(projectId: string): Promise<ProjectCostingDto> {
+    const res = await apiRequest<{
+      projectId: string;
+      chapters: CostingChapterApiDto[];
+      expenses: ExpenseApiDto[];
+      changeOrders: ChangeOrderApiDto[];
+      summary: {
+        totalBudget: number;
+        totalSpent: number;
+        remaining: number;
+        utilizationPct: number;
+      };
+    }>(`/crm/projects/${projectId}/costing`, {
+      method: 'GET',
+      requiresAuth: true,
+    });
+    return {
+      projectId: res.projectId,
+      chapters: (res.chapters || []).map(mapChapter),
+      expenses: (res.expenses || []).map(mapExpense),
+      changeOrders: (res.changeOrders || []).map(mapChangeOrder),
+      summary: res.summary,
+    };
+  },
+
+  async createChapter(
+    projectId: string,
+    input: { name: string; baseCost: number }
+  ): Promise<CostingChapter> {
+    const dto = await apiRequest<CostingChapterApiDto>(`/crm/projects/${projectId}/chapters`, {
+      method: 'POST',
+      requiresAuth: true,
+      body: input,
+    });
+    return mapChapter(dto);
+  },
+
+  async createExpense(
+    projectId: string,
+    input: {
+      chapterId?: string;
+      concept: string;
+      category: ExpenseCategory;
+      registeredBy: string;
+      amount: number;
+      receiptUrl: string;
+      vendor: string;
+      date: string;
+      notes?: string;
+    }
+  ): Promise<ExpenseRecord> {
+    const dto = await apiRequest<ExpenseApiDto>(`/crm/projects/${projectId}/expenses`, {
+      method: 'POST',
+      requiresAuth: true,
+      body: input,
+    });
+    return mapExpense(dto);
+  },
+
+  async createChangeOrder(
+    projectId: string,
+    input: {
+      chapterId?: string;
+      title: string;
+      description: string;
+      costAmount: number;
+      saleAmount: number;
+      requestedBy: string;
+    }
+  ): Promise<ChangeOrder> {
+    const dto = await apiRequest<ChangeOrderApiDto>(`/crm/projects/${projectId}/change-orders`, {
+      method: 'POST',
+      requiresAuth: true,
+      body: input,
+    });
+    return mapChangeOrder(dto);
+  },
+
+  async approveChangeOrder(
+    projectId: string,
+    changeOrderId: string,
+    clientSignature?: string
+  ): Promise<ChangeOrder> {
+    const dto = await apiRequest<ChangeOrderApiDto>(
+      `/crm/projects/${projectId}/change-orders/${changeOrderId}/approve`,
+      {
+        method: 'POST',
+        requiresAuth: true,
+        body: clientSignature ? { clientSignature } : {},
+      }
+    );
+    return mapChangeOrder(dto);
+  },
+};

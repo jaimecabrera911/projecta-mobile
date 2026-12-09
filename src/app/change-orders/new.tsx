@@ -7,7 +7,6 @@ import {
   ScrollView,
   TouchableOpacity,
   StyleSheet,
-  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography } from '@/theme/tokens';
@@ -22,48 +21,58 @@ import { safeBack } from '@/lib/navigation';
 export default function NewChangeOrderModal() {
   const { activeProjectId, getActiveProject } = useProjectStore();
   const activeProject = getActiveProject();
-  const { chapters, addChangeOrder } = useCostingStore();
+  const { chapters, createChangeOrderRemote } = useCostingStore();
   const { roleConfig } = useRoleStore();
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [chapterId, setChapterId] = useState(chapters[0]?.chapter_id || 'ch_01');
+  const [chapterId, setChapterId] = useState(chapters[0]?.chapter_id || '');
   const [costAmount, setCostAmount] = useState('');
   const [saleAmount, setSaleAmount] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const chapterOptions = chapters.map((ch) => ({
     value: ch.chapter_id,
     label: ch.name,
   }));
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    if (!activeProjectId) {
+      setFormError('Selecciona o crea una obra antes de crear una orden de cambio.');
+      return;
+    }
     if (!title.trim()) {
-      Alert.alert('Falta título', 'Describe el trabajo o cambio adicional solicitado.');
+      setFormError('Describe el trabajo o cambio adicional solicitado.');
       return;
     }
     const cost = parseInt(costAmount.replace(/[^0-9]/g, ''), 10) || 0;
     const sale = parseInt(saleAmount.replace(/[^0-9]/g, ''), 10) || 0;
 
     if (sale <= 0) {
-      Alert.alert('Precio al cliente inválido', 'Ingresa el valor a cobrar al cliente.');
+      setFormError('Ingresa el valor a cobrar al cliente (mayor a cero).');
       return;
     }
 
-    addChangeOrder({
-      project_id: activeProjectId,
-      chapter_id: chapterId,
-      title: title.trim(),
-      description: description.trim() || 'Modificación o adicional solicitado por el cliente en obra.',
-      cost_amount: cost,
-      sale_amount: sale,
-      requested_by: roleConfig.name,
-    });
-
-    Alert.alert(
-      'Orden de Cambio Creada',
-      'Queda en estado pendiente de firma. Envíala al cliente antes de ejecutar el trabajo para blindar su cobro.'
-    );
-    safeBack('/(tabs)/costing');
+    setIsSaving(true);
+    setFormError(null);
+    try {
+      await createChangeOrderRemote(activeProjectId, {
+        ...(chapterId ? { chapterId } : {}),
+        title: title.trim(),
+        description: description.trim() || 'Modificación o adicional solicitado por el cliente en obra.',
+        costAmount: cost,
+        saleAmount: sale,
+        requestedBy: roleConfig.name,
+      });
+      safeBack('/(tabs)/costing');
+    } catch (err) {
+      setFormError(
+        err instanceof Error ? err.message : 'No se pudo crear la orden de cambio.'
+      );
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -143,11 +152,20 @@ export default function NewChangeOrderModal() {
           </Text>
         </View>
 
+        {formError && (
+          <View style={styles.errorBanner} testID="change-order-form-error">
+            <Ionicons name="alert-circle" size={16} color={Colors.danger} />
+            <Text style={styles.errorBannerText}>{formError}</Text>
+          </View>
+        )}
+
         <Button
-          label="Crear Orden de Cambio"
+          label={isSaving ? 'Guardando...' : 'Crear Orden de Cambio'}
           variant="primary"
           size="lg"
           onPress={handleSave}
+          loading={isSaving}
+          testID="change-order-submit-btn"
           style={{ marginTop: Spacing.md }}
         />
       </ScrollView>
@@ -177,6 +195,20 @@ const styles = StyleSheet.create({
   subtitle: {
     ...Typography.caption,
     color: Colors.textMuted,
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    backgroundColor: Colors.dangerLight,
+    padding: Spacing.sm,
+    borderRadius: Radii.sm,
+    marginTop: Spacing.sm,
+  },
+  errorBannerText: {
+    ...Typography.caption,
+    color: Colors.danger,
+    flex: 1,
   },
   closeBtn: {
     padding: 4,

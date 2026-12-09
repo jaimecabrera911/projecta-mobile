@@ -8,7 +8,6 @@ import {
   TouchableOpacity,
   StyleSheet,
   Image,
-  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography } from '@/theme/tokens';
@@ -24,16 +23,18 @@ import { safeBack } from '@/lib/navigation';
 export default function NewExpenseModal() {
   const { activeProjectId, getActiveProject } = useProjectStore();
   const activeProject = getActiveProject();
-  const { chapters, addExpense } = useCostingStore();
+  const { chapters, createExpenseRemote } = useCostingStore();
   const { roleConfig } = useRoleStore();
 
   const [category, setCategory] = useState<ExpenseCategory>('material');
-  const [selectedChapterId, setSelectedChapterId] = useState(chapters[0]?.chapter_id || 'ch_01');
+  const [selectedChapterId, setSelectedChapterId] = useState(chapters[0]?.chapter_id || '');
   const [amount, setAmount] = useState('');
   const [concept, setConcept] = useState('');
   const [vendor, setVendor] = useState('');
   const [receiptPhoto, setReceiptPhoto] = useState<string | null>(null);
   const [isCapturing, setIsCapturing] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const categoryOptions: { value: ExpenseCategory; label: string }[] = [
     { value: 'material', label: 'Material' },
@@ -57,41 +58,52 @@ export default function NewExpenseModal() {
     }
   };
 
-  const handleSaveExpense = () => {
+  const handleSaveExpense = async () => {
+    if (!activeProjectId) {
+      setFormError('Selecciona o crea una obra antes de registrar un gasto.');
+      return;
+    }
+
     // Validación de RN-003: Soporte Fotográfico Obligatorio de Gasto
     if (!receiptPhoto) {
-      Alert.alert(
-        'Foto requerida (RN-003)',
-        'Es obligatorio adjuntar la fotografía del comprobante o factura para auditar el gasto de obra.'
+      setFormError(
+        'Foto requerida (RN-003): Es obligatorio adjuntar la fotografía del comprobante o factura.'
       );
       return;
     }
 
     const cleanAmount = parseInt(amount.replace(/[^0-9]/g, ''), 10);
     if (!cleanAmount || cleanAmount <= 0) {
-      Alert.alert('Monto inválido', 'Por favor ingresa un monto mayor a cero.');
+      setFormError('Ingresa un monto válido mayor a cero.');
       return;
     }
 
     if (!concept.trim()) {
-      Alert.alert('Concepto requerido', 'Indica qué insumo o servicio se pagó.');
+      setFormError('Indica qué insumo o servicio se pagó.');
       return;
     }
 
-    addExpense({
-      project_id: activeProjectId,
-      chapter_id: selectedChapterId,
-      concept: concept.trim(),
-      category,
-      registered_by: roleConfig.name,
-      amount: cleanAmount,
-      receipt_url: receiptPhoto,
-      vendor: vendor.trim() || 'Proveedor Local',
-      date: new Date().toISOString().split('T')[0],
-    });
-
-    Alert.alert('Éxito', 'Gasto registrado e imputado a la sección correctamente.');
-    safeBack('/(tabs)/costing');
+    setIsSaving(true);
+    setFormError(null);
+    try {
+      await createExpenseRemote(activeProjectId, {
+        ...(selectedChapterId ? { chapterId: selectedChapterId } : {}),
+        concept: concept.trim(),
+        category,
+        registeredBy: roleConfig.name,
+        amount: cleanAmount,
+        receiptUrl: receiptPhoto,
+        vendor: vendor.trim() || 'Proveedor Local',
+        date: new Date().toISOString().split('T')[0],
+      });
+      safeBack('/(tabs)/costing');
+    } catch (err) {
+      setFormError(
+        err instanceof Error ? err.message : 'No se pudo registrar el gasto en el servidor.'
+      );
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -194,13 +206,21 @@ export default function NewExpenseModal() {
           scrollable
         />
 
+        {formError && (
+          <View style={styles.errorBanner} testID="expense-form-error">
+            <Ionicons name="alert-circle" size={16} color={Colors.danger} />
+            <Text style={styles.errorBannerText}>{formError}</Text>
+          </View>
+        )}
+
         {/* Botón Guardar */}
         <Button
-          label="Imputar Gasto a Obra"
+          label={isSaving ? 'Guardando...' : 'Imputar Gasto a Obra'}
           variant="primary"
           size="lg"
           onPress={handleSaveExpense}
-          loading={isCapturing}
+          loading={isCapturing || isSaving}
+          testID="expense-submit-btn"
           style={styles.saveBtn}
         />
       </ScrollView>
@@ -240,6 +260,20 @@ const styles = StyleSheet.create({
   content: {
     padding: Spacing.lg,
     paddingBottom: 40,
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    backgroundColor: Colors.dangerLight,
+    padding: Spacing.sm,
+    borderRadius: Radii.sm,
+    marginTop: Spacing.sm,
+  },
+  errorBannerText: {
+    ...Typography.caption,
+    color: Colors.danger,
+    flex: 1,
   },
   receiptContainer: {
     marginBottom: Spacing.md,

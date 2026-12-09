@@ -4,6 +4,8 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { round2 } from '@/lib/budget-math';
+import { costingApi } from '@/lib/costing-api';
+import { UUID_REGEX } from '@/lib/uuid';
 
 export type ExpenseCategory = 'material' | 'labor' | 'equipment' | 'subcontract';
 
@@ -146,6 +148,36 @@ interface CostingState {
   chapters: CostingChapter[];
   expenses: ExpenseRecord[];
   changeOrders: ChangeOrder[];
+  isLoading: boolean;
+  error: string | null;
+  fetchProjectCosting: (projectId: string) => Promise<void>;
+  createChapterRemote: (projectId: string, input: { name: string; baseCost: number }) => Promise<CostingChapter>;
+  createExpenseRemote: (
+    projectId: string,
+    input: {
+      chapterId?: string;
+      concept: string;
+      category: ExpenseCategory;
+      registeredBy: string;
+      amount: number;
+      receiptUrl: string;
+      vendor: string;
+      date: string;
+      notes?: string;
+    }
+  ) => Promise<ExpenseRecord>;
+  createChangeOrderRemote: (
+    projectId: string,
+    input: {
+      chapterId?: string;
+      title: string;
+      description: string;
+      costAmount: number;
+      saleAmount: number;
+      requestedBy: string;
+    }
+  ) => Promise<ChangeOrder>;
+  approveChangeOrderRemote: (projectId: string, changeOrderId: string, clientSignature?: string) => Promise<void>;
   addExpense: (expense: Omit<ExpenseRecord, 'id' | 'created_at'>) => ExpenseRecord;
   addChangeOrder: (changeOrder: Omit<ChangeOrder, 'id' | 'created_at' | 'status'>) => ChangeOrder;
   approveChangeOrder: (id: string, clientSignature?: string) => void;
@@ -155,15 +187,57 @@ interface CostingState {
     remaining: number;
     utilizationPct: number;
   };
+  clearCosting: () => void;
   resetCosting: () => void;
 }
 
 export const useCostingStore = create<CostingState>()(
   persist(
     (set, get) => ({
-      chapters: INITIAL_CHAPTERS,
-      expenses: INITIAL_EXPENSES,
-      changeOrders: INITIAL_CHANGE_ORDERS,
+      chapters: [],
+      expenses: [],
+      changeOrders: [],
+      isLoading: false,
+      error: null,
+      fetchProjectCosting: async (projectId) => {
+        if (!projectId || !UUID_REGEX.test(projectId)) {
+          set({ chapters: [], expenses: [], changeOrders: [], isLoading: false, error: null });
+          return;
+        }
+        set({ isLoading: true, error: null });
+        try {
+          const data = await costingApi.getProjectCosting(projectId);
+          set({
+            chapters: data.chapters,
+            expenses: data.expenses,
+            changeOrders: data.changeOrders,
+            isLoading: false,
+          });
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'No se pudo cargar el control de costos';
+          set({ isLoading: false, error: msg });
+        }
+      },
+      createChapterRemote: async (projectId, input) => {
+        const ch = await costingApi.createChapter(projectId, input);
+        await get().fetchProjectCosting(projectId);
+        return ch;
+      },
+      createExpenseRemote: async (projectId, input) => {
+        const exp = await costingApi.createExpense(projectId, input);
+        await get().fetchProjectCosting(projectId);
+        return exp;
+      },
+      createChangeOrderRemote: async (projectId, input) => {
+        const co = await costingApi.createChangeOrder(projectId, input);
+        await get().fetchProjectCosting(projectId);
+        return co;
+      },
+      approveChangeOrderRemote: async (projectId, changeOrderId, clientSignature) => {
+        await costingApi.approveChangeOrder(projectId, changeOrderId, clientSignature);
+        await get().fetchProjectCosting(projectId);
+      },
+      clearCosting: () => set({ chapters: [], expenses: [], changeOrders: [], error: null }),
       addExpense: (data) => {
         const newExpense: ExpenseRecord = {
           ...data,
@@ -253,9 +327,10 @@ export const useCostingStore = create<CostingState>()(
       },
       resetCosting: () =>
         set({
-          chapters: INITIAL_CHAPTERS,
-          expenses: INITIAL_EXPENSES,
-          changeOrders: INITIAL_CHANGE_ORDERS,
+          chapters: [],
+          expenses: [],
+          changeOrders: [],
+          error: null,
         }),
     }),
     {

@@ -91,7 +91,7 @@ export function BudgetChaptersAccordion({
               testID={`item-move-up-${item.id}`}
               accessibilityLabel={`Subir ítem ${item.description}`}
             >
-              <Ionicons name="arrow-up" size={15} color={Colors.textMuted} />
+              <Ionicons name="chevron-up" size={15} color={Colors.textMuted} />
             </TouchableOpacity>
             <TouchableOpacity
               onPress={() => onMoveItem(chapterId, item.id, 'down')}
@@ -255,7 +255,7 @@ export function BudgetChaptersAccordion({
                     showsHorizontalScrollIndicator={false}
                     contentContainerStyle={styles.tableScrollContent}
                   >
-                    <View style={[styles.table, { width: tableWidth }]}>
+                    <View style={[styles.table, { minWidth: tableWidth }]}>
                       <View style={styles.tableHeadRow}>
                         <Text style={[styles.headCell, styles.colDesc]}>Ítem y Especificación</Text>
                         <Text style={[styles.headCell, styles.colQty]}>Cantidad</Text>
@@ -553,10 +553,11 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
   },
   tableScrollContent: {
+    flexGrow: 1,
     paddingBottom: 2,
   },
   table: {
-    minWidth: '100%',
+    width: '100%',
   },
   tableHeadRow: {
     flexDirection: 'row',
@@ -585,7 +586,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.sm,
   },
   colDesc: {
-    width: COL_DESC,
+    flex: 1,
+    minWidth: COL_DESC,
     paddingRight: Spacing.sm,
   },
   colQty: {
