@@ -17,6 +17,7 @@ import { Input, Button, SelectChip, Badge, Card, XStack } from '@/components/ui'
 import { useLeadStore, type Lead } from '@/stores/lead-store';
 import { useCrmStore, getCrmErrorMessage } from '@/stores/crm-store';
 import { useAuthStore } from '@/stores/auth-store';
+import { buildPublicQuoteLink } from '@/lib/api-config';
 
 interface PublicCaptureModalProps {
   visible: boolean;
@@ -39,7 +40,8 @@ export function PublicCaptureModal({
   const canCreateInCrm =
     hasPermission('crm.clients.manage') && hasPermission('crm.deals.manage');
 
-  const publicLink = 'https://obraflow.app/cotizar/constructora-bogota';
+  const defaultBranch = branches.find((b) => b.isDefault) ?? branches[0];
+  const publicLink = buildPublicQuoteLink(defaultBranch?.code);
 
   // State for simulated client web form
   const [showSimulator, setShowSimulator] = useState(false);

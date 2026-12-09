@@ -79,8 +79,8 @@ export default function TabDesignsScreen() {
       leadId: data.leadId || `lead_gen_${Date.now()}`,
       projectName: data.projectName,
       clientName: data.clientName,
-      clientPhone: data.clientPhone || '+57 300 000 0000',
-      clientAddress: data.clientAddress || 'Dirección de obra en Bogotá',
+      clientPhone: data.clientPhone || 'Sin registrar',
+      clientAddress: data.clientAddress || 'Dirección por confirmar',
     });
 
     setCreateModalVisible(false);

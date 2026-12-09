@@ -20,6 +20,7 @@ import { Input } from '@/components/ui/Input';
 import { useProjectStore } from '@/stores/project-store';
 import { useDailyLogStore } from '@/stores/daily-log-store';
 import { useCostingStore } from '@/stores/costing-store';
+import { useAuthStore } from '@/stores/auth-store';
 import { formatMoney } from '@/lib/budget-math';
 import { exportAccountStatementPdf } from '@/lib/pdf-service';
 import { safeBack } from '@/lib/navigation';
@@ -29,6 +30,7 @@ export default function ClientPortalScreen() {
   const { projects } = useProjectStore();
   const { logs } = useDailyLogStore();
   const { changeOrders, approveChangeOrder } = useCostingStore();
+  const activeTenantName = useAuthStore((s) => s.activeTenant?.name);
 
   const project = projects.find((p) => p.id === id) || projects[0];
 
@@ -82,7 +84,7 @@ export default function ClientPortalScreen() {
 
   const handleExportPdf = async () => {
     setIsExporting(true);
-    await exportAccountStatementPdf(project, payments);
+    await exportAccountStatementPdf(project, payments, activeTenantName);
     setIsExporting(false);
   };
 

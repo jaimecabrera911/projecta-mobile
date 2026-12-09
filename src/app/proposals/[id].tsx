@@ -19,8 +19,11 @@ import { Input } from '@/components/ui/Input';
 import { useBudgetStore } from '@/stores/budget-store';
 import { useProjectStore } from '@/stores/project-store';
 import { useAuthStore } from '@/stores/auth-store';
+import { useLeadStore } from '@/stores/lead-store';
+import { useCrmStore } from '@/stores/crm-store';
 import { formatMoney, calcTotals, calcTax } from '@/lib/budget-math';
 import { exportProposalPdf } from '@/lib/pdf-service';
+import { resolveCompanyIdentity } from '@/lib/company-config';
 import { safeBack } from '@/lib/navigation';
 
 export default function ProposalViewScreen() {
@@ -28,8 +31,10 @@ export default function ProposalViewScreen() {
   const { budgets, fetchBudgets, signBudget } = useBudgetStore();
   const { addProject, projects } = useProjectStore();
   const canViewQuotes = useAuthStore((s) => s.hasPermission('crm.quotes.view'));
+  const activeTenantName = useAuthStore((s) => s.activeTenant?.name);
 
   const budget = budgets.find((b) => b.id === id);
+  const companyIdentity = resolveCompanyIdentity(activeTenantName);
 
   useFocusEffect(
     useCallback(() => {
@@ -94,10 +99,28 @@ export default function ProposalViewScreen() {
     // RN-004 / RF-020: Conversión automática a Obra Activa
     const projectExists = projects.some((p) => p.budget_id === budget.id);
     if (!projectExists) {
+      // La dirección de la obra proviene del prospecto/cliente asociado al
+      // presupuesto; no se fija una ubicación por defecto.
+      const lead = budget.lead_id
+        ? useLeadStore.getState().leads.find((l) => l.id === budget.lead_id)
+        : undefined;
+      const client = useCrmStore
+        .getState()
+        .clients.find((c) => c.id === lead?.clientId);
+
+      const projectAddress = [
+        client?.address,
+        client?.city,
+        lead?.address,
+      ]
+        .filter(Boolean)
+        .join(', ')
+        .trim();
+
       addProject({
         budget_id: budget.id,
         name: budget.title,
-        address: 'Bogotá, Colombia',
+        address: projectAddress || 'Dirección por confirmar',
         client_name: budget.client_name,
         status: 'active',
         total_contract_value: taxCalculations.grandTotal,
@@ -137,7 +160,8 @@ export default function ProposalViewScreen() {
           </View>
           <Text style={styles.coverTitle}>{budget.title}</Text>
           <Text style={styles.coverSubtitle}>
-            Contratista General: ObraFlow Constructores SAS · NIT 901.458.293-1
+            Contratista General: {companyIdentity.name}
+            {companyIdentity.taxId ? ` · NIT ${companyIdentity.taxId}` : ''}
           </Text>
           <Text style={styles.coverDate}>
             Fecha de emisión: {new Date(budget.created_at).toLocaleDateString('es-CO')}
@@ -206,7 +230,7 @@ export default function ProposalViewScreen() {
           label="Descargar Propuesta Comercial (PDF Formal)"
           variant="outline"
           icon={<Ionicons name="download-outline" size={18} color={Colors.secondary} />}
-          onPress={() => exportProposalPdf(budget)}
+          onPress={() => exportProposalPdf(budget, activeTenantName)}
           style={{ marginBottom: Spacing.md }}
         />
 

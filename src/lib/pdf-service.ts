@@ -3,10 +3,21 @@
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { formatMoney, calcTax, calcTotals } from './budget-math';
+import { resolveCompanyIdentity } from './company-config';
 import type { Budget } from '@/stores/budget-store';
 import type { Project } from '@/stores/project-store';
 
-export async function exportProposalPdf(budget: Budget): Promise<string | null> {
+function companyFooterLine(identity: ReturnType<typeof resolveCompanyIdentity>): string {
+  return identity.taxId
+    ? `${identity.tagline} · NIT ${identity.taxId}`
+    : identity.tagline;
+}
+
+export async function exportProposalPdf(
+  budget: Budget,
+  tenantName?: string | null
+): Promise<string | null> {
+  const company = resolveCompanyIdentity(tenantName);
   const allItems = budget.chapters.flatMap((c) => c.items);
   const lineTotals = calcTotals(allItems);
   const tax = calcTax({
@@ -80,8 +91,8 @@ export async function exportProposalPdf(budget: Budget): Promise<string | null> 
       <body>
         <div class="header">
           <div>
-            <div class="logo-text">ObraFlow Constructores SAS</div>
-            <div class="logo-sub">Plataforma de Presupuestos y Gestión de Obra · NIT 901.458.293-1</div>
+            <div class="logo-text">${company.name}</div>
+            <div class="logo-sub">${companyFooterLine(company)}</div>
           </div>
           <div style="text-align: right;">
             <div style="font-weight: 700; font-size: 14px; color: #EA580C;">PROPUESTA COMERCIAL</div>
@@ -168,8 +179,10 @@ export async function exportProposalPdf(budget: Budget): Promise<string | null> 
 
 export async function exportAccountStatementPdf(
   project: Project,
-  payments: { id: string; date: string; amount: number; method: string }[]
+  payments: { id: string; date: string; amount: number; method: string }[],
+  tenantName?: string | null
 ): Promise<string | null> {
+  const company = resolveCompanyIdentity(tenantName);
   const totalPaid = payments.reduce((acc, p) => acc + p.amount, 0);
   const remaining = project.total_contract_value - totalPaid;
 
@@ -200,7 +213,7 @@ export async function exportAccountStatementPdf(
       <body>
         <div class="header">
           <div>
-            <div style="font-size: 22px; font-weight: 800; color: #0F172A;">ObraFlow Constructores SAS</div>
+            <div style="font-size: 22px; font-weight: 800; color: #0F172A;">${company.name}</div>
             <div style="font-size: 11px; color: #64748B;">Estado de Cuenta Oficial de Obra</div>
           </div>
           <div style="text-align: right;">

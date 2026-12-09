@@ -127,7 +127,9 @@ npx expo install --fix      # Corrige automáticamente versiones incompatibles d
 ## 6. Autenticación, API Backend y Protección del Dashboard
 
 ### Conexión con ObraFlow API (OpenAPI v1)
-- **URL Base:** `http://localhost:3000/api/v1` (configurable mediante la variable de entorno `EXPO_PUBLIC_API_URL`, sin barra final).
+- **URL Base:** resuelta en `src/lib/api-config.ts` (exporta `API_BASE_URL`, re-exportado por `src/lib/api-client.ts`). Prioridad: `EXPO_PUBLIC_API_URL` (variable de entorno, ver `.env.example`) → host LAN del servidor de desarrollo de Expo (Expo Go) → fallback por plataforma (`http://10.0.2.2:3000/api/v1` en emulador Android, `http://localhost:3000/api/v1` en iOS simulator/web). Siempre sin barra final.
+- **Configuración por entorno:** todas las variables `EXPO_PUBLIC_*` del bundle cliente están declaradas en `.env.example` (copiar a `.env`, ignorado por git). `src/lib/api-config.ts` (URL de API y de sitio web público) y `src/lib/company-config.ts` (identidad del emisor en documentos formales) son los únicos puntos de resolución; no se hardcodean dominios, teléfonos ni NIT en componentes.
+- **Identidad del emisor:** `resolveCompanyIdentity(tenantName)` en `src/lib/company-config.ts` usa la razón social del tenant activo; el NIT de la plataforma solo se muestra si el emisor es la propia plataforma.
 - **Documentación Swagger / OpenAPI:** `http://localhost:3000/api/v1/docs#/` (esquema JSON en `http://localhost:3000/api/v1/docs-json`).
 - **Esquema de Autenticación:** JWT Bearer (`Authorization: Bearer <accessToken>`) multi-tenant con `refreshToken` rotativo por familia de sesión.
 - **Formato Estándar de Errores:** Todas las respuestas de error del backend siguen el contrato `{ statusCode, error, message, details? }` con códigos estables:

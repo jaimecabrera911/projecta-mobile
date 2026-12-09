@@ -52,7 +52,7 @@ export default function CostingScreen() {
             {activeProject ? activeProject.name : 'Obra en Ejecución'}
           </Text>
           <Text style={styles.projectBannerAddress}>
-            {activeProject ? activeProject.address : 'Bogotá, Colombia'}
+            {activeProject ? activeProject.address : 'Dirección por confirmar'}
           </Text>
         </View>
 

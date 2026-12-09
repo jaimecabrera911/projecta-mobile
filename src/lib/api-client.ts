@@ -1,8 +1,9 @@
 // src/lib/api-client.ts
 // Cliente HTTP centralizado para ObraFlow API (/api/v1) con manejo de errores estandarizados y refresh JWT deduplicado.
 
-export const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, '') || 'http://localhost:3000/api/v1';
+import { API_BASE_URL } from './api-config';
+
+export { API_BASE_URL };
 
 export interface ApiErrorDetail {
   message: string;

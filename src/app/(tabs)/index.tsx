@@ -168,8 +168,8 @@ export default function CRMScreen() {
       leadId: data.leadId || designModalLead?.id || `lead_gen_${Date.now()}`,
       projectName: data.projectName,
       clientName: data.clientName,
-      clientPhone: data.clientPhone || '+57 300 000 0000',
-      clientAddress: data.clientAddress || 'Dirección por definir en visita',
+      clientPhone: data.clientPhone || 'Sin registrar',
+      clientAddress: data.clientAddress || 'Dirección por confirmar',
     });
     setDesignModalLead(null);
     showToast(`Proyecto de diseño "${created.projectName}" creado`, 'success');
