@@ -4,10 +4,39 @@ import { apiRequest } from './api-client';
 import type {
   Budget,
   BudgetChapter,
+  BudgetItem,
   BudgetSignature,
   BudgetStatus,
 } from '@/stores/budget-store';
 import type { TaxScheme } from './budget-math';
+
+// El backend persiste capítulos y partidas como JSON y puede devolverlos en camelCase
+// (orderIndex, chapterId, unitCostInternal, marginPercentage) o en snake_case según
+// el origen. Se normalizan ambas variantes al modelo interno del store.
+interface BudgetItemApiDto {
+  id: string;
+  chapter_id?: string;
+  chapterId?: string;
+  catalog_item_id?: string;
+  catalogItemId?: string;
+  code?: string;
+  description: string;
+  category: BudgetItem['category'];
+  unit: string;
+  quantity: number;
+  unit_cost_internal?: number;
+  unitCostInternal?: number;
+  margin_percentage?: number;
+  marginPercentage?: number;
+}
+
+interface BudgetChapterApiDto {
+  id: string;
+  order_index?: number;
+  orderIndex?: number;
+  name: string;
+  items?: BudgetItemApiDto[];
+}
 
 interface BudgetApiDto {
   id: string;
@@ -24,11 +53,40 @@ interface BudgetApiDto {
   vatPercentage: number;
   sellerCommissionPercentage: number;
   sellerName?: string;
-  chapters: BudgetChapter[];
+  chapters: (BudgetChapterApiDto | BudgetChapter)[];
   signature?: BudgetSignature;
   createdAt: string;
   updatedAt: string;
 }
+
+function fromItemDto(dto: BudgetItemApiDto | BudgetItem): BudgetItem {
+  const raw = dto as BudgetItemApiDto;
+  return {
+    id: raw.id,
+    chapter_id: raw.chapter_id ?? raw.chapterId ?? '',
+    ...(raw.catalog_item_id ?? raw.catalogItemId
+      ? { catalog_item_id: raw.catalog_item_id ?? raw.catalogItemId }
+      : {}),
+    ...(raw.code ? { code: raw.code } : {}),
+    description: raw.description,
+    category: raw.category,
+    unit: raw.unit,
+    quantity: Number(raw.quantity) || 0,
+    unit_cost_internal: Number(raw.unit_cost_internal ?? raw.unitCostInternal) || 0,
+    margin_percentage: Number(raw.margin_percentage ?? raw.marginPercentage) || 0,
+  };
+}
+
+function fromChapterDto(dto: BudgetChapterApiDto | BudgetChapter): BudgetChapter {
+  const raw = dto as BudgetChapterApiDto;
+  return {
+    id: raw.id,
+    order_index: Number(raw.order_index ?? raw.orderIndex) || 0,
+    name: raw.name,
+    items: (raw.items || []).map(fromItemDto),
+  };
+}
+
 
 interface SaveBudgetApiPayload {
   id?: string;
@@ -44,7 +102,23 @@ interface SaveBudgetApiPayload {
   vatPercentage: number;
   sellerCommissionPercentage: number;
   sellerName?: string;
-  chapters: BudgetChapter[];
+  chapters: {
+    id: string;
+    orderIndex: number;
+    name: string;
+    items: {
+      id: string;
+      chapterId: string;
+      catalogItemId?: string;
+      code?: string;
+      description: string;
+      category: BudgetItem['category'];
+      unit: string;
+      quantity: number;
+      unitCostInternal: number;
+      marginPercentage: number;
+    }[];
+  }[];
   signature?: BudgetSignature;
 }
 
@@ -63,7 +137,7 @@ function fromDto(dto: BudgetApiDto): Budget {
     vat_percentage: dto.vatPercentage,
     seller_commission_percentage: dto.sellerCommissionPercentage,
     seller_name: dto.sellerName,
-    chapters: dto.chapters || [],
+    chapters: (dto.chapters || []).map(fromChapterDto),
     created_at: dto.createdAt,
     updated_at: dto.updatedAt,
     signature: dto.signature,
@@ -85,7 +159,23 @@ function toPayload(budget: Budget, includeId: boolean): SaveBudgetApiPayload {
     vatPercentage: budget.vat_percentage,
     sellerCommissionPercentage: budget.seller_commission_percentage,
     ...(budget.seller_name ? { sellerName: budget.seller_name } : {}),
-    chapters: budget.chapters,
+    chapters: budget.chapters.map((chapter) => ({
+      id: chapter.id,
+      orderIndex: chapter.order_index,
+      name: chapter.name,
+      items: chapter.items.map((item) => ({
+        id: item.id,
+        chapterId: item.chapter_id,
+        ...(item.catalog_item_id ? { catalogItemId: item.catalog_item_id } : {}),
+        ...(item.code ? { code: item.code } : {}),
+        description: item.description,
+        category: item.category,
+        unit: item.unit,
+        quantity: item.quantity,
+        unitCostInternal: item.unit_cost_internal,
+        marginPercentage: item.margin_percentage,
+      })),
+    })),
     ...(budget.signature ? { signature: budget.signature } : {}),
   };
 }

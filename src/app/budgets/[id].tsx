@@ -1,15 +1,20 @@
 // src/app/budgets/[id].tsx
 // Editor de Presupuestos de ObraFlow: Capítulos, Partidas del Catálogo y Motor IVA / AIU.
+// Layout responsive: en pantallas anchas (tablet / web) se divide en dos columnas
+// (esquema fiscal + capítulos a la izquierda, resumen financiero a la derecha).
 import { AddPartidaModal } from '@/components/budgets/AddPartidaModal';
+import { BudgetChaptersAccordion } from '@/components/budgets/BudgetChaptersAccordion';
+import { BudgetCostDistribution } from '@/components/budgets/BudgetCostDistribution';
+import { BudgetFinancialSummary } from '@/components/budgets/BudgetFinancialSummary';
+import { BudgetFiscalSchemeCard } from '@/components/budgets/BudgetFiscalSchemeCard';
 import { EditPartidaModal } from '@/components/budgets/EditPartidaModal';
 import { GlobalMarginModal } from '@/components/budgets/GlobalMarginModal';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
-import { SelectChip } from '@/components/ui/SelectChip';
 import { Toast } from '@/components/ui/Toast';
-import { calcTax, calcTotals, formatMoney, type TaxScheme } from '@/lib/budget-math';
+import { calcTax, calcTotals, type TaxScheme } from '@/lib/budget-math';
+import { exportProposalPdf } from '@/lib/pdf-service';
 import { safeBack } from '@/lib/navigation';
 import { useBudgetStore, type BudgetItem } from '@/stores/budget-store';
 import { useCatalogStore } from '@/stores/catalog-store';
@@ -18,18 +23,23 @@ import { useAuthStore } from '@/stores/auth-store';
 import { Colors, Radii, Spacing, Typography } from '@/theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
-    Modal,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
 } from 'react-native';
+
+const WIDE_BREAKPOINT = 900;
 
 export default function BudgetEditorScreen() {
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const isWide = width >= WIDE_BREAKPOINT;
   const { id } = useLocalSearchParams<{ id: string }>();
   const {
     budgets,
@@ -48,8 +58,10 @@ export default function BudgetEditorScreen() {
     setGlobalMargin,
   } = useBudgetStore();
   const fetchCatalog = useCatalogStore((s) => s.fetchCatalog);
+  const catalogItems = useCatalogStore((s) => s.items);
   const { roleConfig } = useRoleStore();
   const canViewQuotes = useAuthStore((s) => s.hasPermission('crm.quotes.view'));
+  const activeTenantName = useAuthStore((s) => s.activeTenant?.name);
 
   const budgetItem = budgets.find((b) => b.id === id);
   const templateItem = templates.find((t) => t.id === id);
@@ -66,22 +78,26 @@ export default function BudgetEditorScreen() {
     }, [budgetItem, templateItem, canViewQuotes, fetchBudgets, fetchCatalog])
   );
 
-  const budget = budgetItem || (templateItem ? {
-    id: templateItem.id,
-    lead_id: undefined,
-    client_name: `Plantilla Base (${templateItem.project_type})`,
-    title: templateItem.name,
-    version: 1,
-    status: 'draft' as const,
-    tax_scheme: templateItem.tax_scheme,
-    admin_percentage: templateItem.admin_percentage,
-    contingency_percentage: templateItem.contingency_percentage,
-    utility_percentage: templateItem.utility_percentage,
-    vat_percentage: templateItem.vat_percentage,
-    seller_commission_percentage: templateItem.seller_commission_percentage,
-    chapters: templateItem.chapters,
-    created_at: templateItem.created_at,
-  } : undefined);
+  const budget = useMemo(() => {
+    if (budgetItem) return budgetItem;
+    if (!templateItem) return undefined;
+    return {
+      id: templateItem.id,
+      lead_id: undefined,
+      client_name: `Plantilla Base (${templateItem.project_type})`,
+      title: templateItem.name,
+      version: 1,
+      status: 'draft' as const,
+      tax_scheme: templateItem.tax_scheme,
+      admin_percentage: templateItem.admin_percentage,
+      contingency_percentage: templateItem.contingency_percentage,
+      utility_percentage: templateItem.utility_percentage,
+      vat_percentage: templateItem.vat_percentage,
+      seller_commission_percentage: templateItem.seller_commission_percentage,
+      chapters: templateItem.chapters,
+      created_at: templateItem.created_at,
+    };
+  }, [budgetItem, templateItem]);
 
   // Estados de Partidas
   const [modalAddItemVisible, setModalAddItemVisible] = useState(false);
@@ -108,6 +124,10 @@ export default function BudgetEditorScreen() {
     chapterName: string;
   } | null>(null);
 
+  // Capítulos desplegados (acordeón). `null` = todavía sin interacción, en cuyo caso
+  // se muestra desplegada la primera sección una vez que el presupuesto carga.
+  const [expandedChapterIds, setExpandedChapterIds] = useState<string[] | null>(null);
+
   // Toast feedback
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
@@ -133,6 +153,35 @@ export default function BudgetEditorScreen() {
     showToast('Ítem actualizado correctamente', 'success');
   };
 
+  const allItems = useMemo(
+    () => (budget ? budget.chapters.flatMap((c) => c.items) : []),
+    [budget]
+  );
+  const lineTotals = useMemo(() => calcTotals(allItems), [allItems]);
+  const taxCalculations = useMemo(
+    () =>
+      calcTax({
+        taxScheme: budget?.tax_scheme ?? 'aiu',
+        directCost: lineTotals.directCost,
+        saleSubtotal: lineTotals.saleTotal,
+        adminPercentage: budget?.admin_percentage ?? 0,
+        contingencyPercentage: budget?.contingency_percentage ?? 0,
+        utilityPercentage: budget?.utility_percentage ?? 0,
+        vatPercentage: budget?.vat_percentage ?? 0,
+        commissionPercentage: budget?.seller_commission_percentage ?? 0,
+      }),
+    [budget, lineTotals]
+  );
+
+  const toggleChapter = (chapterId: string) => {
+    setExpandedChapterIds((prev) => {
+      const current = prev ?? (budget?.chapters[0] ? [budget.chapters[0].id] : []);
+      return current.includes(chapterId)
+        ? current.filter((c) => c !== chapterId)
+        : [...current, chapterId];
+    });
+  };
+
   if (!budget) {
     return (
       <View style={styles.notFoundContainer}>
@@ -142,26 +191,7 @@ export default function BudgetEditorScreen() {
     );
   }
 
-  const allItems = budget.chapters.flatMap((c) => c.items);
-  const lineTotals = calcTotals(allItems);
-  const taxCalculations = calcTax({
-    taxScheme: budget.tax_scheme,
-    directCost: lineTotals.directCost,
-    saleSubtotal: lineTotals.saleTotal,
-    adminPercentage: budget.admin_percentage,
-    contingencyPercentage: budget.contingency_percentage,
-    utilityPercentage: budget.utility_percentage,
-    vatPercentage: budget.vat_percentage,
-    commissionPercentage: budget.seller_commission_percentage,
-  });
-
   const targetChapter = budget.chapters.find((c) => c.id === targetChapterId);
-
-  const taxSchemeOptions: { value: TaxScheme; label: string }[] = [
-    { value: 'aiu', label: 'Esquema AIU' },
-    { value: 'iva', label: 'Régimen IVA General' },
-    { value: 'exempt', label: 'Sin Impuestos (0% / Exento)' },
-  ];
 
   const handleAddPartida = (partidaData: {
     code?: string;
@@ -176,6 +206,20 @@ export default function BudgetEditorScreen() {
     addItemToChapter(budget.id, targetChapterId, partidaData);
     setModalAddItemVisible(false);
     showToast(`Ítem "${partidaData.description}" agregado`, 'success');
+  };
+
+  const handleDuplicateItem = (item: BudgetItem, chapterId: string) => {
+    addItemToChapter(budget.id, chapterId, {
+      ...(item.code ? { code: item.code } : {}),
+      ...(item.catalog_item_id ? { catalog_item_id: item.catalog_item_id } : {}),
+      description: item.description,
+      unit: item.unit,
+      quantity: item.quantity,
+      unit_cost_internal: item.unit_cost_internal,
+      margin_percentage: item.margin_percentage,
+      category: item.category,
+    });
+    showToast(`Ítem "${item.description}" duplicado`, 'success');
   };
 
   const handleSaveChapterModal = () => {
@@ -199,6 +243,9 @@ export default function BudgetEditorScreen() {
 
   const handleRemoveChapter = (chapterId: string, chapterName: string) => {
     removeChapterFromBudget(budget.id, chapterId);
+    setExpandedChapterIds((prev) =>
+      (prev ?? []).filter((c) => c !== chapterId)
+    );
     showToast(`Sección "${chapterName}" eliminada`, 'info');
   };
 
@@ -244,6 +291,142 @@ export default function BudgetEditorScreen() {
     showToast('Parámetros tributarios actualizados', 'success');
   };
 
+  const openRenameChapterModal = (chapterId: string) => {
+    const chapter = budget.chapters.find((c) => c.id === chapterId);
+    setEditingChapterId(chapterId);
+    setNewChapterName(chapter?.name ?? '');
+    setNewChapterError('');
+    setModalAddChapterVisible(true);
+  };
+
+  const openAddChapterModal = () => {
+    setEditingChapterId(null);
+    setNewChapterName('');
+    setNewChapterError('');
+    setModalAddChapterVisible(true);
+  };
+
+  const openAddItemModal = (chapterId: string) => {
+    setTargetChapterId(chapterId);
+    setModalAddItemVisible(true);
+  };
+
+  const schemeLabel =
+    budget.tax_scheme === 'aiu'
+      ? 'Esquema AIU'
+      : budget.tax_scheme === 'iva'
+        ? 'Régimen IVA'
+        : 'Exento';
+
+  const fiscalSchemeCard = (
+    <BudgetFiscalSchemeCard
+      budget={budget}
+      taxCalculations={taxCalculations}
+      canEdit={roleConfig.canEditBudgets}
+      isWide={isWide}
+      onSelectScheme={(scheme: TaxScheme) => updateBudget(budget.id, { tax_scheme: scheme })}
+      onToggleTaxes={handleToggleTaxes}
+      onOpenTaxSettings={handleOpenTaxSettings}
+    />
+  );
+
+  const chaptersSection = (
+    <View style={styles.chaptersBlock}>
+      <View style={styles.chaptersHeaderRow}>
+        <View style={styles.chaptersHeaderTitles}>
+          <Text style={styles.chaptersSectionTitle}>Capítulos y partidas</Text>
+          <Text style={styles.chaptersSectionSubtitle}>
+            {budget.chapters.length} secciones · {allItems.length} ítems
+          </Text>
+        </View>
+        <View style={styles.chaptersHeaderActions}>
+          {roleConfig.canViewFinancialMargins && roleConfig.canEditBudgets && (
+            <TouchableOpacity
+              onPress={() => setGlobalMarginModalVisible(true)}
+              style={styles.globalMarginHeaderBtn}
+              testID="btn-global-margin"
+              accessibilityLabel="Fijar margen de utilidad global a todos los ítems"
+            >
+              <Ionicons name="trending-up" size={14} color={Colors.primary} />
+              <Text style={styles.globalMarginHeaderText}>Margen global</Text>
+            </TouchableOpacity>
+          )}
+
+          {roleConfig.canEditBudgets && (
+            <TouchableOpacity
+              onPress={openAddChapterModal}
+              style={styles.addChapterHeaderBtn}
+              testID="budget-add-chapter-btn"
+              accessibilityLabel="Agregar sección"
+            >
+              <Ionicons name="folder-open-outline" size={15} color={Colors.primary} />
+              <Text style={styles.addChapterHeaderText}>Sección</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      </View>
+
+      <BudgetChaptersAccordion
+        budget={budget}
+        expandedChapterIds={expandedChapterIds ?? (budget.chapters[0] ? [budget.chapters[0].id] : [])}
+        canEdit={roleConfig.canEditBudgets}
+        canViewFinancials={roleConfig.canViewFinancialMargins}
+        catalogItems={catalogItems}
+        onToggleChapter={toggleChapter}
+        onRenameChapter={openRenameChapterModal}
+        onAddItem={openAddItemModal}
+        onDeleteChapter={handleRemoveChapter}
+        onMoveChapter={(chapterId, direction) => moveChapter(budget.id, chapterId, direction)}
+        onEditItem={(item, chapterId, chapterName) =>
+          setEditingItemData({ item, chapterId, chapterName })
+        }
+        onDuplicateItem={handleDuplicateItem}
+        onDeleteItem={(chapterId, itemId) => removeItem(budget.id, chapterId, itemId)}
+        onMoveItem={(chapterId, itemId, direction) =>
+          moveItem(budget.id, chapterId, itemId, direction)
+        }
+      />
+    </View>
+  );
+
+  const leftColumn = (
+    <View style={styles.columnLeft}>
+      {fiscalSchemeCard}
+      {chaptersSection}
+    </View>
+  );
+
+  const rightColumn = (
+    <View style={[styles.columnRight, !isWide && styles.columnRightNarrow]}>
+      <BudgetFinancialSummary
+        taxCalculations={taxCalculations}
+        taxScheme={budget.tax_scheme}
+        vatPercentage={budget.vat_percentage}
+        itemCount={allItems.length}
+        chapterCount={budget.chapters.length}
+        canViewFinancials={roleConfig.canViewFinancialMargins}
+      />
+
+      {!isTemplate && budgetItem && (
+        <TouchableOpacity
+          onPress={() => exportProposalPdf(budgetItem, activeTenantName)}
+          style={styles.exportPdfBtn}
+          testID="budget-export-pdf-btn"
+          accessibilityLabel="Exportar presupuesto en PDF"
+        >
+          <Ionicons name="download-outline" size={16} color={Colors.textInverse} />
+          <Text style={styles.exportPdfText}>Exportar PDF</Text>
+        </TouchableOpacity>
+      )}
+
+      <BudgetCostDistribution
+        chapters={budget.chapters}
+        totalDirectCost={lineTotals.directCost}
+        canViewFinancials={roleConfig.canViewFinancialMargins}
+      />
+    </View>
+  );
+
   return (
     <View style={styles.container}>
       {/* Cabecera */}
@@ -252,43 +435,49 @@ export default function BudgetEditorScreen() {
           onPress={() => safeBack('/(tabs)/budgets')}
           style={styles.backBtn}
           testID="budget-back-btn"
+          accessibilityLabel="Volver a presupuestos"
         >
           <Ionicons name="arrow-back" size={24} color={Colors.text} />
         </TouchableOpacity>
-        <View style={{ flex: 1, marginRight: Spacing.xs }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            {isTemplate && <Badge label="Plantilla Maestra" variant="primary" />}
+
+        <View style={styles.headerTextWrap}>
+          <View style={styles.headerTitleRow}>
+            {isTemplate && <Badge label="Plantilla Maestra" variant="primary" size="sm" />}
             <Text style={styles.headerTitle} numberOfLines={1}>
               {budget.title}
             </Text>
           </View>
           <Text style={styles.headerSubtitle} numberOfLines={1}>
             {isTemplate
-              ? `Plantilla Base · ${templateItem?.project_type} · ${budget.tax_scheme.toUpperCase()}`
-              : `Cliente: ${budget.client_name} · v${budget.version}.0`}
+              ? `Plantilla Base · ${templateItem?.project_type}`
+              : `${budget.client_name} · v${budget.version}.0`}
           </Text>
         </View>
 
-        {!isTemplate && roleConfig.canEditBudgets && (
-          <TouchableOpacity
-            onPress={handleSaveAsTemplate}
-            style={styles.saveTemplateHeaderBtn}
-            testID="budget-save-template-header-btn"
-            accessibilityLabel="Guardar como plantilla"
-          >
-            <Ionicons name="copy-outline" size={15} color={Colors.secondary} />
-            <Text style={styles.saveTemplateHeaderBtnText}>Plantilla</Text>
-          </TouchableOpacity>
-        )}
+        <View style={styles.headerBadges}>
+          <Badge label={schemeLabel} variant="secondary" size="sm" />
+          {roleConfig.canEditBudgets && !isTemplate && (
+            <TouchableOpacity
+              onPress={handleSaveAsTemplate}
+              style={styles.saveTemplateHeaderBtn}
+              testID="budget-save-template-header-btn"
+              accessibilityLabel="Guardar como plantilla"
+            >
+              <Ionicons name="copy-outline" size={15} color={Colors.secondary} />
+              {isWide && <Text style={styles.saveTemplateHeaderBtnText}>Plantilla</Text>}
+            </TouchableOpacity>
+          )}
+        </View>
 
         {!isTemplate ? (
           <TouchableOpacity
             onPress={() => router.push(`/proposals/${budget.id}` as any)}
             style={styles.proposalHeaderBtn}
             testID="budget-proposal-header-btn"
+            accessibilityLabel="Ver propuesta comercial"
           >
             <Ionicons name="document-text" size={16} color={Colors.primary} />
-            <Text style={styles.proposalHeaderBtnText}>Propuesta</Text>
+            {isWide && <Text style={styles.proposalHeaderBtnText}>Propuesta</Text>}
           </TouchableOpacity>
         ) : (
           <TouchableOpacity
@@ -297,432 +486,28 @@ export default function BudgetEditorScreen() {
             testID="template-done-header-btn"
           >
             <Ionicons name="checkmark-done" size={16} color={Colors.primary} />
-            <Text style={styles.proposalHeaderBtnText}>Guardar</Text>
+            {isWide && <Text style={styles.proposalHeaderBtnText}>Guardar</Text>}
           </TouchableOpacity>
         )}
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        {/* Selector de Esquema Tributario (HU-07) */}
-        <Card style={styles.taxSchemeCard}>
-          <View style={styles.taxHeaderRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.taxSectionTitle}>Esquema Fiscal e Impuestos (HU-07)</Text>
-              <Text style={styles.taxSectionSubtitle}>
-                Alterna entre AIU, IVA general o desactiva impuestos según el tipo de cliente.
-              </Text>
-            </View>
-
-            {roleConfig.canEditBudgets && (
-              <TouchableOpacity
-                onPress={handleToggleTaxes}
-                style={[
-                  styles.taxToggleBtn,
-                  budget.tax_scheme === 'exempt'
-                    ? styles.taxToggleBtnActive
-                    : styles.taxToggleBtnDisabled,
-                ]}
-                testID="btn-toggle-taxes"
-                accessibilityLabel="Alternar activación de impuestos"
-              >
-                <Ionicons
-                  name={budget.tax_scheme === 'exempt' ? 'power' : 'checkmark-circle'}
-                  size={14}
-                  color={budget.tax_scheme === 'exempt' ? Colors.successDark : Colors.textMuted}
-                />
-                <Text
-                  style={[
-                    styles.taxToggleBtnText,
-                    budget.tax_scheme === 'exempt'
-                      ? styles.taxToggleBtnTextActive
-                      : styles.taxToggleBtnTextDisabled,
-                  ]}
-                >
-                  {budget.tax_scheme === 'exempt' ? 'Activar Impuestos' : 'Desactivar Impuestos'}
-                </Text>
-              </TouchableOpacity>
-            )}
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        testID="budget-editor-scroll"
+      >
+        {isWide ? (
+          <View style={styles.layoutWide}>
+            {leftColumn}
+            {rightColumn}
           </View>
-
-          <SelectChip
-            options={taxSchemeOptions}
-            selectedValue={budget.tax_scheme}
-            onSelect={(val) => updateBudget(budget.id, { tax_scheme: val as TaxScheme })}
-            scrollable={false}
-            containerStyle={{ marginVertical: Spacing.xs }}
-          />
-
-          {budget.tax_scheme === 'aiu' ? (
-            <View>
-              <View style={styles.aiuFieldsGrid}>
-                <View style={styles.aiuField}>
-                  <Text style={styles.aiuLabel}>% Admin</Text>
-                  <Text style={styles.aiuVal}>{budget.admin_percentage}%</Text>
-                </View>
-                <View style={styles.aiuField}>
-                  <Text style={styles.aiuLabel}>% Imprevistos</Text>
-                  <Text style={styles.aiuVal}>{budget.contingency_percentage}%</Text>
-                </View>
-                <View style={styles.aiuField}>
-                  <Text style={styles.aiuLabel}>% Utilidad</Text>
-                  <Text style={styles.aiuVal}>{budget.utility_percentage}%</Text>
-                </View>
-                <View style={styles.aiuField}>
-                  <Text style={styles.aiuLabel}>% IVA (s/ Util.)</Text>
-                  <Text style={styles.aiuVal}>{budget.vat_percentage}%</Text>
-                </View>
-              </View>
-
-              {roleConfig.canEditBudgets && (
-                <TouchableOpacity
-                  onPress={handleOpenTaxSettings}
-                  style={styles.adjustPercentagesBtn}
-                  testID="btn-config-aiu-pct"
-                >
-                  <Ionicons name="pencil" size={13} color={Colors.secondary} />
-                  <Text style={styles.adjustPercentagesText}>Configurar Porcentajes AIU / IVA</Text>
-                </TouchableOpacity>
-              )}
-
-              {/* Caja Didáctica Informativa (HU-07) */}
-              <View style={styles.didacticBox}>
-                <View style={styles.didacticHeader}>
-                  <Ionicons name="information-circle" size={16} color={Colors.primary} />
-                  <Text style={styles.didacticTitle}>
-                    Base Gravable Especial (Art. 462-1 E.T. Colombia)
-                  </Text>
-                </View>
-                <Text style={styles.didacticBody}>
-                  En contratos de construcción civil bajo esquema AIU, el IVA se liquida{' '}
-                  <Text style={{ fontWeight: '700' }}>única y exclusivamente sobre la Utilidad</Text>{' '}
-                  ({budget.utility_percentage}%), protegiendo al cliente de tributar sobre costo directo o materiales.
-                </Text>
-                <View style={styles.didacticMathRow}>
-                  <Text style={styles.didacticMathItem}>
-                    Base Utilidad: <Text style={{ fontWeight: '700' }}>{formatMoney(taxCalculations.utilityAmount)}</Text>
-                  </Text>
-                  <Text style={styles.didacticMathItem}>
-                    IVA {budget.vat_percentage}%: <Text style={{ fontWeight: '700', color: Colors.primaryHover }}>{formatMoney(taxCalculations.taxAmount)}</Text>
-                  </Text>
-                </View>
-              </View>
-            </View>
-          ) : budget.tax_scheme === 'iva' ? (
-            <View>
-              <View style={styles.aiuFieldsGrid}>
-                <View style={styles.aiuField}>
-                  <Text style={styles.aiuLabel}>Régimen Aplicado</Text>
-                  <Text style={styles.aiuVal}>IVA General</Text>
-                </View>
-                <View style={styles.aiuField}>
-                  <Text style={styles.aiuLabel}>% Tarifa IVA</Text>
-                  <Text style={styles.aiuVal}>{budget.vat_percentage}%</Text>
-                </View>
-              </View>
-
-              {roleConfig.canEditBudgets && (
-                <TouchableOpacity
-                  onPress={handleOpenTaxSettings}
-                  style={styles.adjustPercentagesBtn}
-                  testID="btn-config-iva-pct"
-                >
-                  <Ionicons name="pencil" size={13} color={Colors.secondary} />
-                  <Text style={styles.adjustPercentagesText}>Ajustar % IVA sobre Venta</Text>
-                </TouchableOpacity>
-              )}
-
-              <View style={styles.didacticBox}>
-                <View style={styles.didacticHeader}>
-                  <Ionicons name="receipt-outline" size={16} color={Colors.primary} />
-                  <Text style={styles.didacticTitle}>Régimen IVA General</Text>
-                </View>
-                <Text style={styles.didacticBody}>
-                  El impuesto del {budget.vat_percentage}% se liquida sobre el 100% del subtotal presupuestado.
-                </Text>
-              </View>
-            </View>
-          ) : (
-            /* Esquema Exento / Sin Impuestos */
-            <View style={styles.exemptBox}>
-              <View style={styles.exemptHeader}>
-                <Ionicons name="shield-checkmark" size={18} color="#047857" />
-                <Text style={styles.exemptTitle}>Régimen Sin Impuestos / Operación Exenta</Text>
-              </View>
-              <Text style={styles.exemptBody}>
-                Los impuestos están desactivados (0% IVA). Diseñado para contratistas en régimen no responsable de IVA (régimen simplificado) o proyectos de vivienda y contratos exentos. El subtotal de obra corresponde al 100% del total contractual.
-              </Text>
-            </View>
-          )}
-        </Card>
-
-        {/* Resumen Financiero en Vivo */}
-        {roleConfig.canViewFinancialMargins ? (
-          <Card style={styles.totalsSummaryCard}>
-            <View style={styles.totalsRow}>
-              <Text style={styles.totalsLabel}>Costo Directo Acumulado:</Text>
-              <Text style={styles.totalsVal}>{formatMoney(taxCalculations.directCost)}</Text>
-            </View>
-
-            {budget.tax_scheme === 'aiu' ? (
-              <>
-                <View style={styles.totalsRow}>
-                  <Text style={styles.totalsLabel}>Admin + Imprevistos + Utilidad:</Text>
-                  <Text style={styles.totalsVal}>
-                    {formatMoney(
-                      taxCalculations.adminAmount +
-                        taxCalculations.contingencyAmount +
-                        taxCalculations.utilityAmount
-                    )}
-                  </Text>
-                </View>
-                <View style={styles.totalsRow}>
-                  <Text style={styles.totalsLabel}>IVA ({budget.vat_percentage}% s/ Utilidad):</Text>
-                  <Text style={styles.totalsVal}>{formatMoney(taxCalculations.taxAmount)}</Text>
-                </View>
-              </>
-            ) : budget.tax_scheme === 'iva' ? (
-              <>
-                <View style={styles.totalsRow}>
-                  <Text style={styles.totalsLabel}>Subtotal de Venta:</Text>
-                  <Text style={styles.totalsVal}>{formatMoney(taxCalculations.subtotal)}</Text>
-                </View>
-                <View style={styles.totalsRow}>
-                  <Text style={styles.totalsLabel}>IVA ({budget.vat_percentage}%):</Text>
-                  <Text style={styles.totalsVal}>{formatMoney(taxCalculations.taxAmount)}</Text>
-                </View>
-              </>
-            ) : (
-              <View style={styles.totalsRow}>
-                <Text style={styles.totalsLabel}>Impuestos (IVA):</Text>
-                <Text style={[styles.totalsVal, { color: '#34D399', fontWeight: '700' }]}>
-                  Desactivados / Exento ($0)
-                </Text>
-              </View>
-            )}
-
-            <View style={[styles.totalsRow, styles.totalsGrandRow]}>
-              <Text style={styles.totalsGrandLabel}>TOTAL PRESUPUESTADO:</Text>
-              <Text style={styles.totalsGrandVal}>{formatMoney(taxCalculations.grandTotal)}</Text>
-            </View>
-            <View style={styles.totalsRow}>
-              <Text style={styles.profitLabel}>Margen Bruto Proyectado:</Text>
-              <Text style={styles.profitVal}>
-                {taxCalculations.marginPercentage}% ({formatMoney(taxCalculations.profit)})
-              </Text>
-            </View>
-          </Card>
         ) : (
-          <Card style={styles.totalsSummaryCard}>
-            <Text style={styles.residentWarningText}>
-              Modo Residente: Precios y márgenes enmascarados según RBAC.
-            </Text>
-          </Card>
-        )}
-
-        {/* Secciones e Ítems */}
-        <View style={styles.chaptersHeaderRow}>
-          <Text style={styles.chaptersSectionTitle}>Secciones e Ítems</Text>
-          <View style={{ flexDirection: 'row', gap: Spacing.xs, alignItems: 'center' }}>
-            {roleConfig.canViewFinancialMargins && roleConfig.canEditBudgets && (
-              <TouchableOpacity
-                onPress={() => setGlobalMarginModalVisible(true)}
-                style={styles.globalMarginHeaderBtn}
-                testID="btn-global-margin"
-                accessibilityLabel="Fijar margen de utilidad global a todos los ítems"
-              >
-                <Ionicons name="trending-up" size={14} color={Colors.primary} />
-                <Text style={styles.globalMarginHeaderText}>Margen Global</Text>
-              </TouchableOpacity>
-            )}
-
-            {roleConfig.canEditBudgets && (
-              <TouchableOpacity
-                onPress={() => {
-                  setEditingChapterId(null);
-                  setNewChapterName('');
-                  setNewChapterError('');
-                  setModalAddChapterVisible(true);
-                }}
-                style={styles.addChapterHeaderBtn}
-                testID="budget-add-chapter-btn"
-              >
-                <Ionicons name="folder-open-outline" size={15} color={Colors.primary} />
-                <Text style={styles.addChapterHeaderText}>Sección</Text>
-              </TouchableOpacity>
-            )}
+          <View style={styles.layoutNarrow}>
+            {fiscalSchemeCard}
+            {rightColumn}
+            {chaptersSection}
           </View>
-        </View>
-
-        {budget.chapters.map((chapter, chapterIdx) => (
-          <Card key={chapter.id} style={styles.chapterBox}>
-            <View style={styles.chapterHeader}>
-              <View style={styles.chapterTitleRow}>
-                <Text style={styles.chapterName} numberOfLines={2}>
-                  {chapter.name}
-                </Text>
-                {roleConfig.canEditBudgets && (
-                  <TouchableOpacity
-                    onPress={() => {
-                      setEditingChapterId(chapter.id);
-                      setNewChapterName(chapter.name);
-                      setNewChapterError('');
-                      setModalAddChapterVisible(true);
-                    }}
-                    style={styles.iconCompactBtn}
-                    testID={`chapter-rename-${chapter.id}`}
-                    accessibilityLabel={`Renombrar sección ${chapter.name}`}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  >
-                    <Ionicons name="pencil-outline" size={15} color={Colors.textSecondary} />
-                  </TouchableOpacity>
-                )}
-              </View>
-
-              <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center' }}>
-                {roleConfig.canEditBudgets && budget.chapters.length > 1 && (
-                  <View style={styles.reorderGroup}>
-                    <TouchableOpacity
-                      onPress={() => moveChapter(budget.id, chapter.id, 'up')}
-                      disabled={chapterIdx === 0}
-                      style={[styles.reorderBtn, chapterIdx === 0 && styles.reorderBtnDisabled]}
-                      testID={`chapter-move-up-${chapter.id}`}
-                      accessibilityLabel={`Subir sección ${chapter.name}`}
-                    >
-                      <Ionicons name="chevron-up" size={16} color={Colors.secondary} />
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => moveChapter(budget.id, chapter.id, 'down')}
-                      disabled={chapterIdx === budget.chapters.length - 1}
-                      style={[
-                        styles.reorderBtn,
-                        chapterIdx === budget.chapters.length - 1 && styles.reorderBtnDisabled,
-                      ]}
-                      testID={`chapter-move-down-${chapter.id}`}
-                      accessibilityLabel={`Bajar sección ${chapter.name}`}
-                    >
-                      <Ionicons name="chevron-down" size={16} color={Colors.secondary} />
-                    </TouchableOpacity>
-                  </View>
-                )}
-
-                {roleConfig.canEditBudgets && (
-                  <TouchableOpacity
-                    onPress={() => {
-                      setTargetChapterId(chapter.id);
-                      setModalAddItemVisible(true);
-                    }}
-                    style={styles.addPartidaBtn}
-                    testID={`chapter-add-item-${chapter.id}`}
-                  >
-                    <Ionicons name="add" size={16} color={Colors.primary} />
-                    <Text style={styles.addPartidaText}>Ítem</Text>
-                  </TouchableOpacity>
-                )}
-                {roleConfig.canEditBudgets && chapter.items.length === 0 && (
-                  <TouchableOpacity
-                    onPress={() => handleRemoveChapter(chapter.id, chapter.name)}
-                    style={styles.removeChapterBtn}
-                    testID={`chapter-delete-${chapter.id}`}
-                    accessibilityLabel={`Eliminar sección ${chapter.name}`}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  >
-                    <Ionicons name="trash-outline" size={15} color={Colors.danger} />
-                  </TouchableOpacity>
-                )}
-              </View>
-            </View>
-
-            {chapter.items.length === 0 ? (
-              <Text style={styles.noItemsText}>Sección sin ítems registrados.</Text>
-            ) : (
-              chapter.items.map((item, itemIdx) => (
-                <View key={item.id} style={styles.itemRow} testID={`item-row-${item.id}`}>
-                  <TouchableOpacity
-                    style={styles.itemMainTouch}
-                    activeOpacity={roleConfig.canEditBudgets ? 0.7 : 1}
-                    onPress={() => {
-                      if (roleConfig.canEditBudgets) {
-                        setEditingItemData({ item, chapterId: chapter.id, chapterName: chapter.name });
-                      }
-                    }}
-                  >
-                    <View style={{ flex: 1, marginRight: Spacing.sm }}>
-                      <Text style={styles.itemDesc}>{item.description}</Text>
-                      <Text style={styles.itemQty}>
-                        {item.code ? `${item.code} · ` : ''}
-                        {item.quantity} {item.unit}
-                      </Text>
-                    </View>
-
-                    {roleConfig.canViewFinancialMargins && (
-                      <View style={styles.itemPricing}>
-                        <Text style={styles.itemPriceText}>
-                          {formatMoney(item.quantity * item.unit_cost_internal * (1 + item.margin_percentage / 100))}
-                        </Text>
-                        <View style={styles.marginPillBadge}>
-                          <Ionicons name="trending-up" size={10} color="#047857" />
-                          <Text style={styles.itemMarginText}>Margen: {item.margin_percentage}%</Text>
-                        </View>
-                      </View>
-                    )}
-                  </TouchableOpacity>
-
-                  {roleConfig.canEditBudgets && (
-                    <View style={styles.itemActionsRow}>
-                      {chapter.items.length > 1 && (
-                        <View style={styles.reorderGroup}>
-                          <TouchableOpacity
-                            onPress={() => moveItem(budget.id, chapter.id, item.id, 'up')}
-                            disabled={itemIdx === 0}
-                            style={[styles.reorderBtn, itemIdx === 0 && styles.reorderBtnDisabled]}
-                            testID={`item-move-up-${item.id}`}
-                            accessibilityLabel={`Subir ítem ${item.description}`}
-                          >
-                            <Ionicons name="chevron-up" size={15} color={Colors.secondary} />
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            onPress={() => moveItem(budget.id, chapter.id, item.id, 'down')}
-                            disabled={itemIdx === chapter.items.length - 1}
-                            style={[
-                              styles.reorderBtn,
-                              itemIdx === chapter.items.length - 1 && styles.reorderBtnDisabled,
-                            ]}
-                            testID={`item-move-down-${item.id}`}
-                            accessibilityLabel={`Bajar ítem ${item.description}`}
-                          >
-                            <Ionicons name="chevron-down" size={15} color={Colors.secondary} />
-                          </TouchableOpacity>
-                        </View>
-                      )}
-
-                      <TouchableOpacity
-                        onPress={() =>
-                          setEditingItemData({ item, chapterId: chapter.id, chapterName: chapter.name })
-                        }
-                        style={styles.editItemBtn}
-                        testID={`edit-item-${item.id}`}
-                        accessibilityLabel={`Editar ítem ${item.description}`}
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      >
-                        <Ionicons name="pencil-outline" size={16} color={Colors.secondary} />
-                      </TouchableOpacity>
-
-                      <TouchableOpacity
-                        onPress={() => removeItem(budget.id, chapter.id, item.id)}
-                        style={styles.deleteItemBtn}
-                        testID={`item-delete-${item.id}`}
-                        accessibilityLabel={`Eliminar ${item.description}`}
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      >
-                        <Ionicons name="trash-outline" size={16} color={Colors.danger} />
-                      </TouchableOpacity>
-                    </View>
-                  )}
-                </View>
-              ))
-            )}
-          </Card>
-        ))}
+        )}
       </ScrollView>
 
       {/* Modal Crear / Renombrar Sección */}
@@ -738,7 +523,7 @@ export default function BudgetEditorScreen() {
         <View style={styles.modalOverlay}>
           <View style={styles.chapterModalCard} testID="add-chapter-modal">
             <View style={styles.modalHeader}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs }}>
+              <View style={styles.modalHeaderTitleRow}>
                 <Ionicons name="folder-open" size={20} color={Colors.primary} />
                 <Text style={styles.modalTitle}>
                   {editingChapterId ? 'Editar Nombre de Sección' : 'Nueva Sección de Obra'}
@@ -749,6 +534,7 @@ export default function BudgetEditorScreen() {
                   setModalAddChapterVisible(false);
                   setEditingChapterId(null);
                 }}
+                testID="close-add-chapter-btn"
               >
                 <Ionicons name="close" size={24} color={Colors.text} />
               </TouchableOpacity>
@@ -766,7 +552,7 @@ export default function BudgetEditorScreen() {
               autoFocus
             />
 
-            <View style={{ flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.md }}>
+            <View style={styles.modalActionsRow}>
               <Button
                 label="Cancelar"
                 variant="outline"
@@ -829,7 +615,7 @@ export default function BudgetEditorScreen() {
         <View style={styles.modalOverlay}>
           <View style={styles.chapterModalCard} testID="tax-settings-modal">
             <View style={styles.modalHeader}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs }}>
+              <View style={styles.modalHeaderTitleRow}>
                 <Ionicons name="calculator" size={20} color={Colors.primary} />
                 <Text style={styles.modalTitle}>
                   {budget.tax_scheme === 'aiu'
@@ -848,8 +634,8 @@ export default function BudgetEditorScreen() {
                   Ajusta los porcentajes aplicables sobre el Costo Directo y el IVA liquidado sobre la Utilidad.
                 </Text>
 
-                <View style={{ flexDirection: 'row', gap: Spacing.sm }}>
-                  <View style={{ flex: 1 }}>
+                <View style={styles.modalFieldRow}>
+                  <View style={styles.modalFieldCell}>
                     <Input
                       label="% Administración"
                       keyboardType="numeric"
@@ -859,7 +645,7 @@ export default function BudgetEditorScreen() {
                       testID="input-admin-pct"
                     />
                   </View>
-                  <View style={{ flex: 1 }}>
+                  <View style={styles.modalFieldCell}>
                     <Input
                       label="% Imprevistos"
                       keyboardType="numeric"
@@ -871,8 +657,8 @@ export default function BudgetEditorScreen() {
                   </View>
                 </View>
 
-                <View style={{ flexDirection: 'row', gap: Spacing.sm }}>
-                  <View style={{ flex: 1 }}>
+                <View style={styles.modalFieldRow}>
+                  <View style={styles.modalFieldCell}>
                     <Input
                       label="% Utilidad"
                       keyboardType="numeric"
@@ -882,7 +668,7 @@ export default function BudgetEditorScreen() {
                       testID="input-utility-pct"
                     />
                   </View>
-                  <View style={{ flex: 1 }}>
+                  <View style={styles.modalFieldCell}>
                     <Input
                       label="% IVA (s/ Utilidad)"
                       keyboardType="numeric"
@@ -894,7 +680,7 @@ export default function BudgetEditorScreen() {
                   </View>
                 </View>
 
-                <View style={{ flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.md }}>
+                <View style={styles.modalActionsRow}>
                   <Button
                     label="Cancelar"
                     variant="outline"
@@ -926,7 +712,7 @@ export default function BudgetEditorScreen() {
                   testID="input-general-vat-pct"
                 />
 
-                <View style={{ flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.md }}>
+                <View style={styles.modalActionsRow}>
                   <Button
                     label="Cancelar"
                     variant="outline"
@@ -979,14 +765,32 @@ const styles = StyleSheet.create({
   },
   backBtn: {
     padding: Spacing.xs,
+    minWidth: 40,
+    minHeight: 40,
+    justifyContent: 'center',
+  },
+  headerTextWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
+  headerTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   headerTitle: {
     ...Typography.title,
     color: Colors.secondary,
+    flexShrink: 1,
   },
   headerSubtitle: {
     ...Typography.caption,
     color: Colors.textMuted,
+  },
+  headerBadges: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
   },
   proposalHeaderBtn: {
     flexDirection: 'row',
@@ -996,350 +800,12 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: Radii.sm,
     gap: 4,
+    minHeight: 34,
   },
   proposalHeaderBtnText: {
     ...Typography.caption,
     fontWeight: '700',
     color: Colors.primaryHover,
-  },
-  content: {
-    padding: Spacing.md,
-    paddingBottom: 40,
-  },
-  notFoundContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  notFoundText: {
-    ...Typography.title,
-    color: Colors.textMuted,
-    marginBottom: Spacing.md,
-  },
-  taxSchemeCard: {
-    marginBottom: Spacing.md,
-  },
-  taxSectionTitle: {
-    ...Typography.bodyBold,
-    color: Colors.secondary,
-    marginBottom: Spacing.xs,
-  },
-  aiuFieldsGrid: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    backgroundColor: Colors.surfaceSubtle,
-    padding: Spacing.sm,
-    borderRadius: Radii.sm,
-    marginTop: Spacing.xs,
-  },
-  aiuField: {
-    alignItems: 'center',
-  },
-  aiuLabel: {
-    ...Typography.caption,
-    fontSize: 10,
-    color: Colors.textMuted,
-  },
-  aiuVal: {
-    ...Typography.bodyBold,
-    fontSize: 13,
-    color: Colors.secondary,
-  },
-  totalsSummaryCard: {
-    marginBottom: Spacing.md,
-    backgroundColor: Colors.secondary,
-  },
-  totalsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginVertical: 2,
-  },
-  totalsLabel: {
-    ...Typography.caption,
-    color: '#94A3B8',
-  },
-  totalsVal: {
-    ...Typography.body,
-    color: Colors.textInverse,
-    fontSize: 13,
-  },
-  totalsGrandRow: {
-    borderTopWidth: 1,
-    borderTopColor: '#334155',
-    paddingTop: Spacing.xs,
-    marginTop: Spacing.xs,
-  },
-  totalsGrandLabel: {
-    ...Typography.bodyBold,
-    color: Colors.textInverse,
-  },
-  totalsGrandVal: {
-    ...Typography.headline,
-    fontSize: 18,
-    color: Colors.primary,
-  },
-  profitLabel: {
-    ...Typography.caption,
-    color: '#34D399',
-  },
-  profitVal: {
-    ...Typography.caption,
-    fontWeight: '700',
-    color: '#34D399',
-  },
-  residentWarningText: {
-    ...Typography.caption,
-    color: Colors.textInverse,
-    textAlign: 'center',
-  },
-  chaptersHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: Spacing.xs,
-  },
-  chaptersSectionTitle: {
-    ...Typography.title,
-    fontSize: 15,
-    color: Colors.secondary,
-  },
-  chapterBox: {
-    marginBottom: Spacing.sm,
-  },
-  chapterHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: Spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-    paddingBottom: Spacing.xs,
-    gap: Spacing.xs,
-  },
-  chapterTitleRow: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginRight: Spacing.xs,
-  },
-  chapterName: {
-    ...Typography.bodyBold,
-    color: Colors.text,
-    flexShrink: 1,
-  },
-  iconCompactBtn: {
-    padding: 4,
-    borderRadius: Radii.sm,
-    minWidth: 28,
-    minHeight: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  reorderGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    backgroundColor: Colors.surfaceSubtle,
-    borderRadius: Radii.sm,
-    padding: 2,
-  },
-  reorderBtn: {
-    width: 26,
-    height: 26,
-    borderRadius: Radii.xs,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  reorderBtnDisabled: {
-    opacity: 0.3,
-  },
-  addPartidaBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    backgroundColor: Colors.primaryLight,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 3,
-    borderRadius: Radii.sm,
-  },
-  addPartidaText: {
-    ...Typography.caption,
-    color: Colors.primaryHover,
-    fontWeight: '700',
-  },
-  noItemsText: {
-    ...Typography.caption,
-    color: Colors.textMuted,
-    fontStyle: 'italic',
-    paddingVertical: 4,
-  },
-  itemRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: Spacing.xs,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.surfaceSubtle,
-  },
-  itemMainTouch: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  itemDesc: {
-    ...Typography.body,
-    fontSize: 13,
-    color: Colors.text,
-  },
-  itemQty: {
-    ...Typography.caption,
-    color: Colors.textMuted,
-  },
-  itemPricing: {
-    alignItems: 'flex-end',
-    marginRight: Spacing.sm,
-  },
-  itemPriceText: {
-    ...Typography.bodyBold,
-    fontSize: 13,
-    color: Colors.secondary,
-  },
-  itemMarginText: {
-    ...Typography.caption,
-    fontSize: 10,
-    color: '#047857',
-  },
-  deleteItemBtn: {
-    padding: Spacing.xs,
-  },
-  taxHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: Spacing.xs,
-  },
-  taxSectionSubtitle: {
-    ...Typography.caption,
-    color: Colors.textMuted,
-    fontSize: 11,
-    marginTop: 1,
-  },
-  taxToggleBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: Radii.sm,
-    borderWidth: 1,
-    minHeight: 34,
-  },
-  taxToggleBtnActive: {
-    backgroundColor: Colors.successLight,
-    borderColor: '#A7F3D0',
-  },
-  taxToggleBtnDisabled: {
-    backgroundColor: Colors.surfaceSubtle,
-    borderColor: Colors.border,
-  },
-  taxToggleBtnText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  taxToggleBtnTextActive: {
-    color: Colors.successDark,
-  },
-  taxToggleBtnTextDisabled: {
-    color: Colors.textSecondary,
-  },
-  adjustPercentagesBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    backgroundColor: Colors.surfaceSubtle,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: Radii.sm,
-    paddingVertical: 8,
-    marginTop: Spacing.xs,
-    minHeight: 38,
-  },
-  adjustPercentagesText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: Colors.secondary,
-  },
-  didacticBox: {
-    backgroundColor: '#EFF6FF',
-    borderLeftWidth: 3.5,
-    borderLeftColor: Colors.primary,
-    borderRadius: Radii.sm,
-    padding: Spacing.sm,
-    marginTop: Spacing.sm,
-  },
-  didacticHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 4,
-  },
-  didacticTitle: {
-    ...Typography.caption,
-    fontWeight: '800',
-    color: Colors.secondary,
-    fontSize: 12,
-  },
-  didacticBody: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
-    fontSize: 11,
-    lineHeight: 16,
-  },
-  didacticMathRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    backgroundColor: Colors.surface,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 4,
-    borderRadius: Radii.xs,
-    marginTop: 6,
-  },
-  didacticMathItem: {
-    fontSize: 11,
-    color: Colors.textSecondary,
-  },
-  exemptBox: {
-    backgroundColor: '#F0FDF4',
-    borderLeftWidth: 3.5,
-    borderLeftColor: '#10B981',
-    borderRadius: Radii.sm,
-    padding: Spacing.sm,
-    marginTop: Spacing.xs,
-  },
-  exemptHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 4,
-  },
-  exemptTitle: {
-    ...Typography.caption,
-    fontWeight: '800',
-    color: '#065F46',
-    fontSize: 12,
-  },
-  exemptBody: {
-    ...Typography.caption,
-    color: '#047857',
-    fontSize: 11,
-    lineHeight: 16,
-  },
-  taxModalHint: {
-    ...Typography.caption,
-    color: Colors.textMuted,
-    marginBottom: Spacing.md,
-    lineHeight: 16,
   },
   saveTemplateHeaderBtn: {
     flexDirection: 'row',
@@ -1358,28 +824,117 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: Colors.secondary,
   },
+  content: {
+    padding: Spacing.md,
+    paddingBottom: 48,
+  },
+  layoutWide: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.md,
+  },
+  layoutNarrow: {
+    gap: Spacing.md,
+  },
+  columnLeft: {
+    flex: 1,
+    minWidth: 0,
+    gap: Spacing.md,
+  },
+  columnRight: {
+    width: 340,
+    gap: Spacing.md,
+  },
+  columnRightNarrow: {
+    width: '100%',
+  },
+  chaptersBlock: {
+    gap: Spacing.sm,
+  },
+  chaptersHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
+  },
+  chaptersHeaderTitles: {
+    flexShrink: 1,
+  },
+  chaptersSectionTitle: {
+    ...Typography.title,
+    fontSize: 15,
+    color: Colors.secondary,
+  },
+  chaptersSectionSubtitle: {
+    ...Typography.caption,
+    fontSize: 11,
+    color: Colors.textMuted,
+  },
+  chaptersHeaderActions: {
+    flexDirection: 'row',
+    gap: Spacing.xs,
+    alignItems: 'center',
+  },
+  globalMarginHeaderBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: Colors.infoLight,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 6,
+    borderRadius: Radii.sm,
+    minHeight: 34,
+  },
+  globalMarginHeaderText: {
+    ...Typography.caption,
+    fontWeight: '700',
+    color: Colors.info,
+  },
   addChapterHeaderBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
     backgroundColor: Colors.primaryLight,
     paddingHorizontal: Spacing.sm,
-    paddingVertical: 5,
+    paddingVertical: 6,
     borderRadius: Radii.sm,
+    minHeight: 34,
   },
   addChapterHeaderText: {
     ...Typography.caption,
     fontWeight: '700',
     color: Colors.primaryHover,
   },
-  removeChapterBtn: {
-    padding: 4,
-    borderRadius: Radii.xs,
-    backgroundColor: Colors.dangerLight,
+  exportPdfBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: Colors.secondary,
+    borderRadius: Radii.md,
+    paddingVertical: Spacing.md,
+    minHeight: 48,
+  },
+  exportPdfText: {
+    ...Typography.bodyBold,
+    color: Colors.textInverse,
+  },
+  notFoundContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  notFoundText: {
+    ...Typography.title,
+    color: Colors.textMuted,
+    marginBottom: Spacing.md,
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    backgroundColor: Colors.backdrop,
     justifyContent: 'center',
     alignItems: 'center',
     padding: Spacing.lg,
@@ -1400,47 +955,34 @@ const styles = StyleSheet.create({
     borderBottomColor: Colors.border,
     paddingBottom: Spacing.sm,
   },
+  modalHeaderTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    flexShrink: 1,
+  },
   modalTitle: {
     ...Typography.headline,
+    fontSize: 18,
     color: Colors.secondary,
+    flexShrink: 1,
   },
-  globalMarginHeaderBtn: {
+  modalActionsRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#EFF6FF',
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 5,
-    borderRadius: Radii.sm,
+    gap: Spacing.sm,
+    marginTop: Spacing.md,
   },
-  globalMarginHeaderText: {
+  modalFieldRow: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+  },
+  modalFieldCell: {
+    flex: 1,
+  },
+  taxModalHint: {
     ...Typography.caption,
-    fontWeight: '700',
-    color: Colors.primary,
-  },
-  itemActionsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    marginLeft: Spacing.xs,
-  },
-  editItemBtn: {
-    padding: Spacing.xs,
-    minHeight: 36,
-    minWidth: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  marginPillBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    backgroundColor: '#ECFDF5',
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: Radii.full,
-    marginTop: 2,
+    color: Colors.textMuted,
+    marginBottom: Spacing.md,
+    lineHeight: 16,
   },
 });
