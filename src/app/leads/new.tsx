@@ -11,6 +11,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Typography } from '@/theme/tokens';
 import { Input, Button, SelectChip, Toast, XStack, YStack } from '@/components/ui';
+import { ResponsiveModalSurface } from '@/components/ui/ResponsiveModalSurface';
 import { useLeadStore, type Lead, type LeadOrigin } from '@/stores/lead-store';
 import { useCrmStore, getCrmErrorMessage } from '@/stores/crm-store';
 import { useAuthStore } from '@/stores/auth-store';
@@ -150,6 +151,7 @@ export default function NewLeadModal() {
   };
 
   return (
+    <ResponsiveModalSurface>
     <View style={styles.container}>
       {/* Avisos flotantes (superior, centrados) */}
       <Toast
@@ -280,6 +282,7 @@ export default function NewLeadModal() {
         />
       </ScrollView>
     </View>
+    </ResponsiveModalSurface>
   );
 }
 

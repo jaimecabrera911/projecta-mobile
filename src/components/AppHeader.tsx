@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { NavigationSidebar } from '@/components/NavigationSidebar';
 import { Colors, Spacing, Radii, Typography, Shadows } from '@/theme/tokens';
 import { canAccessAdminPanel, useAuthStore } from '@/stores/auth-store';
 import { useRoleStore, ROLES_CONFIG, type UserRole } from '@/stores/role-store';
@@ -26,7 +27,7 @@ function getInitials(name?: string | null, fallback = 'OF'): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-export function AppHeader() {
+export function AppHeader({ showNavigationMenu = false }: { showNavigationMenu?: boolean }) {
   const { activeRole, roleConfig, setActiveRole } = useRoleStore();
   const { user, activeTenant, memberships, switchTenant, logout, hasPermission } = useAuthStore();
   const canViewClients = hasPermission('crm.clients.view');
@@ -63,6 +64,7 @@ export function AppHeader() {
     <View style={styles.headerContainer} testID="app-header">
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.headerContent}>
+          {showNavigationMenu && <NavigationSidebar compact />}
           {/* Logo ObraFlow y Selector de Obra */}
           <View style={styles.brandContainer}>
             <View style={styles.logoBadge}>
@@ -456,6 +458,9 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalSheet: {
+    width: '100%',
+    maxWidth: 520,
+    alignSelf: 'center',
     backgroundColor: Colors.surface,
     borderTopLeftRadius: Radii.xl,
     borderTopRightRadius: Radii.xl,

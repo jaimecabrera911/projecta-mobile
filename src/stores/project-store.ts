@@ -37,6 +37,7 @@ interface ProjectState {
   activeProjectId: string;
   isLoading: boolean;
   error: string | null;
+  fetchVersion: number;
   setActiveProjectId: (id: string) => void;
   fetchProjects: () => Promise<Project[]>;
   createProjectRemote: (input: {
@@ -59,11 +60,14 @@ export const useProjectStore = create<ProjectState>()(
       activeProjectId: '',
       isLoading: false,
       error: null,
+      fetchVersion: 0,
       setActiveProjectId: (id) => set({ activeProjectId: id }),
       fetchProjects: async () => {
-        set({ isLoading: true, error: null });
+        const version = get().fetchVersion + 1;
+        set({ fetchVersion: version, isLoading: true, error: null });
         try {
           const remoteProjects = await costingApi.listProjects();
+          if (get().fetchVersion !== version) return get().projects;
           set((state) => {
             const hasActive = remoteProjects.some((p) => p.id === state.activeProjectId);
             return {
@@ -74,15 +78,18 @@ export const useProjectStore = create<ProjectState>()(
           });
           return remoteProjects;
         } catch (err) {
+          if (get().fetchVersion !== version) return get().projects;
           const msg = err instanceof Error ? err.message : 'No se pudieron cargar los proyectos';
           set({ isLoading: false, error: msg });
           return get().projects;
         }
       },
       createProjectRemote: async (input) => {
+        const version = get().fetchVersion;
         set({ isLoading: true, error: null });
         try {
           const created = await costingApi.createProject(input);
+          if (get().fetchVersion !== version) return created;
           set((state) => ({
             projects: [created, ...state.projects.filter((p) => p.id !== created.id)],
             activeProjectId: created.id,
@@ -90,6 +97,7 @@ export const useProjectStore = create<ProjectState>()(
           }));
           return created;
         } catch (err) {
+          if (get().fetchVersion !== version) throw err;
           const msg = err instanceof Error ? err.message : 'No se pudo crear el proyecto';
           set({ isLoading: false, error: msg });
           throw err;
@@ -116,7 +124,13 @@ export const useProjectStore = create<ProjectState>()(
         return projects.find((p) => p.id === activeProjectId) || projects[0];
       },
       resetProjects: () =>
-        set({ projects: [], activeProjectId: '', error: null }),
+        set((state) => ({
+          projects: [],
+          activeProjectId: '',
+          error: null,
+          isLoading: false,
+          fetchVersion: state.fetchVersion + 1,
+        })),
     }),
     {
       name: 'obraflow_project_storage',

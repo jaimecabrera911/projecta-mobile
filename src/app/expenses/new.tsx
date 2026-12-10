@@ -13,6 +13,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography } from '@/theme/tokens';
 import { Input } from '@/components/ui/Input';
+import { ResponsiveModalSurface } from '@/components/ui/ResponsiveModalSurface';
 import { Button } from '@/components/ui/Button';
 import { SelectChip } from '@/components/ui/SelectChip';
 import { useCostingStore, type ExpenseCategory } from '@/stores/costing-store';
@@ -133,6 +134,7 @@ export default function NewExpenseModal() {
   };
 
   return (
+    <ResponsiveModalSurface>
     <View style={styles.container}>
       <View style={styles.header}>
         <View style={styles.headerTextGroup}>
@@ -257,6 +259,7 @@ export default function NewExpenseModal() {
         />
       </ScrollView>
     </View>
+    </ResponsiveModalSurface>
   );
 }
 

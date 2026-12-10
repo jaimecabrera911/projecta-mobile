@@ -67,7 +67,7 @@ export default function DesignsListScreen() {
 
           <TouchableOpacity
             activeOpacity={0.8}
-            onPress={() => router.push('/designs/catalog' as any)}
+            onPress={() => router.push({ pathname: '/designs/catalog', params: { origen: 'diseno' } })}
             style={styles.catalogBtn}
             accessibilityRole="button"
             accessibilityLabel="Ver catálogo de acabados"

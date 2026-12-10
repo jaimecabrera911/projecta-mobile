@@ -1,123 +1,174 @@
-// src/stores/task-schedule-store.ts
-// Gestión del Cronograma de Hitos y Tareas de Obra.
 import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { crmApi, type MoveScheduleTaskInput, type ScheduleTask, type ScheduleTaskInput, type UpdateScheduleTaskInput } from '@/lib/crm-api';
+import { ApiError } from '@/lib/api-client';
+import { moveTaskOptimistically } from './task-schedule-move';
 
-export type TaskStatus = 'pending' | 'in_progress' | 'completed' | 'delayed';
-
-export interface ProjectTask {
-  id: string;
-  project_id: string;
-  title: string;
-  chapter_name: string;
-  start_date: string;
-  end_date: string;
-  progress_pct: number;
-  status: TaskStatus;
-  assigned_to?: string;
-}
-
-export const INITIAL_TASKS: ProjectTask[] = [
-  {
-    id: 'task_01',
-    project_id: 'prj_chico_01',
-    title: 'Demolición de muros divisorios y retiro',
-    chapter_name: '01. Demoliciones',
-    start_date: '2026-11-15',
-    end_date: '2026-11-19',
-    progress_pct: 100,
-    status: 'completed',
-    assigned_to: 'Cuadrilla Demolición',
-  },
-  {
-    id: 'task_02',
-    project_id: 'prj_chico_01',
-    title: 'Estructuración y emplacado de Drywall',
-    chapter_name: '02. Mampostería y Cielos',
-    start_date: '2026-11-19',
-    end_date: '2026-11-25',
-    progress_pct: 75,
-    status: 'in_progress',
-    assigned_to: 'Oficial Drywall',
-  },
-  {
-    id: 'task_03',
-    project_id: 'prj_chico_01',
-    title: 'Masillado, lijado y pintura 1ra mano',
-    chapter_name: '03. Acabados y Enchapes',
-    start_date: '2026-11-22',
-    end_date: '2026-11-28',
-    progress_pct: 35,
-    status: 'in_progress',
-    assigned_to: 'Pintores',
-  },
-  {
-    id: 'task_04',
-    project_id: 'prj_chico_01',
-    title: 'Enchape porcelanato pisos y zócalos',
-    chapter_name: '03. Acabados y Enchapes',
-    start_date: '2026-11-27',
-    end_date: '2026-12-05',
-    progress_pct: 0,
-    status: 'pending',
-    assigned_to: 'Enchapador',
-  },
-  {
-    id: 'task_05',
-    project_id: 'prj_chico_01',
-    title: 'Aseo final y entrega a cliente',
-    chapter_name: '04. Entrega',
-    start_date: '2026-12-06',
-    end_date: '2026-12-08',
-    progress_pct: 0,
-    status: 'pending',
-    assigned_to: 'Residente & Cuadrilla',
-  },
-];
+export type TaskStatus = ScheduleTask['status'];
+export type ProjectTask = ScheduleTask;
+export type ScheduleMoveInput = MoveScheduleTaskInput;
 
 interface TaskScheduleState {
-  tasks: ProjectTask[];
-  addTask: (task: Omit<ProjectTask, 'id'>) => ProjectTask;
-  updateTaskProgress: (id: string, progress_pct: number, status?: TaskStatus) => void;
-  deleteTask: (id: string) => void;
-  resetTasks: () => void;
+  tasks: ScheduleTask[];
+  projectId: string;
+  sessionKey: string;
+  isLoading: boolean;
+  isSaving: boolean;
+  error: string | null;
+  mutationError: string | null;
+  requestVersion: number;
+  load: (projectId: string, sessionKey: string) => Promise<void>;
+  createTask: (projectId: string, sessionKey: string, input: ScheduleTaskInput) => Promise<ScheduleTask>;
+  updateTask: (projectId: string, sessionKey: string, taskId: string, input: UpdateScheduleTaskInput) => Promise<ScheduleTask>;
+  deleteTask: (projectId: string, sessionKey: string, taskId: string) => Promise<void>;
+  moveTask: (projectId: string, sessionKey: string, taskId: string, input: MoveScheduleTaskInput) => Promise<ScheduleTask[]>;
+  clear: () => void;
 }
 
-export const useTaskScheduleStore = create<TaskScheduleState>()(
-  persist(
-    (set) => ({
-      tasks: INITIAL_TASKS,
-      addTask: (data) => {
-        const newTask: ProjectTask = {
-          ...data,
-          id: `task_${Date.now()}`,
-        };
-        set((state) => ({ tasks: [...state.tasks, newTask] }));
-        return newTask;
-      },
-      updateTaskProgress: (id, progress_pct, customStatus) =>
-        set((state) => ({
-          tasks: state.tasks.map((t) => {
-            if (t.id !== id) return t;
-            let status: TaskStatus = customStatus ?? t.status;
-            if (!customStatus) {
-              if (progress_pct >= 100) status = 'completed';
-              else if (progress_pct > 0) status = 'in_progress';
-              else status = 'pending';
-            }
-            return { ...t, progress_pct, status };
-          }),
-        })),
-      deleteTask: (id) =>
-        set((state) => ({
-          tasks: state.tasks.filter((t) => t.id !== id),
-        })),
-      resetTasks: () => set({ tasks: INITIAL_TASKS }),
-    }),
-    {
-      name: 'obraflow_task_storage',
-      storage: createJSONStorage(() => AsyncStorage),
+function errorMessage(error: unknown, fallback: string) {
+  if (error instanceof ApiError && error.statusCode === 500) {
+    return 'El servidor no pudo atender el cronograma. Es probable que falte la migración del cronograma (posición y retiro de sección); verifícala antes de continuar.';
+  }
+  return error instanceof Error ? error.message : fallback;
+}
+
+export const useTaskScheduleStore = create<TaskScheduleState>((set, get) => {
+  const isCurrent = (state: TaskScheduleState, projectId: string, sessionKey: string, requestVersion: number) =>
+    state.requestVersion === requestVersion && state.projectId === projectId && state.sessionKey === sessionKey;
+
+  const beginMutation = (projectId: string, sessionKey: string) => {
+    const state = get();
+    if (state.projectId !== projectId || state.sessionKey !== sessionKey || state.isLoading || state.isSaving || state.error) {
+      throw new Error('El cronograma no está disponible. Recarga antes de continuar.');
     }
-  )
-);
+    set({ isSaving: true, mutationError: null });
+    return state.requestVersion;
+  };
+
+  const refreshAfterMutation = async (projectId: string, sessionKey: string, requestVersion: number, message: string) => {
+    try {
+      const response = await crmApi.getProjectSchedule(projectId);
+      if (!isCurrent(get(), projectId, sessionKey, requestVersion)) return;
+      if (response.projectId !== projectId) throw new Error('Proyecto incorrecto');
+      set({ tasks: response.items, isSaving: false });
+    } catch {
+      if (isCurrent(get(), projectId, sessionKey, requestVersion)) {
+        set({ tasks: [], isSaving: false, error: message, mutationError: message });
+      }
+    }
+  };
+
+  return {
+    tasks: [],
+    projectId: '',
+    sessionKey: '',
+    isLoading: false,
+    isSaving: false,
+    error: null,
+    mutationError: null,
+    requestVersion: 0,
+    load: async (projectId, sessionKey) => {
+      const requestVersion = get().requestVersion + 1;
+      set({ projectId, sessionKey, requestVersion, tasks: [], isLoading: true, isSaving: false, error: null, mutationError: null });
+      try {
+        const response = await crmApi.getProjectSchedule(projectId);
+        if (!isCurrent(get(), projectId, sessionKey, requestVersion)) return;
+        if (response.projectId !== projectId) throw new Error('El cronograma recibido no corresponde al proyecto.');
+        set({ tasks: response.items, isLoading: false });
+      } catch (error) {
+        if (!isCurrent(get(), projectId, sessionKey, requestVersion)) return;
+        set({ tasks: [], isLoading: false, error: errorMessage(error, 'No se pudo cargar el cronograma') });
+      }
+    },
+    createTask: async (projectId, sessionKey, input) => {
+      const requestVersion = beginMutation(projectId, sessionKey);
+      let task: ScheduleTask;
+      try {
+        task = await crmApi.createProjectScheduleTask(projectId, input);
+      } catch (error) {
+        if (isCurrent(get(), projectId, sessionKey, requestVersion)) {
+          set({ isSaving: false, mutationError: errorMessage(error, 'No se pudo crear la tarea') });
+        }
+        throw error;
+      }
+      if (isCurrent(get(), projectId, sessionKey, requestVersion)) {
+        if (input.parentId || task.parentId) {
+          await refreshAfterMutation(projectId, sessionKey, requestVersion, 'Tarea creada, pero no se pudo actualizar el cronograma. Recarga el cronograma.');
+        } else {
+          set((state) => isCurrent(state, projectId, sessionKey, requestVersion)
+            ? { tasks: [...state.tasks, task], isSaving: false }
+            : state);
+        }
+      }
+      return task;
+    },
+    updateTask: async (projectId, sessionKey, taskId, input) => {
+      const requestVersion = beginMutation(projectId, sessionKey);
+      let task: ScheduleTask;
+      try {
+        task = await crmApi.updateProjectScheduleTask(projectId, taskId, input);
+      } catch (error) {
+        if (isCurrent(get(), projectId, sessionKey, requestVersion)) {
+          set({ isSaving: false, mutationError: errorMessage(error, 'No se pudo actualizar la tarea') });
+        }
+        throw error;
+      }
+      const current = get();
+      if (isCurrent(current, projectId, sessionKey, requestVersion)) {
+        const previous = current.tasks.find((item) => item.id === taskId);
+        const statusChanged = previous && !previous.parentId && previous.status !== task.status;
+        const rootWithSubtasks = !task.parentId && current.tasks.some((item) => item.parentId === taskId);
+        if (task.parentId || previous?.parentId || statusChanged || rootWithSubtasks || !previous) {
+          await refreshAfterMutation(projectId, sessionKey, requestVersion, 'Tarea guardada, pero no se pudo actualizar el cronograma. Recarga el cronograma.');
+        } else {
+          set((state) => isCurrent(state, projectId, sessionKey, requestVersion)
+            ? { tasks: state.tasks.map((item) => (item.id === taskId ? task : item)), isSaving: false }
+            : state);
+        }
+      }
+      return task;
+    },
+    deleteTask: async (projectId, sessionKey, taskId) => {
+      const requestVersion = beginMutation(projectId, sessionKey);
+      try {
+        await crmApi.deleteProjectScheduleTask(projectId, taskId);
+      } catch (error) {
+        if (isCurrent(get(), projectId, sessionKey, requestVersion)) {
+          set({ isSaving: false, mutationError: errorMessage(error, 'No se pudo eliminar la tarea') });
+        }
+        throw error;
+      }
+      const current = get();
+      if (isCurrent(current, projectId, sessionKey, requestVersion)) {
+        const deletedTask = current.tasks.find((item) => item.id === taskId);
+        if (!deletedTask || deletedTask.parentId) {
+          await refreshAfterMutation(projectId, sessionKey, requestVersion, 'Tarea eliminada, pero no se pudo actualizar el cronograma. Recarga el cronograma.');
+        } else {
+          set((state) => isCurrent(state, projectId, sessionKey, requestVersion)
+            ? { tasks: state.tasks.filter((item) => item.id !== taskId), isSaving: false }
+            : state);
+        }
+      }
+    },
+    moveTask: async (projectId, sessionKey, taskId, input) => {
+      const requestVersion = beginMutation(projectId, sessionKey);
+      const previousTasks = get().tasks;
+      set((state) => isCurrent(state, projectId, sessionKey, requestVersion)
+        ? { tasks: moveTaskOptimistically(state.tasks, taskId, input.status, input.beforeId) }
+        : state);
+      try {
+        const response = await crmApi.moveProjectScheduleTask(projectId, taskId, input);
+        const current = get();
+        if (isCurrent(current, projectId, sessionKey, requestVersion)) {
+          set({ tasks: response.projectId === projectId ? response.items : current.tasks, isSaving: false });
+        }
+        return response.items;
+      } catch (error) {
+        const current = get();
+        if (!isCurrent(current, projectId, sessionKey, requestVersion)) throw error;
+        set({ tasks: previousTasks, isSaving: false, mutationError: errorMessage(error, 'No se pudo mover la tarea') });
+        throw error;
+      }
+    },
+    clear: () => set({ tasks: [], projectId: '', sessionKey: '', isLoading: false, isSaving: false, error: null, mutationError: null, requestVersion: get().requestVersion + 1 }),
+  };
+});

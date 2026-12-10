@@ -481,6 +481,9 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheetContainer: {
+    width: '100%',
+    maxWidth: 520,
+    alignSelf: 'center',
     backgroundColor: Colors.surface,
     borderTopLeftRadius: Radii.xxl,
     borderTopRightRadius: Radii.xxl,

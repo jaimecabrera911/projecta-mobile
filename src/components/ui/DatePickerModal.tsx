@@ -18,10 +18,12 @@ import { Button } from './Button';
 export interface DatePickerModalProps {
   visible: boolean;
   value: string; // Formato YYYY-MM-DD
+  minDate?: string;
   onChange: (date: string) => void;
   onClose: () => void;
   title?: string;
   testID?: string;
+  embedded?: boolean;
 }
 
 const MONTH_NAMES = [
@@ -55,6 +57,7 @@ export function formatReadableDate(dateString: string): string {
 
 interface CalendarDialogContentProps {
   value: string;
+  minDate?: string;
   onChange: (date: string) => void;
   onClose: () => void;
   title: string;
@@ -63,6 +66,7 @@ interface CalendarDialogContentProps {
 
 function CalendarDialogContent({
   value,
+  minDate,
   onChange,
   onClose,
   title,
@@ -70,17 +74,18 @@ function CalendarDialogContent({
 }: CalendarDialogContentProps) {
   // Parsing inicial seguro sin desfase horario
   const initialParts = useMemo(() => {
-    if (value && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
-      const [y, m, d] = value.split('-').map(Number);
+    const initial = value && (!minDate || value >= minDate) ? value : minDate;
+    if (initial && /^\d{4}-\d{2}-\d{2}$/.test(initial)) {
+      const [y, m, d] = initial.split('-').map(Number);
       return { year: y, month: m - 1, day: d };
     }
     const today = new Date();
     return { year: today.getFullYear(), month: today.getMonth(), day: today.getDate() };
-  }, [value]);
+  }, [value, minDate]);
 
   const [viewYear, setViewYear] = useState(initialParts.year);
   const [viewMonth, setViewMonth] = useState(initialParts.month);
-  const [selectedDate, setSelectedDate] = useState(value);
+  const [selectedDate, setSelectedDate] = useState(value && (!minDate || value >= minDate) ? value : '');
 
   const todayStr = useMemo(() => {
     const d = new Date();
@@ -121,20 +126,27 @@ function CalendarDialogContent({
 
   const handleSelectDay = (day: number) => {
     const formatted = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-    setSelectedDate(formatted);
+    if (!minDate || formatted >= minDate) setSelectedDate(formatted);
   };
 
   // Atajos rápidos
-  const handleQuickPreset = (daysOffset: number) => {
+  const presetDate = (daysOffset: number) => {
     const d = new Date();
     d.setDate(d.getDate() + daysOffset);
-    const formatted = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    setViewYear(d.getFullYear());
-    setViewMonth(d.getMonth());
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+
+  const handleQuickPreset = (daysOffset: number) => {
+    const formatted = presetDate(daysOffset);
+    if (minDate && formatted < minDate) return;
+    const [year, month] = formatted.split('-').map(Number);
+    setViewYear(year);
+    setViewMonth(month - 1);
     setSelectedDate(formatted);
   };
 
   const handleConfirm = () => {
+    if (minDate && (!selectedDate || selectedDate < minDate)) return;
     onChange(selectedDate);
     onClose();
   };
@@ -169,9 +181,12 @@ function CalendarDialogContent({
           <View style={styles.presetsRow}>
             <TouchableOpacity
               onPress={() => handleQuickPreset(0)}
+              disabled={Boolean(minDate && presetDate(0) < minDate)}
+              accessibilityState={{ disabled: Boolean(minDate && presetDate(0) < minDate) }}
               style={[
                 styles.presetChip,
                 selectedDate === todayStr && styles.presetChipActive,
+                Boolean(minDate && presetDate(0) < minDate) && styles.disabledDate,
               ]}
               testID="preset-today"
             >
@@ -182,7 +197,9 @@ function CalendarDialogContent({
 
             <TouchableOpacity
               onPress={() => handleQuickPreset(1)}
-              style={styles.presetChip}
+              disabled={Boolean(minDate && presetDate(1) < minDate)}
+              accessibilityState={{ disabled: Boolean(minDate && presetDate(1) < minDate) }}
+              style={[styles.presetChip, Boolean(minDate && presetDate(1) < minDate) && styles.disabledDate]}
               testID="preset-tomorrow"
             >
               <Text style={styles.presetChipText}>Mañana</Text>
@@ -190,7 +207,9 @@ function CalendarDialogContent({
 
             <TouchableOpacity
               onPress={() => handleQuickPreset(3)}
-              style={styles.presetChip}
+              disabled={Boolean(minDate && presetDate(3) < minDate)}
+              accessibilityState={{ disabled: Boolean(minDate && presetDate(3) < minDate) }}
+              style={[styles.presetChip, Boolean(minDate && presetDate(3) < minDate) && styles.disabledDate]}
               testID="preset-3days"
             >
               <Text style={styles.presetChipText}>En 3 días</Text>
@@ -198,7 +217,9 @@ function CalendarDialogContent({
 
             <TouchableOpacity
               onPress={() => handleQuickPreset(7)}
-              style={styles.presetChip}
+              disabled={Boolean(minDate && presetDate(7) < minDate)}
+              accessibilityState={{ disabled: Boolean(minDate && presetDate(7) < minDate) }}
+              style={[styles.presetChip, Boolean(minDate && presetDate(7) < minDate) && styles.disabledDate]}
               testID="preset-week"
             >
               <Text style={styles.presetChipText}>+1 Semana</Text>
@@ -249,17 +270,21 @@ function CalendarDialogContent({
               const cellDateStr = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
               const isSelected = cellDateStr === selectedDate;
               const isToday = cellDateStr === todayStr;
+              const isDisabled = Boolean(minDate && cellDateStr < minDate);
 
               return (
                 <TouchableOpacity
                   key={`day-${day}`}
                   onPress={() => handleSelectDay(day)}
+                  disabled={isDisabled}
                   style={[
                     styles.dayCell,
                     isSelected && styles.dayCellSelected,
                     isToday && !isSelected && styles.dayCellToday,
+                    isDisabled && styles.disabledDate,
                   ]}
                   accessibilityRole="button"
+                  accessibilityState={{ disabled: isDisabled, selected: isSelected }}
                   accessibilityLabel={`Día ${day} de ${MONTH_NAMES[viewMonth]}`}
                   testID={`calendar-day-${day}`}
                 >
@@ -293,6 +318,7 @@ function CalendarDialogContent({
               size="md"
               icon={<Ionicons name="checkmark" size={18} color={Colors.textInverse} />}
               onPress={handleConfirm}
+              disabled={Boolean(minDate && (!selectedDate || selectedDate < minDate))}
               style={styles.confirmBtn}
               testID="confirm-date-btn"
             />
@@ -304,12 +330,31 @@ function CalendarDialogContent({
 export function DatePickerModal({
   visible,
   value,
+  minDate,
   onChange,
   onClose,
   title = 'Programar Fecha de Visita',
   testID = 'date-picker-modal',
+  embedded = false,
 }: DatePickerModalProps) {
   if (!visible) return null;
+
+  const content = (
+    <Pressable style={[styles.overlay, embedded && styles.overlayEmbedded]} onPress={onClose}>
+      <CalendarDialogContent
+        value={value}
+        minDate={minDate}
+        onChange={onChange}
+        onClose={onClose}
+        title={title}
+        testID={testID}
+      />
+    </Pressable>
+  );
+
+  if (embedded) {
+    return <View style={styles.embeddedRoot} testID={testID}>{content}</View>;
+  }
 
   return (
     <Modal
@@ -319,15 +364,7 @@ export function DatePickerModal({
       onRequestClose={onClose}
       testID={testID}
     >
-      <Pressable style={styles.overlay} onPress={onClose}>
-        <CalendarDialogContent
-          value={value}
-          onChange={onChange}
-          onClose={onClose}
-          title={title}
-          testID={testID}
-        />
-      </Pressable>
+      {content}
     </Modal>
   );
 }
@@ -339,6 +376,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     padding: Spacing.md,
+  },
+  overlayEmbedded: {
+    backgroundColor: 'rgba(15, 23, 42, 0.75)',
+  },
+  embeddedRoot: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
   },
   modalCard: {
     backgroundColor: Colors.surface,
@@ -477,6 +524,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
   },
+  disabledDate: { opacity: 0.35 },
   dayCellSelected: {
     backgroundColor: Colors.primary,
   },

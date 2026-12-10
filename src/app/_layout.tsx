@@ -1,10 +1,12 @@
 // src/app/_layout.tsx
 // Raíz de navegación de ObraFlow Mobile (Expo Router SDK 58) con protección de dashboard por JWT.
-import { Stack } from 'expo-router';
+import { Stack, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef } from 'react';
-import { Platform, StyleSheet } from 'react-native';
+import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AppHeader } from '@/components/AppHeader';
+import { NavigationSidebar } from '@/components/NavigationSidebar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { TamaguiProvider } from 'tamagui';
 import { AuthLoadingView } from '@/components/auth/AuthLoadingView';
@@ -19,6 +21,12 @@ export default function RootLayout() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const bootstrapSession = useAuthStore((s) => s.bootstrapSession);
   const hasBootstrappedRef = useRef(false);
+  const pathname = usePathname();
+  const { width } = useWindowDimensions();
+  const isPublicRoute = ['/login', '/portal', '/invitaciones'].some(
+    (path) => pathname === path || pathname.startsWith(`${path}/`)
+  );
+  const hasNavigation = isAuthenticated && !isPublicRoute;
 
   // Inyectar reset CSS global y estilos de Zeego / Radix Menu en entorno web
   useEffect(() => {
@@ -123,6 +131,10 @@ export default function RootLayout() {
         {!isHydrated ? (
           <AuthLoadingView message="Iniciando ObraFlow..." testID="root-hydration-loading" />
         ) : (
+          <View style={styles.navigationContainer}>
+            {hasNavigation && width >= 768 && <NavigationSidebar />}
+            <View style={styles.content}>
+              {hasNavigation && <AppHeader showNavigationMenu={width < 768} />}
           <Stack
             screenOptions={{
               headerShown: false,
@@ -213,6 +225,8 @@ export default function RootLayout() {
               }}
             />
           </Stack>
+            </View>
+          </View>
         )}
       </GestureHandlerRootView>
     </TamaguiProvider>
@@ -224,4 +238,6 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
+  navigationContainer: { flex: 1, flexDirection: 'row' },
+  content: { flex: 1, minWidth: 0 },
 });

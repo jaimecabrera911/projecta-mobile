@@ -1559,6 +1559,9 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   catalogModalCard: {
+    width: '100%',
+    maxWidth: 520,
+    alignSelf: 'center',
     backgroundColor: '#FFFFFF',
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,

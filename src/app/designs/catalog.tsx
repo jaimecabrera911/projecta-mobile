@@ -13,6 +13,7 @@ import {
   Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useLocalSearchParams } from 'expo-router';
 import { Colors } from '@/theme/tokens';
 import {
   useDesignCatalogStore,
@@ -24,6 +25,7 @@ import { Toast } from '@/components/ui/Toast';
 import { safeBack } from '@/lib/navigation';
 
 export default function DesignCatalogScreen() {
+  const { origen } = useLocalSearchParams<{ origen?: string }>();
   const { presets, addPreset } = useDesignCatalogStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -64,15 +66,17 @@ export default function DesignCatalogScreen() {
       {/* Cabecera */}
       <View style={styles.header}>
         <View style={styles.headerTop}>
-          <TouchableOpacity
-            onPress={() => safeBack('/designs' as any)}
-            style={styles.backBtn}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            accessibilityRole="button"
-            accessibilityLabel="Volver"
-          >
-            <Ionicons name="arrow-back" size={22} color="#0F172A" />
-          </TouchableOpacity>
+          {origen === 'diseno' && (
+            <TouchableOpacity
+              onPress={() => safeBack('/designs' as any)}
+              style={styles.backBtn}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              accessibilityRole="button"
+              accessibilityLabel="Volver"
+            >
+              <Ionicons name="arrow-back" size={22} color="#0F172A" />
+            </TouchableOpacity>
+          )}
 
           <View style={styles.headerTitles}>
             <Text style={styles.screenTitle}>Catálogo de Acabados</Text>

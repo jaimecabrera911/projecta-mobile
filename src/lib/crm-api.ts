@@ -341,6 +341,67 @@ export interface ConvertDealToProjectRequest {
   estimatedEndDate?: string | null;
 }
 
+export type ScheduleTaskStatus = 'pending' | 'in_progress' | 'completed' | 'delayed';
+
+export interface ScheduleTask {
+  id: string;
+  projectId: string;
+  parentId: string | null;
+  title: string;
+  startDate: string;
+  endDate: string;
+  progressPct: number;
+  status: ScheduleTaskStatus;
+  position: number;
+  assignee: ScheduleTaskAssignee | null;
+  description: string | null;
+  comments: ScheduleTaskComment[];
+}
+
+export interface ScheduleTaskAssignee {
+  id: string;
+  name: string;
+}
+
+export interface ScheduleTaskComment {
+  id: string;
+  authorId: string;
+  authorName: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface ScheduleTaskInput {
+  parentId?: string | null;
+  title: string;
+  startDate: string;
+  endDate: string;
+  progressPct: number;
+  status: ScheduleTaskStatus;
+  description?: string | null;
+}
+
+// PATCH parcial: solo se envían los campos a cambiar. null limpia description o assigneeId.
+export interface UpdateScheduleTaskInput {
+  title?: string;
+  startDate?: string;
+  endDate?: string;
+  progressPct?: number;
+  status?: ScheduleTaskStatus;
+  description?: string | null;
+  assigneeId?: string | null;
+}
+
+export interface MoveScheduleTaskInput {
+  status: ScheduleTaskStatus;
+  beforeId: string | null;
+}
+
+export interface ProjectScheduleResponse {
+  projectId: string;
+  items: ScheduleTask[];
+}
+
 export function toCents(amount: number): number {
   if (!Number.isFinite(amount) || amount < 0) return 0;
   return Math.round(amount * 100);
@@ -665,6 +726,44 @@ export const crmApi = {
   convertDealToProject(dealId: string, payload: ConvertDealToProjectRequest) {
     return apiRequest<ConvertDealToProjectResponse>(`/crm/deals/${dealId}/convert-to-project`, {
       method: 'POST',
+      requiresAuth: true,
+      body: payload,
+    });
+  },
+
+  getProjectSchedule(projectId: string) {
+    return apiRequest<ProjectScheduleResponse>(`/crm/projects/${projectId}/schedule`, {
+      method: 'GET',
+      requiresAuth: true,
+    });
+  },
+
+  createProjectScheduleTask(projectId: string, payload: ScheduleTaskInput) {
+    return apiRequest<ScheduleTask>(`/crm/projects/${projectId}/schedule`, {
+      method: 'POST',
+      requiresAuth: true,
+      body: payload,
+    });
+  },
+
+  updateProjectScheduleTask(projectId: string, taskId: string, payload: UpdateScheduleTaskInput) {
+    return apiRequest<ScheduleTask>(`/crm/projects/${projectId}/schedule/${taskId}`, {
+      method: 'PATCH',
+      requiresAuth: true,
+      body: payload,
+    });
+  },
+
+  deleteProjectScheduleTask(projectId: string, taskId: string) {
+    return apiRequest<void>(`/crm/projects/${projectId}/schedule/${taskId}`, {
+      method: 'DELETE',
+      requiresAuth: true,
+    });
+  },
+
+  moveProjectScheduleTask(projectId: string, taskId: string, payload: MoveScheduleTaskInput) {
+    return apiRequest<ProjectScheduleResponse>(`/crm/projects/${projectId}/schedule/${taskId}/move`, {
+      method: 'PATCH',
       requiresAuth: true,
       body: payload,
     });

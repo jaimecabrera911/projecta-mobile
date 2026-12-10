@@ -18,6 +18,8 @@ import { useCrmStore } from '@/stores/crm-store';
 import { useDesignStore } from '@/stores/design-store';
 import { useBudgetStore } from '@/stores/budget-store';
 import { useCatalogStore } from '@/stores/catalog-store';
+import { useProjectStore } from '@/stores/project-store';
+import { useTaskScheduleStore } from '@/stores/task-schedule-store';
 
 function mapTenantRoleToAppRole(roleName: string): UserRole {
   const normalized = roleName.trim().toLowerCase();
@@ -229,6 +231,8 @@ export const useAuthStore = create<AuthState>()(
           useDesignStore.getState().reset();
           useBudgetStore.getState().resetBudgets();
           useCatalogStore.getState().resetCatalog();
+          useProjectStore.getState().resetProjects();
+          useTaskScheduleStore.getState().clear();
           await get().fetchMe(session.accessToken);
         },
 
@@ -239,6 +243,8 @@ export const useAuthStore = create<AuthState>()(
           useDesignStore.getState().reset();
           useBudgetStore.getState().resetBudgets();
           useCatalogStore.getState().resetCatalog();
+          useProjectStore.getState().resetProjects();
+          useTaskScheduleStore.getState().clear();
           try {
             await get().fetchMe(session.accessToken);
           } catch {
@@ -265,6 +271,8 @@ export const useAuthStore = create<AuthState>()(
           useDesignStore.getState().reset();
           useBudgetStore.getState().resetBudgets();
           useCatalogStore.getState().resetCatalog();
+          useProjectStore.getState().resetProjects();
+          useTaskScheduleStore.getState().clear();
           set({
             accessToken: null,
             refreshToken: null,

@@ -9,12 +9,14 @@ import {
   StyleSheet,
   Modal,
   ActivityIndicator,
+  useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography, Shadows } from '@/theme/tokens';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { ResponsiveModalSurface } from '@/components/ui/ResponsiveModalSurface';
 import { SelectChip } from '@/components/ui/SelectChip';
 import { AuthenticatedImage } from '@/components/ui/AuthenticatedImage';
 import { useDailyLogStore, type DailyLogEntry, type WeatherType } from '@/stores/daily-log-store';
@@ -35,6 +37,7 @@ interface PendingPhoto {
 }
 
 export default function DailyLogsScreen() {
+  const { width } = useWindowDimensions();
   const {
     logs,
     isLoading,
@@ -376,9 +379,11 @@ export default function DailyLogsScreen() {
       <Modal
         visible={formVisible}
         animationType="slide"
-        presentationStyle="pageSheet"
+        transparent={width >= 768}
+        presentationStyle={width >= 768 ? 'overFullScreen' : 'pageSheet'}
         onRequestClose={closeForm}
       >
+        <ResponsiveModalSurface>
         <View style={styles.modalContent} testID="daily-log-form-modal">
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>{isEditing ? 'Editar Bitácora' : 'Nueva Bitácora'}</Text>
@@ -566,6 +571,7 @@ export default function DailyLogsScreen() {
             />
           </ScrollView>
         </View>
+        </ResponsiveModalSurface>
       </Modal>
 
       {/* Modal Confirmar Eliminación */}

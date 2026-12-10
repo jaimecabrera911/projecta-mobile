@@ -11,6 +11,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography } from '@/theme/tokens';
 import { Input } from '@/components/ui/Input';
+import { ResponsiveModalSurface } from '@/components/ui/ResponsiveModalSurface';
 import { Button } from '@/components/ui/Button';
 import { SelectChip } from '@/components/ui/SelectChip';
 import { useCostingStore } from '@/stores/costing-store';
@@ -76,6 +77,7 @@ export default function NewChangeOrderModal() {
   };
 
   return (
+    <ResponsiveModalSurface>
     <View style={styles.container}>
       <View style={styles.header}>
         <View style={{ flex: 1 }}>
@@ -170,6 +172,7 @@ export default function NewChangeOrderModal() {
         />
       </ScrollView>
     </View>
+    </ResponsiveModalSurface>
   );
 }
 

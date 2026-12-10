@@ -10,7 +10,7 @@ import {
   TextInput,
   Platform,
 } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography, Shadows } from '@/theme/tokens';
 import { Card } from '@/components/ui/Card';
@@ -34,6 +34,7 @@ import { formatMoney } from '@/lib/budget-math';
 
 export default function BudgetsScreen() {
   const router = useRouter();
+  const { view } = useLocalSearchParams<{ view?: string }>();
   const {
     budgets,
     templates,
@@ -65,7 +66,10 @@ export default function BudgetsScreen() {
     }, [canViewQuotes, fetchBudgets, fetchCatalog])
   );
 
-  const [mainView, setMainView] = useState<'budgets' | 'templates' | 'catalog'>('budgets');
+  const mainView = view === 'catalog' || view === 'templates' ? view : 'budgets';
+  const setMainView = (nextView: 'budgets' | 'templates' | 'catalog') => {
+    router.setParams({ view: nextView });
+  };
   const [budgetSearch, setBudgetSearch] = useState<string>('');
   const [budgetViewMode, setBudgetViewMode] = useState<'cards' | 'list'>('cards');
   const [budgetPage, setBudgetPage] = useState<number>(1);
@@ -1478,7 +1482,7 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.sm,
   },
   templateUseBtn: {
-    flex: 1.2,
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
