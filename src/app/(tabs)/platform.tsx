@@ -23,6 +23,8 @@ import {
 import { InviteUserModal } from '@/components/platform/InviteUserModal';
 import { MemberCard } from '@/components/platform/MemberCard';
 import { TenantCard } from '@/components/platform/TenantCard';
+import { RoleCard } from '@/components/platform/RoleCard';
+import { RoleEditorModal } from '@/components/platform/RoleEditorModal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { SelectChip } from '@/components/ui/SelectChip';
@@ -32,13 +34,14 @@ import type {
   PendingInvitation,
   PlatformTenant,
   TenantMember,
+  TenantRole,
   TenantStatus,
 } from '@/lib/platform-api';
 import { canAccessAdminPanel, useAuthStore } from '@/stores/auth-store';
 import { usePlatformStore } from '@/stores/platform-store';
 import { Colors, Radii, Shadows, Spacing, Typography } from '@/theme/tokens';
 
-type AdminSection = 'tenants' | 'users' | 'invitations';
+type AdminSection = 'tenants' | 'users' | 'invitations' | 'roles';
 type TenantFilter = 'all' | TenantStatus;
 
 type PendingConfirm =
@@ -60,6 +63,7 @@ export default function PlatformAdminScreen() {
     members,
     invitations,
     roles,
+    permissions,
     usersLoading,
     usersError,
     fetchTenants,
@@ -68,6 +72,10 @@ export default function PlatformAdminScreen() {
     fetchTenantUsers,
     cancelInvitation,
     removeMember,
+    fetchRoleManagement,
+    createRole,
+    updateRole,
+    deleteRole,
   } = usePlatformStore();
 
   const isSuperAdmin = Boolean(user?.isPlatformAdmin);
@@ -76,6 +84,8 @@ export default function PlatformAdminScreen() {
   const canInvite = isSuperAdmin || hasPermission('members.invite');
   const canUpdateRole = isSuperAdmin || hasPermission('members.update_role');
   const canRemoveMember = isSuperAdmin || hasPermission('members.remove');
+  const canViewRoles = isSuperAdmin || hasPermission('roles.view') || hasPermission('roles.manage');
+  const canManageRoles = isSuperAdmin || hasPermission('roles.manage');
 
   const [section, setSection] = useState<AdminSection>(isSuperAdmin ? 'tenants' : 'users');
   const [tenantFilter, setTenantFilter] = useState<TenantFilter>('all');
@@ -87,6 +97,9 @@ export default function PlatformAdminScreen() {
   const [createTenantVisible, setCreateTenantVisible] = useState(false);
   const [inviteUserVisible, setInviteUserVisible] = useState(false);
   const [editingMember, setEditingMember] = useState<TenantMember | null>(null);
+  const [editingRole, setEditingRole] = useState<TenantRole | null>(null);
+  const [roleEditorVisible, setRoleEditorVisible] = useState(false);
+  const [roleEditorLoading, setRoleEditorLoading] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
   const [confirmLoading, setConfirmLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -124,16 +137,20 @@ export default function PlatformAdminScreen() {
     if (!hasAdminAccess) return;
     if (effectiveSection === 'tenants' && isSuperAdmin) {
       loadTenantsData();
+    } else if (effectiveSection === 'roles') {
+      void fetchRoleManagement();
     } else {
       loadUsersData();
     }
-  }, [hasAdminAccess, isSuperAdmin, effectiveSection, loadTenantsData, loadUsersData]);
+  }, [hasAdminAccess, isSuperAdmin, effectiveSection, loadTenantsData, loadUsersData, fetchRoleManagement]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
     try {
       if (effectiveSection === 'tenants' && isSuperAdmin) {
         await loadTenantsData();
+      } else if (effectiveSection === 'roles') {
+        await fetchRoleManagement();
       } else {
         await loadUsersData();
       }
@@ -289,11 +306,14 @@ export default function PlatformAdminScreen() {
       ? 'Nuevo Tenant'
       : effectiveSection === 'invitations'
       ? 'Nueva Invitación'
+      : effectiveSection === 'roles'
+      ? 'Nuevo rol'
       : 'Invitar Usuario';
 
   const showPrimaryAction =
     (effectiveSection === 'tenants' && isSuperAdmin) ||
-    (effectiveSection !== 'tenants' && canInvite);
+    (effectiveSection === 'roles' && canManageRoles) ||
+    (effectiveSection !== 'tenants' && effectiveSection !== 'roles' && canInvite);
 
   const renderActiveTenantCard = (chipTestID: string) => (
     <View style={styles.activeTenantCard}>
@@ -371,6 +391,9 @@ export default function PlatformAdminScreen() {
                 onPress={() => {
                   if (effectiveSection === 'tenants' && isSuperAdmin) {
                     setCreateTenantVisible(true);
+                  } else if (effectiveSection === 'roles') {
+                    setEditingRole(null);
+                    setRoleEditorVisible(true);
                   } else {
                     setInviteUserVisible(true);
                   }
@@ -380,8 +403,10 @@ export default function PlatformAdminScreen() {
                     name={
                       effectiveSection === 'tenants'
                         ? 'business-outline'
-                        : effectiveSection === 'invitations'
+                        :                       effectiveSection === 'invitations'
                         ? 'mail-outline'
+                        : effectiveSection === 'roles'
+                        ? 'shield-outline'
                         : 'person-add-outline'
                     }
                     size={18}
@@ -442,6 +467,17 @@ export default function PlatformAdminScreen() {
                 Usuarios ({members.length})
               </Text>
             </TouchableOpacity>
+
+            {canViewRoles && <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => setSection('roles')}
+              style={[styles.segmentBtn, effectiveSection === 'roles' && styles.segmentBtnActive]}
+              accessibilityRole="button"
+              testID="platform-tab-roles"
+            >
+              <Ionicons name="shield-outline" size={18} color={effectiveSection === 'roles' ? Colors.primaryHover : Colors.textSecondary} />
+              <Text style={[styles.segmentText, effectiveSection === 'roles' && styles.segmentTextActive]} numberOfLines={1}>Roles ({roles.length})</Text>
+            </TouchableOpacity>}
 
             <TouchableOpacity
               activeOpacity={0.85}
@@ -698,6 +734,16 @@ export default function PlatformAdminScreen() {
                 </>
               )}
             </View>
+          ) : effectiveSection === 'roles' ? (
+            <View style={styles.sectionBody} testID="platform-roles-section">
+              {renderActiveTenantCard('platform-role-tenant-chip')}
+              <View style={styles.kpiRow}>
+                <View style={styles.kpiCard}><Text style={styles.kpiLabel}>ROLES</Text><Text style={styles.kpiValue}>{roles.length}</Text></View>
+                <View style={styles.kpiCard}><Text style={styles.kpiLabel}>PERSONALIZADOS</Text><Text style={[styles.kpiValue, { color: Colors.primaryHover }]}>{roles.filter((role) => !role.isSystem).length}</Text></View>
+                <View style={styles.kpiCard}><Text style={styles.kpiLabel}>PERMISOS</Text><Text style={[styles.kpiValue, { color: Colors.infoHover }]}>{permissions.reduce((total, group) => total + group.permissions.length, 0)}</Text></View>
+              </View>
+              {usersError ? <View style={styles.errorBox}><Ionicons name="alert-circle-outline" size={20} color={Colors.dangerDark} /><Text style={styles.errorBoxText}>{usersError}</Text><Button label="Reintentar" variant="outline" size="sm" onPress={() => void fetchRoleManagement()} /></View> : usersLoading && roles.length === 0 ? <View style={styles.loadingBox}><ActivityIndicator size="large" color={Colors.primary} /><Text style={styles.loadingText}>Cargando roles y permisos...</Text></View> : roles.length === 0 ? <View style={styles.emptyBox}><Ionicons name="shield-outline" size={38} color={Colors.textLight} /><Text style={styles.emptyTitle}>Sin roles disponibles</Text><Text style={styles.emptyDesc}>Crea un rol personalizado para asignar permisos al equipo.</Text></View> : <View style={[styles.gridList, isWide && styles.gridListWide]}>{roles.map((role) => <View key={role.id} style={isWide ? styles.gridItemHalf : styles.gridItemFull}><RoleCard role={role} canManage={canManageRoles} onEdit={(item) => { setEditingRole(item); setRoleEditorVisible(true); }} onDelete={async (item) => { try { await deleteRole(item.id); showToast(`Rol ${item.name} eliminado`, 'success'); } catch (err) { showToast(err instanceof ApiError ? err.message : 'No se pudo eliminar el rol.', 'danger'); } }} /></View>)}</View>}
+            </View>
           ) : (
             /* SECCIÓN 3: GESTIÓN DEDICADA DE INVITACIONES DEL TENANT ACTIVO */
             <View style={styles.sectionBody} testID="platform-invitations-section">
@@ -875,6 +921,23 @@ export default function PlatformAdminScreen() {
         roles={roles}
         onClose={() => setEditingMember(null)}
         onUpdated={(m) => showToast(`Rol de ${m.name} actualizado a ${m.role.name}`, 'success')}
+      />
+
+      <RoleEditorModal
+        visible={roleEditorVisible}
+        role={editingRole}
+        permissions={permissions}
+        loading={roleEditorLoading}
+        onClose={() => { setRoleEditorVisible(false); setEditingRole(null); }}
+        onSubmit={async (input) => {
+          setRoleEditorLoading(true);
+          try {
+            const role = editingRole ? await updateRole(editingRole.id, input) : await createRole(input);
+            showToast(`Rol ${role.name} ${editingRole ? 'actualizado' : 'creado'}`, 'success');
+          } finally {
+            setRoleEditorLoading(false);
+          }
+        }}
       />
 
       <ConfirmPlatformActionModal

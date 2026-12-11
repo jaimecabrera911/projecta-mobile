@@ -9,8 +9,10 @@ import {
   type CreatePlatformTenantResponse,
   type InviteMemberRequest,
   type InviteMemberResponse,
+  type RoleInput,
   type PaginationMeta,
   type PendingInvitation,
+  type PermissionGroup,
   type PlatformTenant,
   type TenantMember,
   type TenantRole,
@@ -29,6 +31,7 @@ export interface PlatformState {
   membersMeta: PaginationMeta | null;
   invitations: PendingInvitation[];
   roles: TenantRole[];
+  permissions: PermissionGroup[];
   usersLoading: boolean;
   usersError: string | null;
 
@@ -52,6 +55,10 @@ export interface PlatformState {
   cancelInvitation: (invitationId: string) => Promise<void>;
   updateMemberRole: (userId: string, roleId: string) => Promise<TenantMember>;
   removeMember: (userId: string) => Promise<void>;
+  fetchRoleManagement: () => Promise<void>;
+  createRole: (payload: RoleInput) => Promise<TenantRole>;
+  updateRole: (roleId: string, payload: RoleInput) => Promise<TenantRole>;
+  deleteRole: (roleId: string) => Promise<void>;
 
   reset: () => void;
 }
@@ -76,6 +83,7 @@ export const usePlatformStore = create<PlatformState>((set, get) => ({
   membersMeta: null,
   invitations: [],
   roles: [],
+  permissions: [],
   usersLoading: false,
   usersError: null,
 
@@ -191,6 +199,33 @@ export const usePlatformStore = create<PlatformState>((set, get) => ({
     }));
   },
 
+  fetchRoleManagement: async () => {
+    set({ usersLoading: true, usersError: null });
+    try {
+      const [rolesRes, permissionsRes] = await Promise.all([platformApi.listRoles(), platformApi.getPermissions()]);
+      set({ roles: rolesRes.data || [], permissions: permissionsRes.data || [], usersLoading: false });
+    } catch (err) {
+      set({ usersLoading: false, usersError: getReadableError(err, 'No se pudieron cargar los roles y permisos.') });
+    }
+  },
+
+  createRole: async (payload) => {
+    const role = await platformApi.createRole(payload);
+    await get().fetchRoleManagement();
+    return role;
+  },
+
+  updateRole: async (roleId, payload) => {
+    const role = await platformApi.updateRole(roleId, payload);
+    await get().fetchRoleManagement();
+    return role;
+  },
+
+  deleteRole: async (roleId) => {
+    await platformApi.deleteRole(roleId);
+    set((state) => ({ roles: state.roles.filter((role) => role.id !== roleId) }));
+  },
+
   reset: () => {
     set({
       tenants: [],
@@ -201,6 +236,7 @@ export const usePlatformStore = create<PlatformState>((set, get) => ({
       membersMeta: null,
       invitations: [],
       roles: [],
+      permissions: [],
       usersLoading: false,
       usersError: null,
     });

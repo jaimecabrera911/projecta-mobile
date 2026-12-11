@@ -64,6 +64,22 @@ export interface ListRolesResponse {
   data: TenantRole[];
 }
 
+export interface PermissionCatalogItem {
+  key: string;
+  description: string;
+}
+
+export interface PermissionGroup {
+  group: string;
+  permissions: PermissionCatalogItem[];
+}
+
+export interface RoleInput {
+  name: string;
+  description?: string | null;
+  permissions: string[];
+}
+
 export interface TenantMember {
   userId: string;
   name: string;
@@ -228,5 +244,32 @@ export const platformApi = {
       method: 'GET',
       requiresAuth: true,
     });
+  },
+
+  getPermissions(): Promise<{ data: PermissionGroup[] }> {
+    return apiRequest<{ data: PermissionGroup[] }>('/permissions', {
+      method: 'GET',
+      requiresAuth: true,
+    });
+  },
+
+  createRole(payload: RoleInput): Promise<TenantRole> {
+    return apiRequest<TenantRole>('/roles', {
+      method: 'POST',
+      requiresAuth: true,
+      body: { name: payload.name.trim(), description: payload.description?.trim() || null, permissions: payload.permissions },
+    });
+  },
+
+  updateRole(roleId: string, payload: RoleInput): Promise<TenantRole> {
+    return apiRequest<TenantRole>(`/roles/${roleId}`, {
+      method: 'PATCH',
+      requiresAuth: true,
+      body: { name: payload.name.trim(), description: payload.description?.trim() || null, permissions: payload.permissions },
+    });
+  },
+
+  deleteRole(roleId: string): Promise<void> {
+    return apiRequest<void>(`/roles/${roleId}`, { method: 'DELETE', requiresAuth: true });
   },
 };
