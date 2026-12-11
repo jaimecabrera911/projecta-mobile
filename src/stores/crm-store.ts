@@ -115,6 +115,8 @@ export interface CreateLeadRequest {
   email?: string | null;
   address?: string | null;
   city?: string | null;
+  departmentId?: string | null;
+  cityId?: string | null;
   notes?: string | null;
   /** Etapa inicial del trato en el backend. */
   stage?: BackendDealStage;
@@ -278,9 +280,11 @@ export const useCrmStore = create<CrmState>((set, get) => ({
         name: clientName,
         phone,
         email: payload.email ?? null,
-        address: payload.address ?? null,
-        city: payload.city ?? null,
-        notes: notes ?? null,
+         address: payload.address ?? null,
+         city: payload.city ?? null,
+         departmentId: payload.departmentId ?? null,
+         cityId: payload.cityId ?? null,
+         notes: notes ?? null,
         contacts:
           phone || payload.email
             ? [

@@ -378,16 +378,16 @@ const styles = StyleSheet.create({
     padding: Spacing.md,
   },
   overlayEmbedded: {
-    backgroundColor: 'rgba(15, 23, 42, 0.75)',
+    alignItems: 'stretch',
+    backgroundColor: 'transparent',
+    justifyContent: 'flex-start',
+    padding: 0,
   },
   embeddedRoot: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
+    marginTop: Spacing.sm,
   },
   modalCard: {
+    alignSelf: 'center',
     backgroundColor: Colors.surface,
     borderRadius: Radii.lg,
     padding: Spacing.lg,

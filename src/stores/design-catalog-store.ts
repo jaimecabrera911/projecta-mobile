@@ -221,6 +221,7 @@ const DEFAULT_PRESETS: CatalogMaterialPreset[] = [
 interface DesignCatalogState {
   presets: CatalogMaterialPreset[];
   addPreset: (preset: Omit<CatalogMaterialPreset, 'id'>) => CatalogMaterialPreset;
+  updatePreset: (id: string, preset: Omit<CatalogMaterialPreset, 'id'>) => void;
   removePreset: (id: string) => void;
   getByCategory: (category: CatalogMaterialPreset['category']) => CatalogMaterialPreset[];
   searchPresets: (query: string) => CatalogMaterialPreset[];
@@ -240,9 +241,17 @@ export const useDesignCatalogStore = create<DesignCatalogState>()(
         return newPreset;
       },
 
-      removePreset: (id) => {
-        set((state) => ({ presets: state.presets.filter((p) => p.id !== id) }));
-      },
+       updatePreset: (id, presetData) => {
+         set((state) => ({
+           presets: state.presets.map((preset) =>
+             preset.id === id ? { ...presetData, id } : preset,
+           ),
+         }));
+       },
+
+       removePreset: (id) => {
+         set((state) => ({ presets: state.presets.filter((p) => p.id !== id) }));
+       },
 
       getByCategory: (category) => {
         return get().presets.filter((p) => p.category === category);

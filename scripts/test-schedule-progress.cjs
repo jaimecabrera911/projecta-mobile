@@ -54,5 +54,10 @@ assert.match(screen, /overallProgress\(tasks\)/);
 assert.match(screen, /TaskDescriptionEditor/);
 assert.match(screen, /description: form\.description\.trim\(\) \|\| null/);
 assert.match(api, /description\?: string \| null;/);
+const dailyLogs = require('node:fs').readFileSync(path.join(root, 'src/app/(tabs)/daily-logs.tsx'), 'utf8');
+assert.match(dailyLogs, /daily-log-project-search/);
+assert.match(dailyLogs, /daily-log-project-dropdown/);
+assert.match(dailyLogs, /setActiveProjectId\(project\.id\)/);
+assert.match(dailyLogs, /void fetchProjects\(\)/);
 
 console.log('Schedule progress logic checks OK');

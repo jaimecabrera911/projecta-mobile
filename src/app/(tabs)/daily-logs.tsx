@@ -1,6 +1,6 @@
 // src/app/(tabs)/daily-logs.tsx
 // Tab 4: Bitácora Diaria de Obra (Daily Logs) con Fotos y Privacidad.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -9,20 +9,19 @@ import {
   StyleSheet,
   Modal,
   ActivityIndicator,
-  useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography, Shadows } from '@/theme/tokens';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { ResponsiveModalSurface } from '@/components/ui/ResponsiveModalSurface';
 import { SelectChip } from '@/components/ui/SelectChip';
 import { AuthenticatedImage } from '@/components/ui/AuthenticatedImage';
 import { useDailyLogStore, type DailyLogEntry, type WeatherType } from '@/stores/daily-log-store';
 import { useProjectStore } from '@/stores/project-store';
 import { useRoleStore } from '@/stores/role-store';
 import { captureOrPickPhoto } from '@/lib/image-utils';
+import { buildProjectSelector } from '@/lib/project-selector';
 
 const WEATHER_OPTIONS = [
   { value: 'sunny', label: 'Soleado' },
@@ -37,7 +36,6 @@ interface PendingPhoto {
 }
 
 export default function DailyLogsScreen() {
-  const { width } = useWindowDimensions();
   const {
     logs,
     isLoading,
@@ -49,12 +47,15 @@ export default function DailyLogsScreen() {
     setLogVisibilityRemote,
     deleteLogRemote,
   } = useDailyLogStore();
-  const { activeProjectId, projects } = useProjectStore();
+  const { activeProjectId, projects, isLoading: projectsLoading, error: projectsError, setActiveProjectId, fetchProjects } = useProjectStore();
   const { roleConfig } = useRoleStore();
   const canCreate = roleConfig.canRegisterFieldExpenses;
   const canDelete = roleConfig.canEditBudgets;
 
   const activeProject = projects.find((p) => p.id === activeProjectId);
+  const [projectSearch, setProjectSearch] = useState('');
+  const [projectDropdownVisible, setProjectDropdownVisible] = useState(false);
+  const dropdownProjects = useMemo(() => buildProjectSelector(projects, projectSearch).dropdown, [projects, projectSearch]);
 
   const [formVisible, setFormVisible] = useState(false);
   const [editingLog, setEditingLog] = useState<DailyLogEntry | null>(null);
@@ -72,6 +73,10 @@ export default function DailyLogsScreen() {
   const [pendingPhotos, setPendingPhotos] = useState<PendingPhoto[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
   const [isCapturing, setIsCapturing] = useState(false);
+
+  useEffect(() => {
+    void fetchProjects();
+  }, [fetchProjects]);
 
   useEffect(() => {
     if (!activeProjectId) return;
@@ -186,15 +191,15 @@ export default function DailyLogsScreen() {
 
   return (
     <View style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" onScrollBeginDrag={() => setProjectDropdownVisible(false)}>
         <View style={styles.topBanner}>
           <View style={{ flex: 1 }}>
             <Text style={styles.bannerTitle}>Bitácora Diaria</Text>
             <Text style={styles.bannerSubtitle}>
-              {activeProject ? activeProject.name : 'Documenta cuadrilla, clima y avances'}
+              {activeProject ? activeProject.name : 'Selecciona una obra para documentar avances'}
             </Text>
           </View>
-          {canCreate && (
+          {canCreate && activeProjectId && (
             <TouchableOpacity
               onPress={openCreateForm}
               style={styles.addEntryBtn}
@@ -206,6 +211,41 @@ export default function DailyLogsScreen() {
             </TouchableOpacity>
           )}
         </View>
+
+        <Input
+          testID="daily-log-project-search"
+          placeholder="Buscar y seleccionar obra"
+          value={projectSearch}
+          onFocus={() => setProjectDropdownVisible(true)}
+          onChangeText={(value) => {
+            setProjectSearch(value);
+            setProjectDropdownVisible(true);
+          }}
+          leftAccessory={<Ionicons name="search" size={18} color={Colors.textMuted} />}
+        />
+        {projectDropdownVisible && (
+          <View style={styles.projectDropdown} testID="daily-log-project-dropdown">
+            {projectsLoading && <View style={styles.dropdownState}><ActivityIndicator color={Colors.primary} /><Text style={styles.dropdownText}>Cargando obras...</Text></View>}
+            {projectsError && <View style={styles.dropdownState}><Text style={styles.errorBannerText}>{projectsError}</Text><Button label="Reintentar" size="sm" variant="outline" onPress={() => void fetchProjects()} /></View>}
+            {!projectsLoading && !projectsError && dropdownProjects.map((project) => (
+              <TouchableOpacity
+                key={project.id}
+                testID={`daily-log-project-option-${project.id}`}
+                accessibilityRole="button"
+                accessibilityLabel={`Seleccionar obra ${project.name}`}
+                onPress={() => {
+                  setActiveProjectId(project.id);
+                  setProjectSearch('');
+                  setProjectDropdownVisible(false);
+                }}
+                style={styles.projectOption}
+              >
+                <Text style={styles.projectOptionText}>{project.name}</Text>
+              </TouchableOpacity>
+            ))}
+            {!projectsLoading && !projectsError && dropdownProjects.length === 0 && <Text style={styles.dropdownText}>{projectSearch.trim() ? 'No hay obras que coincidan.' : 'No hay obras disponibles.'}</Text>}
+          </View>
+        )}
 
         {error && (
           <View style={styles.errorBanner} testID="daily-log-error-banner">
@@ -378,15 +418,18 @@ export default function DailyLogsScreen() {
       {/* Modal Formulario: Nueva / Editar Bitácora */}
       <Modal
         visible={formVisible}
-        animationType="slide"
-        transparent={width >= 768}
-        presentationStyle={width >= 768 ? 'overFullScreen' : 'pageSheet'}
+        animationType="fade"
+        transparent
+        presentationStyle="overFullScreen"
         onRequestClose={closeForm}
       >
-        <ResponsiveModalSurface>
-        <View style={styles.modalContent} testID="daily-log-form-modal">
+        <View style={styles.logModalBackdrop}>
+        <View style={styles.logModalSheet} testID="daily-log-form-modal">
           <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>{isEditing ? 'Editar Bitácora' : 'Nueva Bitácora'}</Text>
+            <View style={styles.modalTitleGroup}>
+              <View style={styles.modalTitleIcon}><Ionicons name="journal-outline" size={22} color={Colors.primary} /></View>
+              <View><Text style={styles.modalTitle}>{isEditing ? 'Editar Bitácora' : 'Nueva Bitácora'}</Text><Text style={styles.modalSubtitle}>Registra el avance de la jornada</Text></View>
+            </View>
             <TouchableOpacity
               onPress={closeForm}
               style={styles.modalCloseBtn}
@@ -571,7 +614,7 @@ export default function DailyLogsScreen() {
             />
           </ScrollView>
         </View>
-        </ResponsiveModalSurface>
+        </View>
       </Modal>
 
       {/* Modal Confirmar Eliminación */}
@@ -682,6 +725,29 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.textInverse,
   },
+  projectDropdown: {
+    marginBottom: Spacing.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Radii.md,
+    backgroundColor: Colors.surface,
+    overflow: 'hidden',
+  },
+  dropdownState: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    padding: Spacing.md,
+  },
+  dropdownText: { ...Typography.body, color: Colors.textSecondary, padding: Spacing.md },
+  projectOption: {
+    minHeight: 48,
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+  },
+  projectOptionText: { ...Typography.body, color: Colors.text },
   errorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -886,20 +952,35 @@ const styles = StyleSheet.create({
   actionBtnDanger: {
     borderColor: Colors.dangerLight,
   },
-  modalContent: {
+  logModalBackdrop: {
     flex: 1,
-    backgroundColor: Colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
     padding: Spacing.lg,
+    backgroundColor: Colors.backdrop,
+  },
+  logModalSheet: {
+    width: '100%',
+    maxWidth: 760,
+    maxHeight: '86%',
+    borderRadius: Radii.xl,
+    overflow: 'hidden',
+    backgroundColor: Colors.surface,
+    ...Shadows.modal,
   },
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: Spacing.md,
-    paddingBottom: Spacing.sm,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.lg,
+    paddingBottom: Spacing.md,
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
   },
+  modalTitleGroup: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  modalTitleIcon: { width: 42, height: 42, borderRadius: Radii.full, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.primaryLight },
+  modalSubtitle: { ...Typography.caption, color: Colors.textSecondary, marginTop: 2 },
   modalCloseBtn: {
     width: 48,
     height: 48,
@@ -912,6 +993,8 @@ const styles = StyleSheet.create({
   },
   formScroll: {
     flex: 1,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.lg,
   },
   formRow: {
     flexDirection: 'row',

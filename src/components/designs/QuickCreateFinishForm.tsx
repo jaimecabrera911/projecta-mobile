@@ -17,6 +17,7 @@ import {
 } from '@/stores/design-catalog-store';
 
 interface QuickCreateFinishFormProps {
+  initialPreset?: CatalogMaterialPreset | null;
   initialName?: string;
   initialCategory?: CatalogCategory;
   submitLabel?: string;
@@ -34,19 +35,22 @@ const DEFAULT_SWATCH_BY_CATEGORY: Record<CatalogCategory, string> = {
 };
 
 export function QuickCreateFinishForm({
+  initialPreset,
   initialName = '',
   initialCategory = 'board',
   submitLabel = 'Guardar acabado',
   onSubmit,
   onCancel,
 }: QuickCreateFinishFormProps) {
-  const [category, setCategory] = useState<CatalogCategory>(initialCategory);
-  const [name, setName] = useState(initialName);
-  const [brand, setBrand] = useState('');
-  const [reference, setReference] = useState('');
-  const [colorFinish, setColorFinish] = useState('');
-  const [estimatedPriceText, setEstimatedPriceText] = useState('');
-  const [description, setDescription] = useState('');
+  const [category, setCategory] = useState<CatalogCategory>(initialPreset?.category ?? initialCategory);
+  const [name, setName] = useState(initialPreset?.name ?? initialName);
+  const [brand, setBrand] = useState(initialPreset?.brand ?? '');
+  const [reference, setReference] = useState(initialPreset?.reference ?? '');
+  const [colorFinish, setColorFinish] = useState(initialPreset?.colorFinish ?? '');
+  const [estimatedPriceText, setEstimatedPriceText] = useState(
+    initialPreset?.estimatedPrice ? String(initialPreset.estimatedPrice) : '',
+  );
+  const [description, setDescription] = useState(initialPreset?.description ?? '');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const handleSave = () => {
@@ -73,7 +77,7 @@ export function QuickCreateFinishForm({
   return (
     <View style={styles.card} testID="quick-create-finish-form">
       <View style={styles.headerRow}>
-        <Text style={styles.title}>Crear nuevo acabado</Text>
+         <Text style={styles.title}>{initialPreset ? 'Editar acabado' : 'Crear nuevo acabado'}</Text>
         <TouchableOpacity
           onPress={onCancel}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}

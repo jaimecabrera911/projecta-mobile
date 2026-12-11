@@ -1,21 +1,22 @@
 // src/app/leads/new.tsx
 // HU-01: Captura Rápida de Lead en Campo (< 15 Segundos).
-import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  ScrollView,
-  TouchableOpacity,
-  StyleSheet,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { Colors, Spacing, Typography } from '@/theme/tokens';
-import { Input, Button, SelectChip, Toast, XStack, YStack } from '@/components/ui';
+import { Button, Input, SearchableSelect, SelectChip, Toast, XStack, YStack } from '@/components/ui';
 import { ResponsiveModalSurface } from '@/components/ui/ResponsiveModalSurface';
-import { useLeadStore, type Lead, type LeadOrigin } from '@/stores/lead-store';
-import { useCrmStore, getCrmErrorMessage } from '@/stores/crm-store';
-import { useAuthStore } from '@/stores/auth-store';
+import { crmApi, type City, type Department } from '@/lib/crm-api';
 import { safeBack } from '@/lib/navigation';
+import { useAuthStore } from '@/stores/auth-store';
+import { getCrmErrorMessage, useCrmStore } from '@/stores/crm-store';
+import { useLeadStore, type Lead, type LeadOrigin } from '@/stores/lead-store';
+import { Colors, Spacing, Typography } from '@/theme/tokens';
+import { Ionicons } from '@expo/vector-icons';
+import { useEffect, useState } from 'react';
+import {
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 
 export default function NewLeadModal() {
   const { addLead } = useLeadStore();
@@ -33,14 +34,32 @@ export default function NewLeadModal() {
   const [phoneError, setPhoneError] = useState('');
   const [email, setEmail] = useState('');
   const [emailError, setEmailError] = useState('');
-  const [address, setAddress] = useState('');
-  const [projectType, setProjectType] = useState<Lead['project_type']>('Remodelación Total');
+   const [address, setAddress] = useState('');
+   const [departmentId, setDepartmentId] = useState('');
+   const [cityId, setCityId] = useState('');
+   const [departments, setDepartments] = useState<Department[]>([]);
+   const [cities, setCities] = useState<City[]>([]);
+   const [projectType, setProjectType] = useState<Lead['project_type']>('Remodelación Total');
   const [origin, setOrigin] = useState<LeadOrigin>('manual');
   const [estimatedBudget, setEstimatedBudget] = useState('');
   const [loading, setLoading] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  const projectTypeOptions: { value: Lead['project_type']; label: string }[] = [
+   const selectedCity = cities.find((city) => city.id === cityId);
+
+   useEffect(() => {
+     void crmApi.listDepartments().then(setDepartments).catch(() => setDepartments([]));
+   }, []);
+
+   useEffect(() => {
+     if (!departmentId) return;
+     void crmApi
+       .listCities(departmentId)
+       .then(setCities)
+       .catch(() => setCities([]));
+   }, [departmentId]);
+
+   const projectTypeOptions: { value: Lead['project_type']; label: string }[] = [
     { value: 'Remodelación Total', label: 'Remodelación Total' },
     { value: 'Cocina', label: 'Cocina' },
     { value: 'Baño', label: 'Baño' },
@@ -80,9 +99,13 @@ export default function NewLeadModal() {
       setEmailError('');
     }
 
-    if (hasError) return;
-
-    setLoading(true);
+     if (canCreateInCrm && (!departmentId || !cityId)) {
+       setSubmitError('Selecciona departamento y ciudad de la obra.');
+       return;
+     }
+     if (hasError) return;
+ 
+     setLoading(true);
     setSubmitError(null);
 
     const budgetNum = estimatedBudget.replace(/[^0-9]/g, '');
@@ -96,8 +119,11 @@ export default function NewLeadModal() {
           name: name.trim(),
           phone: phone.trim(),
           email: cleanEmail || null,
-          address: address.trim() || 'Por definir en visita',
-          projectType,
+           address: address.trim() || 'Por definir en visita',
+           departmentId,
+           cityId,
+           city: selectedCity?.name,
+           projectType,
           origin,
           estimatedBudget: estimatedValue,
           branchId,
@@ -186,7 +212,7 @@ export default function NewLeadModal() {
         {/* Campo 1: Nombre */}
         <Input
           testID="new-lead-name-input"
-          label="1. Nombre del Cliente / Contacto"
+          label="Nombre del Cliente / Contacto"
           required
           autoFocus
           autoCapitalize="words"
@@ -202,7 +228,7 @@ export default function NewLeadModal() {
         {/* Campo 2: Teléfono / WhatsApp */}
         <Input
           testID="new-lead-phone-input"
-          label="2. Teléfono / WhatsApp"
+          label="Teléfono / WhatsApp"
           required
           keyboardType="phone-pad"
           value={phone}
@@ -217,7 +243,7 @@ export default function NewLeadModal() {
         {/* Campo 3: Correo Electrónico */}
         <Input
           testID="new-lead-email-input"
-          label="3. Correo Electrónico (Opcional)"
+          label="Correo Electrónico (Opcional)"
           keyboardType="email-address"
           autoCapitalize="none"
           autoCorrect={false}
@@ -231,18 +257,41 @@ export default function NewLeadModal() {
         />
 
         {/* Campo 4: Dirección / Zona */}
-        <Input
-          testID="new-lead-address-input"
-          label="4. Dirección o Sector de la Obra"
-          value={address}
-          onChangeText={setAddress}
-          placeholder="Ej: Calle 116 # 18-20 Apto 401"
-        />
+         <Input
+           testID="new-lead-address-input"
+           label="Dirección o Sector de la Obra"
+           value={address}
+           onChangeText={setAddress}
+           placeholder="Ej: Calle 116 # 18-20 Apto 401"
+         />
 
-        {/* Campo 5: Tipo de Proyecto (Chips rápidos) */}
+         <SearchableSelect
+           label="Departamento"
+           options={departments.map((item) => ({ value: item.id, label: item.name }))}
+           value={departmentId}
+           placeholder="Buscar departamento"
+           onChange={(value) => {
+             setDepartmentId(value);
+             setCityId('');
+             setCities([]);
+           }}
+           testID="new-lead-department"
+         />
+
+         <SearchableSelect
+           label="Ciudad"
+           options={cities.map((item) => ({ value: item.id, label: item.name }))}
+           value={cityId}
+           placeholder={departmentId ? 'Buscar ciudad' : 'Selecciona primero un departamento'}
+           onChange={setCityId}
+           disabled={!departmentId}
+           testID="new-lead-city"
+         />
+ 
+         {/* Campo 5: Tipo de Proyecto (Chips rápidos) */}
         <SelectChip
           testID="new-lead-project-type"
-          label="5. Tipo de Proyecto"
+          label="Tipo de Proyecto"
           options={projectTypeOptions}
           selectedValue={projectType}
           onSelect={(val) => setProjectType(val as Lead['project_type'])}

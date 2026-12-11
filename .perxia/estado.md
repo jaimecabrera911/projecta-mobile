@@ -1,9 +1,16 @@
 # Estado
 
+CRM incorpora ubicaciones jerárquicas Departamento → Ciudad para clientes y Captura Rápida de Lead: NestJS agrega tablas, seed colombiano, endpoints de consulta y validación de pertenencia; la app usa selectores con autobuscador y Ciudad depende del Departamento seleccionado. La migración `0024_departments_cities.sql` ya fue aplicada en `neondb`.
+
+Los proyectos ahora se numeran con un consecutivo por tenant (`P0000001`, `P0000002`…) generado en el servidor; se implementó tanto en el backend NestJS como en el Go, con la migración `0023_project_sequence`. Se ejecutó en la base de pruebas `neondb` la limpieza solicitada sin respaldo, conservando los datos CRM. Se eliminaron 3 presupuestos, 3 diseños, 5 tareas de cronograma, 4 proyectos/obras, 6 capítulos de costos, 1 gasto, 1 soporte de gasto y 12 elementos de catálogo; las tablas CRM conservaron sus conteos. No se tocaron usuarios, tenants, sucursales, roles, membresías ni tokens.
+
+Duplicación de presupuestos al crear obra directa desde Costos: app móvil deshabilita presupuestos vinculados, bloquea envíos repetidos y muestra el `409 BUDGET_ALREADY_HAS_PROJECT`. El backend NestJS incluye índice único parcial y mapeo del conflicto; Go ya tenía el control equivalente. Próximo paso antes de aplicar el índice NestJS: elegir por cada presupuesto duplicado qué obra conservar y resolver las referencias de las demás; no se han eliminado datos ni ejecutado la migración en ninguna base.
+
 Implementado Kanban SVAR predeterminado con Gantt alternativo, subtareas y orden persistido. La API de cronograma y la migración 0020 se actualizaron; 0020 se aplicó a neondb de pruebas con respaldo previo de la estructura y tabla vacía.
+
 
 El Kanban del cronograma usa encabezados por estado con icono y contador, tarjetas amplias y estados vacíos inspirados en el referente visual aprobado; al abrirlas se gestionan las subtareas con el padre fijado. El backend que estaba activo en el puerto 3000 corresponde a una versión anterior que aún exige capítulo; debe reiniciarse con el código actual.
 
 El avance de una tarea con subtareas es el promedio redondeado de ellas al consultar; sin subtareas conserva su avance manual. El resumen promedia tareas raíz. Se retiró el panel de movimiento sin arrastrar; los movimientos siguen siendo optimistas y se confirman con el servidor. Las tarjetas se pueden arrastrar entre columnas en Web; se retiró el control inferior «Cambiar estado». El formulario de alta/edición incluye TinyMCE local en modo inline para descripción, con la barra fija dentro del editor y la misma cabecera visual del detalle Kanban; las subtareas mantienen fijo su padre. En móvil (<720 px) las columnas se apilan, sin scroll horizontal ni columnas vacías laterales. Reiniciar el backend para activar el cálculo.
 
-Pendiente: verificar CRUD, cálculo y movimientos con PostgreSQL y sesión autenticada, y en Android/iOS. La prueba aislada contra el pooler no pasó por search_path. El gate global sigue bloqueado por el error preexistente del portal y deriva de Expo.
+Bitácora ahora carga y permite seleccionar una obra desde su propio buscador, reutilizando el proyecto activo global; su formulario abre como modal centrado y contenido, con contexto visible detrás. Costos deshabilita presupuestos ya vinculados a una obra. Pendiente: verificar CRUD, cálculo y movimientos con PostgreSQL y sesión autenticada, y en Android/iOS. La prueba aislada contra el pooler no pasó por search_path. El gate global sigue bloqueado por el error preexistente del portal y deriva de Expo.

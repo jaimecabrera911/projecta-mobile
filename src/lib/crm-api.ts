@@ -64,6 +64,17 @@ export interface BranchSummary {
   code: string;
 }
 
+export interface Department {
+  id: string;
+  name: string;
+}
+
+export interface City {
+  id: string;
+  departmentId: string;
+  name: string;
+}
+
 export interface CrmContact {
   id: string;
   clientId: string;
@@ -86,6 +97,8 @@ export interface CrmClient {
   phone?: string | null;
   address?: string | null;
   city?: string | null;
+  departmentId?: string | null;
+  cityId?: string | null;
   notes?: string | null;
   status: 'active' | 'archived';
   dealsCount: number;
@@ -244,6 +257,8 @@ export interface CreateClientRequest {
   phone?: string | null;
   address?: string | null;
   city?: string | null;
+  departmentId?: string | null;
+  cityId?: string | null;
   notes?: string | null;
   contacts?: {
     name: string;
@@ -262,6 +277,8 @@ export interface UpdateClientRequest {
   phone?: string | null;
   address?: string | null;
   city?: string | null;
+  departmentId?: string | null;
+  cityId?: string | null;
   notes?: string | null;
 }
 
@@ -460,6 +477,21 @@ export const crmApi = {
       limit: params.limit ?? 50,
     });
     return apiRequest<{ data: BranchItem[]; meta: PaginationMeta }>(`/branches${query}`, {
+      method: 'GET',
+      requiresAuth: true,
+    });
+  },
+
+  // --- Ubicaciones ---
+  listDepartments() {
+    return apiRequest<Department[]>('/locations/departments', {
+      method: 'GET',
+      requiresAuth: true,
+    });
+  },
+
+  listCities(departmentId: string) {
+    return apiRequest<City[]>(`/locations/cities${buildQuery({ departmentId })}`, {
       method: 'GET',
       requiresAuth: true,
     });

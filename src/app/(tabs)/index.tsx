@@ -858,14 +858,20 @@ export default function CRMScreen() {
               const patch: {
                 name?: string;
                 phone?: string | null;
-                email?: string | null;
-                address?: string | null;
-              } = {};
+                 email?: string | null;
+                 address?: string | null;
+                 departmentId?: string | null;
+                 cityId?: string | null;
+                 city?: string | null;
+               } = {};
               if (updates.name !== undefined) patch.name = updates.name.trim();
               if (updates.phone !== undefined) patch.phone = updates.phone || null;
               if (updates.email !== undefined) patch.email = updates.email || null;
-              if (updates.address !== undefined) patch.address = updates.address || null;
-              if (Object.keys(patch).length > 0) {
+               if (updates.address !== undefined) patch.address = updates.address || null;
+               if (updates.departmentId !== undefined) patch.departmentId = updates.departmentId || null;
+               if (updates.cityId !== undefined) patch.cityId = updates.cityId || null;
+               if (updates.city !== undefined) patch.city = updates.city || null;
+               if (Object.keys(patch).length > 0) {
                 await updateClient(lead.clientId, patch);
               }
             }

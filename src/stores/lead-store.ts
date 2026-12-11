@@ -45,6 +45,9 @@ export interface Lead {
   phone: string;
   email?: string;
   address: string;
+  departmentId?: string;
+  cityId?: string;
+  city?: string;
   project_type: 'Cocina' | 'Baño' | 'Pintura' | 'Remodelación Total' | 'Comercial' | 'Otro';
   stage: LeadStage;
   origin: LeadOrigin;
@@ -246,6 +249,9 @@ export const useLeadStore = create<LeadState>()(
             phone,
             email,
             address,
+            departmentId: client?.departmentId ?? undefined,
+            cityId: client?.cityId ?? undefined,
+            city: client?.city ?? undefined,
             project_type: meta.project_type || inferProjectType(deal.title),
             stage: BACKEND_TO_LEAD_STAGE[deal.stage] || 'new',
             origin: meta.origin || 'manual',

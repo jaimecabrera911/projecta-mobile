@@ -1,6 +1,6 @@
 // src/components/clients/ClientFormModal.tsx
 // Modal reutilizable para crear o editar un cliente del CRM (/crm/clients).
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Modal,
   View,
@@ -14,13 +14,16 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import type {
   BranchItem,
+  City,
   CreateClientRequest,
+  Department,
   CrmClient,
   UpdateClientRequest,
 } from '@/lib/crm-api';
+import { crmApi } from '@/lib/crm-api';
 import { getCrmErrorMessage } from '@/stores/crm-store';
 import { Colors, Radii, Spacing, Typography } from '@/theme/tokens';
-import { Button, Input, XStack } from '@/components/ui';
+import { Button, Input, SearchableSelect, XStack } from '@/components/ui';
 
 export interface ClientFormModalProps {
   visible: boolean;
@@ -51,8 +54,24 @@ function ClientFormContent({
   const [phone, setPhone] = useState(client?.phone || '');
   const [email, setEmail] = useState(client?.email || '');
   const [address, setAddress] = useState(client?.address || '');
-  const [city, setCity] = useState(client?.city || '');
+  const [departmentId, setDepartmentId] = useState(client?.departmentId || '');
+  const [cityId, setCityId] = useState(client?.cityId || '');
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [cities, setCities] = useState<City[]>([]);
+  const selectedCity = cities.find((item) => item.id === cityId);
   const [notes, setNotes] = useState(client?.notes || '');
+
+  useEffect(() => {
+    void crmApi.listDepartments().then(setDepartments).catch(() => setDepartments([]));
+  }, []);
+
+  useEffect(() => {
+    if (!departmentId) return;
+    void crmApi
+      .listCities(departmentId)
+      .then((items) => setCities(items))
+      .catch(() => setCities([]));
+  }, [departmentId]);
 
   // Contacto principal opcional al crear cliente nuevo
   const [contactName, setContactName] = useState('');
@@ -79,9 +98,11 @@ function ClientFormContent({
           taxId: taxId.trim() || null,
           phone: phone.trim() || null,
           email: email.trim() || null,
-          address: address.trim() || null,
-          city: city.trim() || null,
-          notes: notes.trim() || null,
+           address: address.trim() || null,
+           city: selectedCity?.name || null,
+           departmentId: departmentId || null,
+           cityId: cityId || null,
+           notes: notes.trim() || null,
         };
         await onUpdate(client.id, payload);
       } else {
@@ -113,9 +134,11 @@ function ClientFormContent({
           taxId: taxId.trim() || null,
           phone: phone.trim() || null,
           email: email.trim() || null,
-          address: address.trim() || null,
-          city: city.trim() || null,
-          notes: notes.trim() || null,
+           address: address.trim() || null,
+           city: selectedCity?.name || null,
+           departmentId: departmentId || null,
+           cityId: cityId || null,
+           notes: notes.trim() || null,
           contacts,
         };
         await onCreate(payload);
@@ -260,15 +283,30 @@ function ClientFormContent({
             testID="client-form-address-input"
           />
 
-          <Input
-            label="Ciudad"
-            placeholder="Bogotá"
-            value={city}
-            onChangeText={setCity}
-            testID="client-form-city-input"
+          <SearchableSelect
+            label="Departamento"
+            options={departments.map((item) => ({ value: item.id, label: item.name }))}
+            value={departmentId}
+            placeholder="Buscar departamento"
+            onChange={(value) => {
+              setDepartmentId(value);
+              setCityId('');
+              setCities([]);
+            }}
+            testID="client-form-department"
           />
 
-          {!isEditing && (
+          <SearchableSelect
+            label="Ciudad"
+            options={cities.map((item) => ({ value: item.id, label: item.name }))}
+            value={cityId}
+            placeholder={departmentId ? 'Buscar ciudad' : 'Selecciona primero un departamento'}
+            onChange={setCityId}
+            disabled={!departmentId}
+            testID="client-form-city"
+          />
+ 
+           {!isEditing && (
             <View style={styles.optionalContactBox}>
               <Text style={styles.optionalContactHeading}>
                 Contacto Principal (opcional)
@@ -465,6 +503,11 @@ const styles = StyleSheet.create({
   branchChipTextActive: {
     color: Colors.textInverse,
     fontWeight: '700',
+  },
+  locationHint: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    marginTop: -Spacing.sm,
   },
   optionalContactBox: {
     backgroundColor: Colors.background,

@@ -1,5 +1,5 @@
-import React from 'react';
-import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useMemo } from 'react';
+import { PanResponder, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Colors, Radii, Spacing, Typography } from '@/theme/tokens';
 import { Badge } from '@/components/ui/Badge';
 import type { ProjectTask, TaskStatus } from '@/stores/task-schedule-store';
@@ -14,6 +14,7 @@ export interface KanbanCardProps {
   onOpen: (task: ProjectTask) => void;
   onDragStart?: (task: ProjectTask) => void;
   onDragEnd?: () => void;
+  onSwipe?: (task: ProjectTask, direction: 'left' | 'right') => void;
 }
 
 const PROGRESS_COLOR: Record<TaskStatus, string> = {
@@ -23,13 +24,19 @@ const PROGRESS_COLOR: Record<TaskStatus, string> = {
   delayed: Colors.danger,
 };
 
-export function KanbanCard({ task, subtasks, canWrite, disabled, onOpen, onDragStart, onDragEnd }: KanbanCardProps) {
+export function KanbanCard({ task, subtasks, canWrite, disabled, onOpen, onDragStart, onDragEnd, onSwipe }: KanbanCardProps) {
   const progress = Math.max(0, Math.min(100, Math.round(task.progressPct)));
+  const panHandlers = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, gesture) => Platform.OS !== 'web' && canWrite && !disabled && Math.abs(gesture.dx) > 18 && Math.abs(gesture.dx) > Math.abs(gesture.dy),
+    onPanResponderRelease: (_, gesture) => {
+      if (Math.abs(gesture.dx) >= 80) onSwipe?.(task, gesture.dx > 0 ? 'right' : 'left');
+    },
+  }).panHandlers, [canWrite, disabled, onSwipe, task]);
   const assignee = resolveAssigneeName(task.id);
   const doneCount = subtasks.filter((child) => child.status === 'completed').length;
 
   const content = (
-    <View style={styles.card} testID={`schedule-kanban-card-${task.id}`}>
+    <View {...panHandlers} style={styles.card} testID={`schedule-kanban-card-${task.id}`}>
       <TouchableOpacity
         testID={`schedule-kanban-card-open-${task.id}`}
         accessibilityRole="button"

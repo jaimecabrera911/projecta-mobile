@@ -5,19 +5,20 @@ import { Colors, Radii, Shadows, Spacing } from '@/theme/tokens';
 export function ResponsiveModalSurface({ children }: { children: React.ReactNode }) {
   const { width } = useWindowDimensions();
 
-  if (width < 768) return <View style={styles.mobileSurface}>{children}</View>;
-
   return (
     <View style={styles.overlay}>
-      <View style={styles.surface}>{children}</View>
+      <View style={[styles.surface, width < 768 && styles.mobileSurface]}>{children}</View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   mobileSurface: {
+    alignSelf: 'stretch',
+    borderRadius: 0,
     flex: 1,
-    backgroundColor: Colors.surface,
+    height: '100%',
+    maxHeight: '100%',
   },
   overlay: {
     flex: 1,

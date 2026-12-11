@@ -16,6 +16,8 @@ import { Colors } from '@/theme/tokens';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
+export const unstable_settings = { anchor: '(tabs)' };
+
 export default function RootLayout() {
   const isHydrated = useAuthStore((s) => s.isHydrated);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
@@ -152,8 +154,10 @@ export default function RootLayout() {
               <Stack.Screen
                 name="leads/new"
                 options={{
-                  presentation: 'modal',
+                  presentation: Platform.select({ web: 'transparentModal', default: 'modal' }),
+                  animation: Platform.select({ web: 'none', default: undefined }),
                   headerShown: false,
+                  contentStyle: { backgroundColor: 'transparent' },
                 }}
               />
               <Stack.Screen

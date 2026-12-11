@@ -8,8 +8,9 @@ import {
   TouchableOpacity,
   StyleSheet,
   TextInput,
-  Platform,
-} from 'react-native';
+   Platform,
+   Modal,
+ } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography, Shadows } from '@/theme/tokens';
@@ -87,7 +88,8 @@ export default function BudgetsScreen() {
   // Estados de Modales y Feedback para Catálogo Maestro
   const [itemModalVisible, setItemModalVisible] = useState(false);
   const [selectedCatalogItem, setSelectedCatalogItem] = useState<CatalogItem | null>(null);
-  const [deleteConfirmItem, setDeleteConfirmItem] = useState<CatalogItem | null>(null);
+   const [deleteConfirmItem, setDeleteConfirmItem] = useState<CatalogItem | null>(null);
+   const [detailCatalogItem, setDetailCatalogItem] = useState<CatalogItem | null>(null);
 
   // Estados para Menú de Acciones y Eliminación de Presupuesto
   const [actionMenuBudget, setActionMenuBudget] = useState<Budget | null>(null);
@@ -241,8 +243,8 @@ export default function BudgetsScreen() {
 
   return (
     <View style={styles.container}>
-      {/* Selector Superior: Presupuestos vs Plantillas vs Catálogo */}
-      <View style={styles.segmentContainer}>
+       {/* Selector Superior: Presupuestos vs Plantillas */}
+       {mainView !== 'catalog' ? <View style={styles.segmentContainer}>
         <TouchableOpacity
           onPress={() => setMainView('budgets')}
           style={[styles.segmentBtn, mainView === 'budgets' && styles.segmentBtnActive]}
@@ -283,28 +285,9 @@ export default function BudgetsScreen() {
           </Text>
         </TouchableOpacity>
 
-        <TouchableOpacity
-          onPress={() => setMainView('catalog')}
-          style={[styles.segmentBtn, mainView === 'catalog' && styles.segmentBtnActive]}
-          testID="segment-catalog"
-        >
-          <Ionicons
-            name="cube"
-            size={16}
-            color={mainView === 'catalog' ? Colors.primary : Colors.textMuted}
-          />
-          <Text
-            style={[
-              styles.segmentBtnText,
-              mainView === 'catalog' && styles.segmentBtnTextActive,
-            ]}
-          >
-            Catálogo ({catalogItems.length})
-          </Text>
-        </TouchableOpacity>
-      </View>
-
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+       </View> : null}
+ 
+       <ScrollView contentContainerStyle={[styles.scrollContent, mainView === 'catalog' && styles.catalogScrollContent]} showsVerticalScrollIndicator={false}>
         {mainView === 'budgets' ? (
           /* ================= VISTA DE PRESUPUESTOS ================= */
           <View>
@@ -677,8 +660,8 @@ export default function BudgetsScreen() {
           </View>
         ) : (
           /* ================= VISTA DE CATÁLOGO MAESTRO ================= */
-          <View>
-            {/* Barra Superior de Acciones del Catálogo */}
+           <View style={styles.catalogView}>
+             {/* Barra Superior de Acciones del Catálogo */}
             <View style={styles.catalogActionBar}>
               <View style={styles.catalogStatsGroup}>
                 <Ionicons name="cube" size={16} color={Colors.primary} />
@@ -769,74 +752,60 @@ export default function BudgetsScreen() {
                   </View>
                 ) : null}
               </View>
-            ) : (
-              filteredCatalog.map((item) => (
-                <Card key={item.id} style={styles.catalogCard}>
-                  <View style={styles.catalogTop}>
-                    <View style={{ flex: 1 }}>
-                      <View style={styles.catalogCodeRow}>
-                        {item.code && <Badge label={item.code} variant="secondary" />}
-                        <Badge
-                          label={
-                            item.category === 'material'
-                              ? 'Material'
-                              : item.category === 'labor'
-                              ? 'Mano de Obra'
-                              : item.category === 'equipment'
-                              ? 'Equipo'
-                              : 'Subcontrato'
-                          }
-                          variant={item.category === 'labor' ? 'warning' : 'primary'}
-                        />
-                      </View>
-                      <Text style={styles.catalogName}>{item.name}</Text>
-                      {item.suggested_supplier && (
-                        <Text style={styles.supplierText}>
-                          Proveedor sugerido: {item.suggested_supplier}
-                        </Text>
-                      )}
-                    </View>
-
-                    {roleConfig.canViewFinancialMargins && (
-                      <View style={styles.costBox}>
-                        <Text style={styles.costAmount}>{formatMoney(item.unit_cost)}</Text>
-                        <Text style={styles.costUnit}>/ {item.unit}</Text>
-                      </View>
-                    )}
-                  </View>
-
-                  {item.notes && <Text style={styles.catalogNotes}>{item.notes}</Text>}
-
-                  {/* Acciones de Edición y Eliminación */}
-                  {roleConfig.canEditBudgets && (
-                    <View style={styles.catalogCardActions}>
-                      <TouchableOpacity
-                        onPress={() => handleOpenEdit(item)}
-                        style={styles.catalogEditBtn}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Editar ${item.name}`}
-                        testID={`catalog-edit-${item.id}`}
-                      >
-                        <Ionicons name="create-outline" size={15} color={Colors.secondary} />
-                        <Text style={styles.catalogEditBtnText}>Editar</Text>
-                      </TouchableOpacity>
-
-                      <TouchableOpacity
-                        onPress={() => handleOpenDelete(item)}
-                        style={styles.catalogDeleteBtn}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Eliminar ${item.name}`}
-                        testID={`catalog-delete-${item.id}`}
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      >
-                        <Ionicons name="trash-outline" size={15} color={Colors.danger} />
-                        <Text style={styles.catalogDeleteBtnText}>Eliminar</Text>
-                      </TouchableOpacity>
-                    </View>
-                  )}
-                </Card>
-              ))
-            )}
+             ) : (
+               <View style={styles.catalogTableWrap} testID="catalog-items-datatable">
+                 <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                   <View style={styles.catalogTable}>
+                     <View style={[styles.catalogTableRow, styles.catalogTableHeader]}>
+                       <Text style={[styles.catalogTableHeaderText, styles.catalogCodeColumn]}>Código</Text>
+                       <Text style={[styles.catalogTableHeaderText, styles.catalogNameColumn]}>Insumo</Text>
+                       <Text style={[styles.catalogTableHeaderText, styles.catalogCategoryColumn]}>Categoría</Text>
+                       <Text style={[styles.catalogTableHeaderText, styles.catalogSupplierColumn]}>Proveedor</Text>
+                       <Text style={[styles.catalogTableHeaderText, styles.catalogUnitColumn]}>Unidad</Text>
+                       {roleConfig.canViewFinancialMargins ? (
+                         <Text style={[styles.catalogTableHeaderText, styles.catalogCostColumn]}>Costo</Text>
+                       ) : null}
+                       {roleConfig.canEditBudgets ? (
+                         <Text style={[styles.catalogTableHeaderText, styles.catalogActionsColumn]}>Acciones</Text>
+                       ) : null}
+                     </View>
+                     {filteredCatalog.map((item, index) => (
+                       <TouchableOpacity
+                         key={item.id}
+                         activeOpacity={0.8}
+                         onPress={() => setDetailCatalogItem(item)}
+                         style={[styles.catalogTableRow, index % 2 === 1 && styles.catalogTableRowAlt]}
+                         testID={`catalog-row-${item.id}`}
+                       >
+                         <Text style={[styles.catalogTableText, styles.catalogCodeColumn]}>{item.code || '—'}</Text>
+                         <View style={styles.catalogNameColumn}>
+                           <Text numberOfLines={1} style={styles.catalogTableName}>{item.name}</Text>
+                           {item.notes ? <Text numberOfLines={1} style={styles.catalogTableNote}>{item.notes}</Text> : null}
+                         </View>
+                         <Text style={[styles.catalogTableText, styles.catalogCategoryColumn]}>
+                           {item.category === 'material' ? 'Material' : item.category === 'labor' ? 'Mano de obra' : item.category === 'equipment' ? 'Equipo' : 'Subcontrato'}
+                         </Text>
+                         <Text numberOfLines={1} style={[styles.catalogTableText, styles.catalogSupplierColumn]}>{item.suggested_supplier || '—'}</Text>
+                         <Text style={[styles.catalogTableText, styles.catalogUnitColumn]}>{item.unit}</Text>
+                         {roleConfig.canViewFinancialMargins ? (
+                           <Text style={[styles.catalogTableText, styles.catalogCostColumn]}>{formatMoney(item.unit_cost)}</Text>
+                         ) : null}
+                         {roleConfig.canEditBudgets ? (
+                           <View style={[styles.catalogActionsColumn, styles.catalogTableActions]}>
+                             <TouchableOpacity onPress={(event) => { event.stopPropagation(); handleOpenEdit(item); }} style={styles.catalogTableAction} testID={`catalog-edit-${item.id}`}>
+                               <Ionicons name="create-outline" size={18} color={Colors.secondary} />
+                             </TouchableOpacity>
+                             <TouchableOpacity onPress={(event) => { event.stopPropagation(); handleOpenDelete(item); }} style={styles.catalogTableAction} testID={`catalog-delete-${item.id}`}>
+                               <Ionicons name="trash-outline" size={18} color={Colors.danger} />
+                             </TouchableOpacity>
+                           </View>
+                         ) : null}
+                       </TouchableOpacity>
+                     ))}
+                   </View>
+                 </ScrollView>
+               </View>
+             )}
           </View>
         )}
       </ScrollView>
@@ -860,8 +829,40 @@ export default function BudgetsScreen() {
         testID="create-template-modal"
       />
 
-      {/* Modales de Gestión de Catálogo */}
-      <CatalogItemModal
+       <Modal
+         visible={!!detailCatalogItem}
+         transparent
+         animationType="fade"
+         onRequestClose={() => setDetailCatalogItem(null)}
+       >
+         <View style={styles.catalogDetailOverlay}>
+           <View style={styles.catalogDetailModal} testID="catalog-item-detail-modal">
+             <View style={styles.catalogDetailHeader}>
+               <Text style={styles.catalogDetailTitle}>Detalle del insumo</Text>
+               <TouchableOpacity onPress={() => setDetailCatalogItem(null)} style={styles.catalogDetailClose}>
+                 <Ionicons name="close" size={22} color={Colors.textSecondary} />
+               </TouchableOpacity>
+             </View>
+             {detailCatalogItem ? (
+               <ScrollView contentContainerStyle={styles.catalogDetailContent}>
+                 <Text style={styles.catalogDetailName}>{detailCatalogItem.name}</Text>
+                 <Text style={styles.catalogDetailCategory}>{detailCatalogItem.category === 'material' ? 'Material' : detailCatalogItem.category === 'labor' ? 'Mano de obra' : detailCatalogItem.category === 'equipment' ? 'Equipo' : 'Subcontrato'}</Text>
+                 <Text style={styles.catalogDetailLabel}>Código</Text>
+                 <Text style={styles.catalogDetailValue}>{detailCatalogItem.code || 'Sin código'}</Text>
+                 <Text style={styles.catalogDetailLabel}>Proveedor sugerido</Text>
+                 <Text style={styles.catalogDetailValue}>{detailCatalogItem.suggested_supplier || 'Sin proveedor sugerido'}</Text>
+                 <Text style={styles.catalogDetailLabel}>Unidad</Text>
+                 <Text style={styles.catalogDetailValue}>{detailCatalogItem.unit}</Text>
+                 {roleConfig.canViewFinancialMargins ? <><Text style={styles.catalogDetailLabel}>Costo unitario</Text><Text style={styles.catalogDetailCost}>{formatMoney(detailCatalogItem.unit_cost)}</Text></> : null}
+                 {detailCatalogItem.notes ? <><Text style={styles.catalogDetailLabel}>Notas</Text><Text style={styles.catalogDetailValue}>{detailCatalogItem.notes}</Text></> : null}
+               </ScrollView>
+             ) : null}
+           </View>
+         </View>
+       </Modal>
+
+       {/* Modales de Gestión de Catálogo */}
+       <CatalogItemModal
         visible={itemModalVisible}
         item={selectedCatalogItem}
         onClose={() => {
@@ -947,10 +948,18 @@ const styles = StyleSheet.create({
   segmentBtnTextActive: {
     color: Colors.primaryHover,
   },
-  scrollContent: {
-    padding: Spacing.md,
-    paddingBottom: 40,
-  },
+   scrollContent: {
+     padding: Spacing.md,
+     paddingBottom: 40,
+   },
+   catalogScrollContent: {
+     flexGrow: 1,
+     paddingHorizontal: 0,
+   },
+   catalogView: {
+     flex: 1,
+     paddingHorizontal: Spacing.md,
+   },
   budgetCard: {
     backgroundColor: Colors.surface,
     borderRadius: Radii.lg,
@@ -1178,6 +1187,100 @@ const styles = StyleSheet.create({
     ...(Platform.OS === 'web'
       ? ({ outlineStyle: 'none', outlineWidth: 0, boxShadow: 'none' } as any)
       : {}),
+  },
+   catalogDetailOverlay: {
+     alignItems: 'center',
+     backgroundColor: Colors.backdrop,
+     flex: 1,
+     justifyContent: 'center',
+     padding: Spacing.md,
+   },
+   catalogDetailModal: {
+     backgroundColor: Colors.surface,
+     borderRadius: Radii.xl,
+     maxHeight: '82%',
+     maxWidth: 520,
+     overflow: 'hidden',
+     width: '100%',
+   },
+   catalogDetailHeader: {
+     alignItems: 'center',
+     borderBottomColor: Colors.border,
+     borderBottomWidth: 1,
+     flexDirection: 'row',
+     justifyContent: 'space-between',
+     padding: Spacing.md,
+   },
+   catalogDetailTitle: { ...Typography.title, color: Colors.text },
+   catalogDetailClose: { alignItems: 'center', height: 44, justifyContent: 'center', width: 44 },
+   catalogDetailContent: { gap: Spacing.xs, padding: Spacing.lg },
+   catalogDetailName: { ...Typography.headline, color: Colors.text },
+   catalogDetailCategory: { ...Typography.bodyBold, color: Colors.primaryHover, marginBottom: Spacing.sm },
+   catalogDetailLabel: { ...Typography.caption, color: Colors.textMuted, fontWeight: '700', marginTop: Spacing.sm },
+   catalogDetailValue: { ...Typography.body, color: Colors.textSecondary },
+   catalogDetailCost: { ...Typography.title, color: Colors.successDark },
+   catalogTableWrap: {
+     alignSelf: 'stretch',
+    backgroundColor: Colors.surface,
+    borderColor: Colors.border,
+    borderRadius: Radii.lg,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  catalogTable: {
+    minWidth: 940,
+  },
+  catalogTableRow: {
+    alignItems: 'center',
+    borderBottomColor: Colors.border,
+    borderBottomWidth: 1,
+    flexDirection: 'row',
+    minHeight: 58,
+    paddingHorizontal: Spacing.md,
+  },
+  catalogTableHeader: {
+    backgroundColor: Colors.secondary,
+    minHeight: 46,
+  },
+  catalogTableRowAlt: {
+    backgroundColor: Colors.surfaceSubtle,
+  },
+  catalogTableHeaderText: {
+    ...Typography.caption,
+    color: Colors.textInverse,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+  },
+  catalogTableText: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+  },
+  catalogTableName: {
+    ...Typography.bodyBold,
+    color: Colors.text,
+  },
+  catalogTableNote: {
+    ...Typography.caption,
+    color: Colors.textMuted,
+    marginTop: 2,
+  },
+  catalogCodeColumn: { width: 92 },
+  catalogNameColumn: { flex: 1, minWidth: 250, paddingRight: Spacing.md },
+  catalogCategoryColumn: { width: 120 },
+  catalogSupplierColumn: { width: 160, paddingRight: Spacing.md },
+  catalogUnitColumn: { width: 64 },
+  catalogCostColumn: { textAlign: 'right', width: 126 },
+  catalogActionsColumn: { width: 106 },
+  catalogTableActions: { flexDirection: 'row', gap: Spacing.xs, justifyContent: 'flex-end' },
+  catalogTableAction: {
+    alignItems: 'center',
+    backgroundColor: Colors.surface,
+    borderColor: Colors.border,
+    borderRadius: Radii.sm,
+    borderWidth: 1,
+    height: 40,
+    justifyContent: 'center',
+    width: 40,
   },
   catalogCard: {
     marginBottom: Spacing.sm,

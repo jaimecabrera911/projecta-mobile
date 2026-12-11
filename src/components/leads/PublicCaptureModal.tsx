@@ -1,6 +1,6 @@
 // src/components/leads/PublicCaptureModal.tsx
 // HU-02: Formulario de Captación y Enlace de Prospectos Web.
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -13,11 +13,12 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography, Shadows } from '@/theme/tokens';
-import { Input, Button, SelectChip, Badge, Card, XStack } from '@/components/ui';
+import { Input, Button, SelectChip, SearchableSelect, Badge, Card, XStack } from '@/components/ui';
 import { useLeadStore, type Lead } from '@/stores/lead-store';
 import { useCrmStore, getCrmErrorMessage } from '@/stores/crm-store';
 import { useAuthStore } from '@/stores/auth-store';
 import { buildPublicQuoteLink } from '@/lib/api-config';
+import { crmApi, type City, type Department } from '@/lib/crm-api';
 
 interface PublicCaptureModalProps {
   visible: boolean;
@@ -49,10 +50,28 @@ export function PublicCaptureModal({
   const [clientPhone, setClientPhone] = useState('+57 3');
   const [clientEmail, setClientEmail] = useState('');
   const [clientAddress, setClientAddress] = useState('');
+  const [departmentId, setDepartmentId] = useState('');
+  const [cityId, setCityId] = useState('');
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [cities, setCities] = useState<City[]>([]);
   const [clientType, setClientType] = useState<Lead['project_type']>('Cocina');
   const [clientBudget, setClientBudget] = useState('');
   const [clientNotes, setClientNotes] = useState('');
   const [includePhoto, setIncludePhoto] = useState(true);
+
+  const selectedCity = cities.find((city) => city.id === cityId);
+
+  useEffect(() => {
+    void crmApi.listDepartments().then(setDepartments).catch(() => setDepartments([]));
+  }, []);
+
+  useEffect(() => {
+    if (!departmentId) return;
+    void crmApi
+      .listCities(departmentId)
+      .then(setCities)
+      .catch(() => setCities([]));
+  }, [departmentId]);
 
   const sampleWebPhotoUrl =
     'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=800&q=80';
@@ -111,6 +130,10 @@ export function PublicCaptureModal({
       onShowToast?.('Por favor ingresa un número de teléfono válido');
       return;
     }
+    if (!departmentId || !cityId) {
+      onShowToast?.('Selecciona departamento y ciudad del inmueble');
+      return;
+    }
 
     const cleanEmail = clientEmail.trim().toLowerCase();
     if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
@@ -125,6 +148,9 @@ export function PublicCaptureModal({
       phone: clientPhone.trim(),
       email: cleanEmail || undefined,
       address: clientAddress.trim() || 'Sector por confirmar',
+      departmentId,
+      cityId,
+      city: selectedCity?.name,
       projectType: clientType,
       budget: budgetNum ? parseInt(budgetNum, 10) : undefined,
       notes: clientNotes.trim() || 'Solicitud enviada a través del formulario web público.',
@@ -134,9 +160,12 @@ export function PublicCaptureModal({
     // Reset fields
     setClientName('');
     setClientPhone('+57 3');
-    setClientEmail('');
-    setClientAddress('');
-    setClientBudget('');
+     setClientEmail('');
+     setClientAddress('');
+     setDepartmentId('');
+     setCityId('');
+     setCities([]);
+     setClientBudget('');
     setClientNotes('');
     setShowSimulator(false);
 
@@ -155,6 +184,9 @@ export function PublicCaptureModal({
     phone: string;
     email?: string;
     address: string;
+    departmentId?: string;
+    cityId?: string;
+    city?: string;
     projectType: Lead['project_type'];
     budget?: number;
     notes?: string;
@@ -392,15 +424,38 @@ export function PublicCaptureModal({
                   placeholder="Ej: cliente@empresa.com"
                 />
 
-                <Input
-                  testID="web-sim-address-input"
-                  label="Ciudad y Sector del Inmueble"
-                  value={clientAddress}
-                  onChangeText={setClientAddress}
-                  placeholder="Ej: Bogotá - Chapinero Alto"
-                />
+                 <Input
+                   testID="web-sim-address-input"
+                   label="Dirección o sector del inmueble"
+                   value={clientAddress}
+                   onChangeText={setClientAddress}
+                   placeholder="Ej: Chapinero Alto"
+                 />
 
-                <SelectChip
+                 <SearchableSelect
+                   label="Departamento"
+                   options={departments.map((item) => ({ value: item.id, label: item.name }))}
+                   value={departmentId}
+                   placeholder="Buscar departamento"
+                   onChange={(value) => {
+                     setDepartmentId(value);
+                     setCityId('');
+                     setCities([]);
+                   }}
+                   testID="web-sim-department"
+                 />
+
+                 <SearchableSelect
+                   label="Ciudad"
+                   options={cities.map((item) => ({ value: item.id, label: item.name }))}
+                   value={cityId}
+                   placeholder={departmentId ? 'Buscar ciudad' : 'Selecciona primero un departamento'}
+                   onChange={setCityId}
+                   disabled={!departmentId}
+                   testID="web-sim-city"
+                 />
+ 
+                 <SelectChip
                   testID="web-sim-project-type"
                   label="¿Qué tipo de proyecto deseas cotizar?"
                   options={projectTypeOptions}

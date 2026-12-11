@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/Input';
 import { SelectChip } from '@/components/ui/SelectChip';
 import { AuthenticatedImage } from '@/components/ui/AuthenticatedImage';
 import { formatMoney } from '@/lib/budget-math';
+import { ApiError } from '@/lib/api-client';
 import { captureOrPickPhoto } from '@/lib/image-utils';
 import { useBudgetStore } from '@/stores/budget-store';
 import {
@@ -19,7 +20,7 @@ import { useRoleStore } from '@/stores/role-store';
 import { Colors, Radii, Shadows, Spacing, Typography } from '@/theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
     ActivityIndicator,
     Modal,
@@ -73,6 +74,7 @@ export default function CostingScreen() {
     error: costingError,
   } = useCostingStore();
   const { budgets, fetchBudgets } = useBudgetStore();
+  const linkedBudgetIds = useMemo(() => new Set(projects.map((project) => project.budget_id).filter(Boolean)), [projects]);
   const { roleConfig } = useRoleStore();
 
   const [selectedReceipt, setSelectedReceipt] = useState<string | null>(null);
@@ -105,6 +107,7 @@ export default function CostingScreen() {
   const [newProjectInitialBudget, setNewProjectInitialBudget] = useState('');
   const [createProjectError, setCreateProjectError] = useState<string | null>(null);
   const [isSavingProject, setIsSavingProject] = useState(false);
+  const savingProjectRef = useRef(false);
 
   const [newChapterName, setNewChapterName] = useState('');
   const [newChapterBaseCost, setNewChapterBaseCost] = useState('');
@@ -137,6 +140,7 @@ export default function CostingScreen() {
   };
 
   const handleCreateProject = async () => {
+    if (savingProjectRef.current) return;
     const trimmedName = newProjectName.trim();
     if (trimmedName.length < 2) {
       setCreateProjectError('Ingresa un nombre de obra válido (mínimo 2 caracteres).');
@@ -144,6 +148,11 @@ export default function CostingScreen() {
     }
 
     const parsedBudget = parseInt(newProjectInitialBudget.replace(/[^0-9]/g, ''), 10);
+    if (newProjectBudgetId && linkedBudgetIds.has(newProjectBudgetId)) {
+      setCreateProjectError('Este presupuesto ya está vinculado a una obra.');
+      return;
+    }
+    savingProjectRef.current = true;
     setIsSavingProject(true);
     setCreateProjectError(null);
     try {
@@ -157,9 +166,15 @@ export default function CostingScreen() {
       setCreateProjectVisible(false);
     } catch (err) {
       setCreateProjectError(
-        err instanceof Error ? err.message : 'No se pudo crear la obra en el servidor.'
+        err instanceof ApiError && err.errorCode === 'BUDGET_ALREADY_HAS_PROJECT'
+          ? 'Este presupuesto ya está vinculado a una obra. Actualiza la lista e intenta con otro.'
+          : err instanceof Error
+            ? err.message
+            : 'No se pudo crear la obra en el servidor.'
       );
+      void fetchProjects();
     } finally {
+      savingProjectRef.current = false;
       setIsSavingProject(false);
     }
   };
@@ -1008,23 +1023,25 @@ export default function CostingScreen() {
                     </TouchableOpacity>
                     {budgets.map((b) => {
                       const active = newProjectBudgetId === b.id;
+                      const linked = linkedBudgetIds.has(b.id);
                       return (
                         <TouchableOpacity
                           key={b.id}
+                          disabled={linked}
                           onPress={() => {
                             setNewProjectBudgetId(b.id);
                             if (!newProjectClient.trim() && b.client_name) {
                               setNewProjectClient(b.client_name);
                             }
                           }}
-                          style={[styles.budgetChip, active && styles.budgetChipActive]}
+                          style={[styles.budgetChip, active && styles.budgetChipActive, linked && styles.budgetChipDisabled]}
                           testID={`create-project-budget-${b.id}`}
                         >
                           <Text
-                            style={[styles.budgetChipText, active && styles.budgetChipTextActive]}
+                            style={[styles.budgetChipText, active && styles.budgetChipTextActive, linked && styles.budgetChipTextDisabled]}
                             numberOfLines={1}
                           >
-                            {b.title}
+                            {linked ? `${b.title} · Ya vinculado` : b.title}
                           </Text>
                         </TouchableOpacity>
                       );
@@ -1696,6 +1713,14 @@ const styles = StyleSheet.create({
   },
   budgetChipTextActive: {
     color: Colors.textInverse,
+  },
+  budgetChipDisabled: {
+    backgroundColor: Colors.surfaceSubtle,
+    borderColor: Colors.border,
+    opacity: 0.65,
+  },
+  budgetChipTextDisabled: {
+    color: Colors.textMuted,
   },
   modalFooter: {
     flexDirection: 'row',

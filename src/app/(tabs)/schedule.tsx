@@ -6,7 +6,7 @@ import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { DatePickerModal, formatReadableDate } from '@/components/ui/DatePickerModal';
+import { DateRangePicker } from '@/components/ui/DateRangePicker';
 import { ResponsiveModalSurface } from '@/components/ui/ResponsiveModalSurface';
 import { GanttChart } from '@/components/schedule/GanttChart';
 import { KanbanBoard } from '@/components/schedule/KanbanBoard';
@@ -70,7 +70,6 @@ export default function ScheduleScreen() {
   const [filter, setFilter] = useState('all');
   const [modalVisible, setModalVisible] = useState(false);
   const [panel, setPanel] = useState<SchedulePanel>(null);
-  const [dateField, setDateField] = useState<'startDate' | 'endDate' | null>(null);
   const [editingTask, setEditingTask] = useState<ProjectTask | null>(null);
   const [isSubtask, setIsSubtask] = useState(false);
   const [form, setForm] = useState(emptyForm);
@@ -101,7 +100,6 @@ export default function ScheduleScreen() {
     const resetModal = setTimeout(() => {
       setPanel(null);
       setModalVisible(false);
-      setDateField(null);
       setEditingTask(null);
       setIsSubtask(false);
       setForm(emptyForm);
@@ -141,7 +139,6 @@ export default function ScheduleScreen() {
   const resetScheduleForm = () => {
     setPanel(null);
     setModalVisible(false);
-    setDateField(null);
     setEditingTask(null);
     setIsSubtask(false);
     setForm(emptyForm);
@@ -169,7 +166,6 @@ export default function ScheduleScreen() {
   };
 
   const closePanel = () => {
-    setDateField(null);
     setPanel(null);
     setModalVisible(false);
     setDetailScope(null);
@@ -198,7 +194,6 @@ export default function ScheduleScreen() {
   };
 
   const returnToDetail = () => {
-    if (dateField !== null) { setDateField(null); return; }
     if (useTaskScheduleStore.getState().isSaving) return;
     const current = useTaskScheduleStore.getState();
     const result = detailScope ? resolveDetailReturn(
@@ -212,7 +207,6 @@ export default function ScheduleScreen() {
   };
 
   const handleModalRequestClose = () => {
-    if (dateField !== null) { setDateField(null); return; }
     if (panel === 'detail') { closePanel(); return; }
     returnToDetail();
   };
@@ -435,41 +429,23 @@ export default function ScheduleScreen() {
             onAddSubtask={() => openDetailCreateSubtask(detailTask.id)}
             onSaveDescription={(html) => saveDescription(detailTask, html)}
           />
-        ) : panel === 'editor' && dateField === null ? (
-          <ScrollView contentContainerStyle={styles.modalContent}><View style={styles.editorHeader}><View style={styles.editorHeaderIcon}><Ionicons name={isSubtask ? 'layers-outline' : 'time-outline'} size={28} color={Colors.primary} /></View><View><Text style={styles.modalTitle}>{editingTask ? (isSubtask ? 'Editar subtarea' : 'Editar tarea') : isSubtask ? 'Nueva subtarea' : 'Nueva tarea'}</Text><Text style={styles.editorSubtitle}>{isSubtask ? 'Completa el detalle de esta subtarea.' : 'Define el alcance y fechas de la tarea.'}</Text></View></View>{!editingTask && isSubtask && lockParent && <Text testID="schedule-parent-fixed" style={styles.caption}>Tarea principal: {tasks.find((task) => task.id === form.parentId)?.title ?? 'Tarea principal'}</Text>}{!editingTask && isSubtask && !lockParent && !tasks.some((task) => !task.parentId) && <Text style={styles.emptyText}>Crea primero una tarea principal para agregar una subtarea.</Text>}{editingTask?.parentId && <Text style={styles.caption}>Tarea principal: {tasks.find((task) => task.id === editingTask.parentId)?.title ?? 'No disponible'}</Text>}{formError && <Text testID="schedule-form-error" style={styles.formErrorText}>{formError}</Text>}<Input label="Título" required value={form.title} onChangeText={(title) => setForm((current) => ({ ...current, title }))} /><Text style={styles.editorLabel}>Descripción (opcional)</Text><TaskDescriptionEditor key={editingTask?.id ?? (isSubtask ? `subtask-${form.parentId ?? ''}` : 'task')} testID="schedule-task-description" initialHtml={form.description} readOnly={isSaving} onChange={(description) => setForm((current) => ({ ...current, description }))} />{isSubtask ? <Text testID="schedule-subtask-hint" style={styles.caption}>La subtarea hereda su relación con la tarea principal seleccionada.</Text> : null}{editingTask && !editingTask.parentId && hasSubtasks(tasks, editingTask.id) ? <Text testID="schedule-root-progress-hint" style={styles.caption}>El progreso se calcula automáticamente como el promedio de sus subtareas y no se puede editar aquí.</Text> : <Input testID="schedule-progress-input" label="Progreso (%)" keyboardType="numeric" value={form.progressPct} onChangeText={(progressPct) => setForm((current) => ({ ...current, progressPct }))} /> }<View style={styles.dateRow}><DateField label="Inicio" value={form.startDate} onPress={() => setDateField('startDate')} testID="schedule-start-date" /><DateField label="Fin" value={form.endDate} onPress={() => { if (!form.startDate) { setFormError('Selecciona primero la fecha de inicio.'); return; } setDateField('endDate'); }} testID="schedule-end-date" /></View><SelectChip testID="schedule-task-status" label="Estado" options={statuses} selectedValue={form.status} onSelect={(status) => setForm((current) => ({ ...current, status: status as TaskStatus }))} /><Button testID="schedule-save-task" label={isSaving ? 'Guardando...' : 'Guardar'} loading={isSaving} onPress={() => void saveTask()} /><Button label="Cancelar" variant="ghost" onPress={returnToDetail} /></ScrollView>
+        ) : panel === 'editor' ? (
+          <ScrollView contentContainerStyle={styles.modalContent}><View style={styles.editorHeader}><View style={styles.editorHeaderIcon}><Ionicons name={isSubtask ? 'layers-outline' : 'time-outline'} size={28} color={Colors.primary} /></View><View><Text style={styles.modalTitle}>{editingTask ? (isSubtask ? 'Editar subtarea' : 'Editar tarea') : isSubtask ? 'Nueva subtarea' : 'Nueva tarea'}</Text><Text style={styles.editorSubtitle}>{isSubtask ? 'Completa el detalle de esta subtarea.' : 'Define el alcance y fechas de la tarea.'}</Text></View></View>{!editingTask && isSubtask && lockParent && <Text testID="schedule-parent-fixed" style={styles.caption}>Tarea principal: {tasks.find((task) => task.id === form.parentId)?.title ?? 'Tarea principal'}</Text>}{!editingTask && isSubtask && !lockParent && !tasks.some((task) => !task.parentId) && <Text style={styles.emptyText}>Crea primero una tarea principal para agregar una subtarea.</Text>}{editingTask?.parentId && <Text style={styles.caption}>Tarea principal: {tasks.find((task) => task.id === editingTask.parentId)?.title ?? 'No disponible'}</Text>}{formError && <Text testID="schedule-form-error" style={styles.formErrorText}>{formError}</Text>}<Input label="Título" required value={form.title} onChangeText={(title) => setForm((current) => ({ ...current, title }))} /><Text style={styles.editorLabel}>Descripción (opcional)</Text><TaskDescriptionEditor key={editingTask?.id ?? (isSubtask ? `subtask-${form.parentId ?? ''}` : 'task')} testID="schedule-task-description" initialHtml={form.description} readOnly={isSaving} onChange={(description) => setForm((current) => ({ ...current, description }))} />{isSubtask ? <Text testID="schedule-subtask-hint" style={styles.caption}>La subtarea hereda su relación con la tarea principal seleccionada.</Text> : null}{editingTask && !editingTask.parentId && hasSubtasks(tasks, editingTask.id) ? <Text testID="schedule-root-progress-hint" style={styles.caption}>El progreso se calcula automáticamente como el promedio de sus subtareas y no se puede editar aquí.</Text> : <Input testID="schedule-progress-input" label="Progreso (%)" keyboardType="numeric" value={form.progressPct} onChangeText={(progressPct) => setForm((current) => ({ ...current, progressPct }))} /> }<DateRangePicker startDate={form.startDate} endDate={form.endDate} onChange={(startDate, endDate) => { setForm((current) => ({ ...current, startDate, endDate })); setFormError(null); }} /><SelectChip testID="schedule-task-status" label="Estado" options={statuses} selectedValue={form.status} onSelect={(status) => setForm((current) => ({ ...current, status: status as TaskStatus }))} /><Button testID="schedule-save-task" label={isSaving ? 'Guardando...' : 'Guardar'} loading={isSaving} onPress={() => void saveTask()} /><Button label="Cancelar" variant="ghost" onPress={returnToDetail} /></ScrollView>
         ) : panel === 'confirm' && confirmTask ? (
           <View style={styles.confirmContent}><Text style={styles.modalTitle}>Eliminar tarea</Text><Text style={styles.confirmText}>¿Quieres eliminar “{confirmTask.title}”? Si tiene subtareas, la API conservará la tarea y devolverá un conflicto.</Text>{deleteError && <Text testID="schedule-delete-error" style={styles.formErrorText}>{deleteError}</Text>}<Button testID="schedule-confirm-delete" label={isSaving ? 'Eliminando...' : 'Eliminar'} variant="danger" loading={isSaving} onPress={() => void removeTask()} /><Button label="Cancelar" variant="ghost" onPress={returnToDetail} /></View>
         ) : null}
-        <DatePickerModal embedded visible={panel === 'editor' && dateField !== null} value={dateField ? form[dateField] : ''} minDate={dateField === 'endDate' ? form.startDate : undefined} onChange={(date) => { if (dateField && date) { setForm((current) => ({ ...current, [dateField]: date, ...(dateField === 'startDate' && current.endDate && current.endDate < date ? { endDate: '' } : {}) })); setFormError(null); } }} onClose={() => setDateField(null)} title={dateField === 'startDate' ? 'Fecha de inicio' : 'Fecha de fin'} testID="schedule-date-picker" />
+
       </ResponsiveModalSurface></Modal>
     </View>
   );
 }
 
-function DateField({ label, value, onPress, testID }: { label: string; value: string; onPress: () => void; testID: string }) {
-  return (
-    <View style={styles.dateInput}>
-      <Text style={dateStyles.label}>{label} <Text style={dateStyles.required}>*</Text></Text>
-      <TouchableOpacity style={dateStyles.button} onPress={onPress} testID={testID} accessibilityRole="button" accessibilityLabel={`Seleccionar fecha de ${label.toLowerCase()}`} accessibilityHint={value ? formatReadableDate(value) : 'Sin fecha seleccionada'}>
-        <Text style={[dateStyles.value, !value && dateStyles.placeholder]} numberOfLines={1}>{value ? formatReadableDate(value) : 'Seleccionar fecha'}</Text>
-        <Ionicons name="calendar-outline" size={20} color={Colors.textSecondary} />
-      </TouchableOpacity>
-    </View>
-  );
-}
-
-const dateStyles = StyleSheet.create({
-  label: { ...Typography.bodyBold, fontSize: 13, color: Colors.text, marginBottom: Spacing.xs },
-  required: { color: Colors.danger },
-  button: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.xs, borderWidth: 1.5, borderColor: Colors.border, borderRadius: Radii.md, paddingHorizontal: Spacing.md, backgroundColor: Colors.surface },
-  value: { ...Typography.body, color: Colors.text, flex: 1 },
-  placeholder: { color: Colors.textMuted },
-});
 
 function TaskRow({ task, canWrite, onEdit, onDelete, onAddChild }: { task: ProjectTask; canWrite: boolean; onEdit: (task: ProjectTask) => void; onDelete: (task: ProjectTask) => void; onAddChild: () => void }) {
   return <Card style={[styles.taskCard, Boolean(task.parentId) && styles.childCard]}><View style={styles.taskHeader}><View style={styles.taskText}><Text style={styles.taskTitle}>{task.title}</Text><Text style={styles.dateText}>{task.startDate} al {task.endDate}</Text></View><Badge label={statusLabel(task.status)} variant={statusVariant(task.status)} /></View><View style={styles.progressRow}><View style={styles.taskTrack}><View style={[styles.taskFill, { width: `${task.progressPct}%` }]} /></View><Text style={styles.taskPercent}>{task.progressPct}%</Text></View>{canWrite && <View style={styles.actions}><Button label="Editar" variant="outline" size="sm" onPress={() => onEdit(task)} />{!task.parentId && <Button label="Subtarea" variant="ghost" size="sm" onPress={onAddChild} />}<Button label="Eliminar" variant="ghost" size="sm" onPress={() => onDelete(task)} textStyle={styles.dangerText} /></View>}</Card>;
 }
 
-const styles = StyleSheet.create({ container: { flex: 1, backgroundColor: Colors.background }, scrollContent: { padding: Spacing.md, paddingBottom: 48 }, center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: Spacing.xl, backgroundColor: Colors.background }, title: { ...Typography.headline, color: Colors.text }, caption: { ...Typography.body, color: Colors.textSecondary, marginBottom: Spacing.md }, projectDropdown: { borderWidth: 1, borderColor: Colors.borderMedium, borderRadius: Radii.md, backgroundColor: Colors.surface, marginBottom: Spacing.md }, dropdownState: { flexDirection: 'row', gap: Spacing.sm, alignItems: 'center', padding: Spacing.md }, projectOption: { minHeight: 48, justifyContent: 'center', paddingHorizontal: Spacing.md, borderBottomWidth: 1, borderBottomColor: Colors.border }, projectOptionText: { ...Typography.body, color: Colors.text }, activeProjectCard: { marginBottom: Spacing.md }, activeProjectLabel: { ...Typography.caption, color: Colors.textMuted, fontWeight: '700', textTransform: 'uppercase' }, activeProjectName: { ...Typography.title, color: Colors.text }, summaryCard: { marginBottom: Spacing.md }, summaryRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: Spacing.md }, summaryLabel: { ...Typography.caption, color: Colors.textMuted, fontWeight: '700' }, summaryPercent: { ...Typography.display, color: Colors.secondary }, summarySub: { ...Typography.caption, color: Colors.textSecondary }, summaryTrack: { height: 8, borderRadius: Radii.full, backgroundColor: Colors.surfaceSubtle, overflow: 'hidden', marginTop: Spacing.sm }, summaryFill: { height: '100%', borderRadius: Radii.full, backgroundColor: Colors.primary }, stateRow: { flexDirection: 'row', gap: Spacing.sm, alignItems: 'center', padding: Spacing.md }, stateText: { ...Typography.body, color: Colors.textSecondary }, errorCard: { borderColor: Colors.danger }, errorText: { ...Typography.body, color: Colors.dangerDark, textAlign: 'center' }, filter: { marginBottom: Spacing.md }, sectionTitle: { ...Typography.title, color: Colors.text, marginBottom: Spacing.sm }, taskCard: { marginBottom: Spacing.sm }, childCard: { marginLeft: Spacing.lg, borderLeftWidth: 3, borderLeftColor: Colors.info }, taskHeader: { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.sm }, taskText: { flex: 1 },
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: Colors.background }, scrollContent: { padding: Spacing.md, paddingBottom: 48 }, center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: Spacing.xl, backgroundColor: Colors.background }, title: { ...Typography.headline, color: Colors.text }, caption: { ...Typography.body, color: Colors.textSecondary, marginBottom: Spacing.md }, projectDropdown: { borderWidth: 1, borderColor: Colors.borderMedium, borderRadius: Radii.md, backgroundColor: Colors.surface, marginBottom: Spacing.md }, dropdownState: { flexDirection: 'row', gap: Spacing.sm, alignItems: 'center', padding: Spacing.md }, projectOption: { minHeight: 48, justifyContent: 'center', paddingHorizontal: Spacing.md, borderBottomWidth: 1, borderBottomColor: Colors.border }, projectOptionText: { ...Typography.body, color: Colors.text }, activeProjectCard: { marginBottom: Spacing.md }, activeProjectLabel: { ...Typography.caption, color: Colors.textMuted, fontWeight: '700', textTransform: 'uppercase' }, activeProjectName: { ...Typography.title, color: Colors.text }, summaryCard: { marginBottom: Spacing.md }, summaryRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: Spacing.md }, summaryLabel: { ...Typography.caption, color: Colors.textMuted, fontWeight: '700' }, summaryPercent: { ...Typography.display, color: Colors.secondary }, summarySub: { ...Typography.caption, color: Colors.textSecondary }, summaryTrack: { height: 8, borderRadius: Radii.full, backgroundColor: Colors.surfaceSubtle, overflow: 'hidden', marginTop: Spacing.sm }, summaryFill: { height: '100%', borderRadius: Radii.full, backgroundColor: Colors.primary }, stateRow: { flexDirection: 'row', gap: Spacing.sm, alignItems: 'center', padding: Spacing.md }, stateText: { ...Typography.body, color: Colors.textSecondary }, errorCard: { borderColor: Colors.danger }, errorText: { ...Typography.body, color: Colors.dangerDark, textAlign: 'center' }, filter: { marginBottom: Spacing.md }, sectionTitle: { ...Typography.title, color: Colors.text, marginBottom: Spacing.sm }, taskCard: { marginBottom: Spacing.sm }, childCard: { marginLeft: Spacing.lg, borderLeftWidth: 3, borderLeftColor: Colors.info }, taskHeader: { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.sm }, taskText: { flex: 1 },
 taskTitle: { ...Typography.bodyBold, color: Colors.text }, dateText: { ...Typography.caption, color: Colors.textMuted, marginTop: Spacing.xs }, progressRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginTop: Spacing.md }, taskTrack: { flex: 1, height: 7, borderRadius: Radii.full, backgroundColor: Colors.surfaceSubtle, overflow: 'hidden' }, taskFill: { height: '100%', borderRadius: Radii.full, backgroundColor: Colors.primary }, taskPercent: { ...Typography.caption, color: Colors.text, fontWeight: '700', width: 38, textAlign: 'right' }, actions: { flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: Spacing.xs, marginTop: Spacing.sm }, modalContent: { padding: Spacing.lg, gap: Spacing.sm }, editorHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, marginBottom: Spacing.sm }, editorHeaderIcon: { width: 52, height: 52, borderRadius: Radii.full, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.primaryLight }, modalTitle: { ...Typography.headline, color: Colors.text }, editorSubtitle: { ...Typography.body, color: Colors.textSecondary, marginTop: 2 }, editorLabel: { ...Typography.bodyBold, color: Colors.text, marginTop: Spacing.sm }, dateRow: { flexDirection: 'row', gap: Spacing.sm }, dateInput: { flex: 1 }, confirmContent: { padding: Spacing.lg, gap: Spacing.md }, confirmText: { ...Typography.body, color: Colors.textSecondary }, dangerText: { color: Colors.dangerDark }, formErrorText: { ...Typography.caption, color: Colors.dangerDark, fontWeight: '700' }, emptyText: { ...Typography.body, color: Colors.textSecondary },
 });

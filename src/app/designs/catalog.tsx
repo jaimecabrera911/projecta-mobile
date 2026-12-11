@@ -10,8 +10,9 @@ import {
   TouchableOpacity,
   StyleSheet,
   TextInput,
-  Platform,
-} from 'react-native';
+   Platform,
+   Modal,
+ } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams } from 'expo-router';
 import { Colors } from '@/theme/tokens';
@@ -26,11 +27,13 @@ import { safeBack } from '@/lib/navigation';
 
 export default function DesignCatalogScreen() {
   const { origen } = useLocalSearchParams<{ origen?: string }>();
-  const { presets, addPreset } = useDesignCatalogStore();
+   const { presets, addPreset, removePreset, updatePreset } = useDesignCatalogStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
-  const [createFormOpen, setCreateFormOpen] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+   const [createFormOpen, setCreateFormOpen] = useState(false);
+   const [editingPreset, setEditingPreset] = useState<CatalogMaterialPreset | null>(null);
+   const [detailPreset, setDetailPreset] = useState<CatalogMaterialPreset | null>(null);
+   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const filteredPresets = presets.filter((preset) => {
     const matchesCategory = selectedCategory === 'all' || preset.category === selectedCategory;
@@ -53,13 +56,20 @@ export default function DesignCatalogScreen() {
     { id: 'floor_wall', label: 'Pisos y Muros' },
   ];
 
-  const handleCreatePreset = (presetData: Omit<CatalogMaterialPreset, 'id'>) => {
-    const created = addPreset(presetData);
-    setCreateFormOpen(false);
-    setSelectedCategory('all');
-    setSearchQuery('');
-    setToastMessage(`"${created.name}" agregado al catálogo`);
-  };
+   const handleCreatePreset = (presetData: Omit<CatalogMaterialPreset, 'id'>) => {
+     const created = addPreset(presetData);
+     setCreateFormOpen(false);
+     setSelectedCategory('all');
+     setSearchQuery('');
+     setToastMessage(`"${created.name}" agregado al catálogo`);
+   };
+
+   const handleUpdatePreset = (presetData: Omit<CatalogMaterialPreset, 'id'>) => {
+     if (!editingPreset) return;
+     updatePreset(editingPreset.id, presetData);
+     setEditingPreset(null);
+     setToastMessage(`"${presetData.name}" actualizado`);
+   };
 
   return (
     <View style={styles.container}>
@@ -160,7 +170,16 @@ export default function DesignCatalogScreen() {
           />
         )}
 
-        {filteredPresets.length === 0 && !createFormOpen ? (
+         {editingPreset ? (
+           <QuickCreateFinishForm
+             initialPreset={editingPreset}
+             submitLabel="Guardar cambios"
+             onSubmit={handleUpdatePreset}
+             onCancel={() => setEditingPreset(null)}
+           />
+         ) : null}
+
+         {filteredPresets.length === 0 && !createFormOpen && !editingPreset ? (
           <View style={styles.emptyCard}>
             <Ionicons name="color-palette-outline" size={34} color="#94A3B8" />
             <Text style={styles.emptyTitle}>No encontramos ese acabado</Text>
@@ -180,56 +199,104 @@ export default function DesignCatalogScreen() {
           </View>
         ) : null}
 
-        {filteredPresets.map((preset: CatalogMaterialPreset) => (
-          <View key={preset.id} style={styles.presetCard}>
-            <View style={styles.presetTop}>
-              <View
-                style={[
-                  styles.sampleSwatch,
-                  { backgroundColor: preset.sampleColorHex || '#CBD5E1' },
-                ]}
-              />
-              <View style={styles.presetInfo}>
-                <View style={styles.categoryBadge}>
-                  <Text style={styles.categoryBadgeText}>{preset.categoryLabel}</Text>
-                </View>
-                <Text style={styles.presetName}>{preset.name}</Text>
-                <Text style={styles.presetBrand}>
-                  {preset.brand} · {preset.reference}
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.presetDetailsRow}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                <Ionicons name="color-palette-outline" size={13} color="#64748B" />
-                <Text style={styles.presetColor}>
-                  Acabado: <Text style={styles.boldText}>{preset.colorFinish}</Text>
-                </Text>
-              </View>
-              {preset.thicknessMm && (
-                <Text style={styles.presetThickness}>
-                  Espesor: {preset.thicknessMm} mm
-                </Text>
-              )}
-            </View>
-
-            <Text style={styles.presetDesc}>{preset.description}</Text>
-
-            {preset.estimatedPrice && (
-              <View style={styles.presetFooter}>
-                <Text style={styles.presetPriceLabel}>Precio Referencial:</Text>
-                <Text style={styles.presetPriceValue}>
-                  $ {preset.estimatedPrice.toLocaleString('es-CO')}
-                </Text>
-              </View>
-            )}
-          </View>
-        ))}
+         {filteredPresets.length > 0 ? (
+           <View style={styles.tableWrap} testID="finishes-datatable">
+             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+               <View style={styles.table}>
+                 <View style={[styles.tableRow, styles.tableHeader]}>
+                   <Text style={[styles.tableHeaderText, styles.swatchColumn]}>Muestra</Text>
+                   <Text style={[styles.tableHeaderText, styles.nameColumn]}>Acabado</Text>
+                   <Text style={[styles.tableHeaderText, styles.categoryColumn]}>Categoría</Text>
+                   <Text style={[styles.tableHeaderText, styles.brandColumn]}>Marca / referencia</Text>
+                   <Text style={[styles.tableHeaderText, styles.finishColumn]}>Color / acabado</Text>
+                    <Text style={[styles.tableHeaderText, styles.priceColumn]}>Precio ref.</Text>
+                    <Text style={[styles.tableHeaderText, styles.actionsColumn]}>Acciones</Text>
+                 </View>
+                 {filteredPresets.map((preset: CatalogMaterialPreset, index) => (
+                   <TouchableOpacity
+                     key={preset.id}
+                     activeOpacity={0.8}
+                     onPress={() => setDetailPreset(preset)}
+                     style={[styles.tableRow, index % 2 === 1 && styles.tableRowAlt]}
+                     testID={`finish-row-${preset.id}`}
+                   >
+                     <View style={styles.swatchColumn}>
+                       <View style={[styles.sampleSwatch, { backgroundColor: preset.sampleColorHex || '#CBD5E1' }]} />
+                     </View>
+                     <View style={styles.nameColumn}>
+                       <Text numberOfLines={1} style={styles.tableName}>{preset.name}</Text>
+                       <Text numberOfLines={1} style={styles.tableDescription}>{preset.description}</Text>
+                     </View>
+                     <Text style={[styles.tableText, styles.categoryColumn]}>{preset.categoryLabel}</Text>
+                     <Text numberOfLines={1} style={[styles.tableText, styles.brandColumn]}>{preset.brand} · {preset.reference}</Text>
+                     <Text numberOfLines={1} style={[styles.tableText, styles.finishColumn]}>{preset.colorFinish}</Text>
+                     <Text style={[styles.tableText, styles.priceColumn]}>{preset.estimatedPrice ? `$ ${preset.estimatedPrice.toLocaleString('es-CO')}` : '—'}</Text>
+                     <View style={styles.actionsColumn}>
+                       <TouchableOpacity
+                         onPress={(event) => {
+                           event.stopPropagation();
+                           setEditingPreset(preset);
+                         }}
+                         style={styles.tableAction}
+                         testID={`finish-edit-${preset.id}`}
+                       >
+                         <Ionicons name="create-outline" size={18} color="#0F172A" />
+                       </TouchableOpacity>
+                       <TouchableOpacity
+                         onPress={(event) => {
+                           event.stopPropagation();
+                           removePreset(preset.id);
+                           setToastMessage(`"${preset.name}" eliminado del catálogo`);
+                         }}
+                         style={styles.tableAction}
+                         testID={`finish-delete-${preset.id}`}
+                       >
+                         <Ionicons name="trash-outline" size={18} color={Colors.danger} />
+                       </TouchableOpacity>
+                     </View>
+                   </TouchableOpacity>
+                 ))}
+               </View>
+             </ScrollView>
+           </View>
+         ) : null}
       </ScrollView>
 
-      <Toast
-        visible={!!toastMessage}
+       <Modal
+         visible={!!detailPreset}
+         transparent
+         animationType="fade"
+         onRequestClose={() => setDetailPreset(null)}
+       >
+         <View style={styles.detailOverlay}>
+           <View style={styles.detailModal} testID="finish-detail-modal">
+             <View style={styles.detailHeader}>
+               <Text style={styles.detailTitle}>Detalle de acabado</Text>
+               <TouchableOpacity onPress={() => setDetailPreset(null)} style={styles.detailClose}>
+                 <Ionicons name="close" size={22} color="#475569" />
+               </TouchableOpacity>
+             </View>
+             {detailPreset ? (
+               <ScrollView contentContainerStyle={styles.detailContent}>
+                 <View style={[styles.detailSwatch, { backgroundColor: detailPreset.sampleColorHex || '#CBD5E1' }]} />
+                 <Text style={styles.detailName}>{detailPreset.name}</Text>
+                 <Text style={styles.detailCategory}>{detailPreset.categoryLabel}</Text>
+                 <Text style={styles.detailLabel}>Marca y referencia</Text>
+                 <Text style={styles.detailValue}>{detailPreset.brand} · {detailPreset.reference}</Text>
+                 <Text style={styles.detailLabel}>Color / acabado</Text>
+                 <Text style={styles.detailValue}>{detailPreset.colorFinish}</Text>
+                 {detailPreset.thicknessMm ? <><Text style={styles.detailLabel}>Espesor</Text><Text style={styles.detailValue}>{detailPreset.thicknessMm} mm</Text></> : null}
+                 {detailPreset.estimatedPrice ? <><Text style={styles.detailLabel}>Precio referencial</Text><Text style={styles.detailPrice}>$ {detailPreset.estimatedPrice.toLocaleString('es-CO')}</Text></> : null}
+                 <Text style={styles.detailLabel}>Descripción</Text>
+                 <Text style={styles.detailValue}>{detailPreset.description}</Text>
+               </ScrollView>
+             ) : null}
+           </View>
+         </View>
+       </Modal>
+
+       <Toast
+         visible={!!toastMessage}
         message={toastMessage ?? ''}
         onDismiss={() => setToastMessage(null)}
       />
@@ -377,6 +444,78 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#FFFFFF',
   },
+  tableWrap: {
+    alignSelf: 'stretch',
+    backgroundColor: '#FFFFFF',
+    borderColor: '#E2E8F0',
+    borderRadius: 14,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  table: { minWidth: 900 },
+  tableRow: {
+    alignItems: 'center',
+    borderBottomColor: '#E2E8F0',
+    borderBottomWidth: 1,
+    flexDirection: 'row',
+    minHeight: 62,
+    paddingHorizontal: 12,
+  },
+  tableHeader: { backgroundColor: '#0F172A', minHeight: 44 },
+  tableRowAlt: { backgroundColor: '#F8FAFC' },
+  tableHeaderText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800', textTransform: 'uppercase' },
+  tableText: { color: '#475569', fontSize: 12.5 },
+  tableName: { color: '#0F172A', fontSize: 13.5, fontWeight: '700' },
+  tableDescription: { color: '#64748B', fontSize: 11.5, marginTop: 2 },
+  swatchColumn: { width: 74 },
+  nameColumn: { flex: 1, minWidth: 225, paddingRight: 12 },
+  categoryColumn: { width: 150, paddingRight: 12 },
+  brandColumn: { width: 180, paddingRight: 12 },
+  finishColumn: { width: 160, paddingRight: 12 },
+  priceColumn: { textAlign: 'right', width: 110 },
+  actionsColumn: { flexDirection: 'row', gap: 6, justifyContent: 'flex-end', width: 104 },
+  tableAction: {
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderColor: '#E2E8F0',
+    borderRadius: 6,
+    borderWidth: 1,
+    height: 38,
+    justifyContent: 'center',
+    width: 38,
+  },
+  detailOverlay: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    flex: 1,
+    justifyContent: 'center',
+    padding: 16,
+  },
+  detailModal: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    maxHeight: '82%',
+    maxWidth: 520,
+    overflow: 'hidden',
+    width: '100%',
+  },
+  detailHeader: {
+    alignItems: 'center',
+    borderBottomColor: '#E2E8F0',
+    borderBottomWidth: 1,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    padding: 16,
+  },
+  detailTitle: { color: '#0F172A', fontSize: 17, fontWeight: '800' },
+  detailClose: { alignItems: 'center', height: 44, justifyContent: 'center', width: 44 },
+  detailContent: { gap: 6, padding: 16 },
+  detailSwatch: { borderColor: '#E2E8F0', borderRadius: 10, borderWidth: 1, height: 96, marginBottom: 8, width: '100%' },
+  detailName: { color: '#0F172A', fontSize: 20, fontWeight: '800' },
+  detailCategory: { color: Colors.primary, fontSize: 13, fontWeight: '700', marginBottom: 12 },
+  detailLabel: { color: '#64748B', fontSize: 12, fontWeight: '700', marginTop: 8 },
+  detailValue: { color: '#334155', fontSize: 14, lineHeight: 20 },
+  detailPrice: { color: '#047857', fontSize: 17, fontWeight: '800' },
   presetCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 14,

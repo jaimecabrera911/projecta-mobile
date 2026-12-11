@@ -1,6 +1,6 @@
 // src/components/leads/EditLeadModal.tsx
 // Modal de edición completa de prospecto/lead (HU-01, HU-02, HU-03).
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Modal,
   View,
@@ -14,8 +14,9 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography } from '@/theme/tokens';
-import { Button, XStack } from '@/components/ui';
+import { Button, SearchableSelect, XStack } from '@/components/ui';
 import { type Lead } from '@/stores/lead-store';
+import { crmApi, type City, type Department } from '@/lib/crm-api';
 
 const PROJECT_TYPES: Lead['project_type'][] = [
   'Remodelación Total',
@@ -45,13 +46,30 @@ function EditLeadForm({
   const [name, setName] = useState(lead.name || '');
   const [phone, setPhone] = useState(lead.phone || '');
   const [email, setEmail] = useState(lead.email || '');
-  const [address, setAddress] = useState(lead.address || '');
-  const [projectType, setProjectType] = useState<Lead['project_type']>(lead.project_type || 'Remodelación Total');
+   const [address, setAddress] = useState(lead.address || '');
+   const [departmentId, setDepartmentId] = useState(lead.departmentId || '');
+   const [cityId, setCityId] = useState(lead.cityId || '');
+   const [departments, setDepartments] = useState<Department[]>([]);
+   const [cities, setCities] = useState<City[]>([]);
+   const selectedCity = cities.find((city) => city.id === cityId);
+   const [projectType, setProjectType] = useState<Lead['project_type']>(lead.project_type || 'Remodelación Total');
   const [budgetStr, setBudgetStr] = useState(lead.estimated_budget ? String(lead.estimated_budget) : '');
   const [notes, setNotes] = useState(lead.notes || '');
-  const [errorMsg, setErrorMsg] = useState('');
+   const [errorMsg, setErrorMsg] = useState('');
 
-  const handleSave = () => {
+   useEffect(() => {
+     void crmApi.listDepartments().then(setDepartments).catch(() => setDepartments([]));
+   }, []);
+
+   useEffect(() => {
+     if (!departmentId) return;
+     void crmApi
+       .listCities(departmentId)
+       .then(setCities)
+       .catch(() => setCities([]));
+   }, [departmentId]);
+ 
+   const handleSave = () => {
     if (!name.trim()) {
       setErrorMsg('El nombre del cliente es obligatorio');
       return;
@@ -62,6 +80,10 @@ function EditLeadForm({
     }
     if (!address.trim()) {
       setErrorMsg('La dirección es obligatoria');
+      return;
+    }
+    if (!departmentId || !cityId) {
+      setErrorMsg('Selecciona departamento y ciudad de la obra');
       return;
     }
 
@@ -78,8 +100,11 @@ function EditLeadForm({
       name: name.trim(),
       phone: phone.trim(),
       email: cleanEmail,
-      address: address.trim(),
-      project_type: projectType,
+       address: address.trim(),
+       departmentId,
+       cityId,
+       city: selectedCity?.name,
+       project_type: projectType,
       estimated_budget: numBudget,
       notes: notes.trim(),
     });
@@ -196,9 +221,32 @@ function EditLeadForm({
               style={styles.input}
               testID="edit-lead-address-input"
             />
-          </View>
+           </View>
 
-          {/* Tipo de Proyecto */}
+           <SearchableSelect
+             label="Departamento"
+             options={departments.map((item) => ({ value: item.id, label: item.name }))}
+             value={departmentId}
+             placeholder="Buscar departamento"
+             onChange={(value) => {
+               setDepartmentId(value);
+               setCityId('');
+               setCities([]);
+             }}
+             testID="edit-lead-department"
+           />
+
+           <SearchableSelect
+             label="Ciudad"
+             options={cities.map((item) => ({ value: item.id, label: item.name }))}
+             value={cityId}
+             placeholder={departmentId ? 'Buscar ciudad' : 'Selecciona primero un departamento'}
+             onChange={setCityId}
+             disabled={!departmentId}
+             testID="edit-lead-city"
+           />
+ 
+           {/* Tipo de Proyecto */}
           <View style={styles.formGroup}>
             <Text style={styles.label}>Tipo de Proyecto</Text>
             <View style={styles.chipsRow}>
