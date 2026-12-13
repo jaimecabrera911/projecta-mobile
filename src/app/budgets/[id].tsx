@@ -18,7 +18,6 @@ import { exportProposalPdf } from '@/lib/pdf-service';
 import { safeBack } from '@/lib/navigation';
 import { useBudgetStore, type BudgetItem } from '@/stores/budget-store';
 import { useCatalogStore } from '@/stores/catalog-store';
-import { useRoleStore } from '@/stores/role-store';
 import { useAuthStore } from '@/stores/auth-store';
 import { Colors, Radii, Spacing, Typography } from '@/theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
@@ -59,8 +58,10 @@ export default function BudgetEditorScreen() {
   } = useBudgetStore();
   const fetchCatalog = useCatalogStore((s) => s.fetchCatalog);
   const catalogItems = useCatalogStore((s) => s.items);
-  const { roleConfig } = useRoleStore();
-  const canViewQuotes = useAuthStore((s) => s.hasPermission('crm.quotes.view'));
+  const hasPermission = useAuthStore((s) => s.hasPermission);
+  const canViewQuotes = hasPermission('budgets.view');
+  const canManageBudgets = hasPermission('budgets.manage');
+  const canViewMargins = hasPermission('budgets.margins.view');
   const activeTenantName = useAuthStore((s) => s.activeTenant?.name);
 
   const budgetItem = budgets.find((b) => b.id === id);
@@ -322,7 +323,7 @@ export default function BudgetEditorScreen() {
     <BudgetFiscalSchemeCard
       budget={budget}
       taxCalculations={taxCalculations}
-      canEdit={roleConfig.canEditBudgets}
+      canEdit={canManageBudgets}
       isWide={isWide}
       onSelectScheme={(scheme: TaxScheme) => updateBudget(budget.id, { tax_scheme: scheme })}
       onToggleTaxes={handleToggleTaxes}
@@ -340,7 +341,7 @@ export default function BudgetEditorScreen() {
           </Text>
         </View>
         <View style={styles.chaptersHeaderActions}>
-          {roleConfig.canViewFinancialMargins && roleConfig.canEditBudgets && (
+          {canViewMargins && canManageBudgets && (
             <TouchableOpacity
               onPress={() => setGlobalMarginModalVisible(true)}
               style={styles.globalMarginHeaderBtn}
@@ -352,7 +353,7 @@ export default function BudgetEditorScreen() {
             </TouchableOpacity>
           )}
 
-          {roleConfig.canEditBudgets && (
+          {canManageBudgets && (
             <TouchableOpacity
               onPress={openAddChapterModal}
               style={styles.addChapterHeaderBtn}
@@ -369,8 +370,8 @@ export default function BudgetEditorScreen() {
       <BudgetChaptersAccordion
         budget={budget}
         expandedChapterIds={expandedChapterIds ?? (budget.chapters[0] ? [budget.chapters[0].id] : [])}
-        canEdit={roleConfig.canEditBudgets}
-        canViewFinancials={roleConfig.canViewFinancialMargins}
+        canEdit={canManageBudgets}
+        canViewFinancials={canViewMargins}
         catalogItems={catalogItems}
         onToggleChapter={toggleChapter}
         onRenameChapter={openRenameChapterModal}
@@ -404,7 +405,7 @@ export default function BudgetEditorScreen() {
         vatPercentage={budget.vat_percentage}
         itemCount={allItems.length}
         chapterCount={budget.chapters.length}
-        canViewFinancials={roleConfig.canViewFinancialMargins}
+        canViewFinancials={canViewMargins}
       />
 
       {!isTemplate && budgetItem && (
@@ -422,7 +423,7 @@ export default function BudgetEditorScreen() {
       <BudgetCostDistribution
         chapters={budget.chapters}
         totalDirectCost={lineTotals.directCost}
-        canViewFinancials={roleConfig.canViewFinancialMargins}
+        canViewFinancials={canViewMargins}
       />
     </View>
   );
@@ -456,7 +457,7 @@ export default function BudgetEditorScreen() {
 
         <View style={styles.headerBadges}>
           <Badge label={schemeLabel} variant="secondary" size="sm" />
-          {roleConfig.canEditBudgets && !isTemplate && (
+          {canManageBudgets && !isTemplate && (
             <TouchableOpacity
               onPress={handleSaveAsTemplate}
               style={styles.saveTemplateHeaderBtn}
@@ -601,7 +602,7 @@ export default function BudgetEditorScreen() {
         chapterName={editingItemData?.chapterName || 'Sección'}
         onClose={() => setEditingItemData(null)}
         onSave={handleSaveEditedPartida}
-        canEditCost={roleConfig.canViewFinancialMargins}
+        canEditCost={canViewMargins}
         testID="budget-edit-partida-modal"
       />
 

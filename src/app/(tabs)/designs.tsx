@@ -28,7 +28,7 @@ export default function TabDesignsScreen() {
   const router = useRouter();
   const { projects, fetchDesigns, createProject, updateProject, deleteProject } = useDesignStore();
   const { leads } = useLeadStore();
-  const canViewDeals = useAuthStore((s) => s.hasPermission('crm.deals.view'));
+  const canViewDeals = useAuthStore((s) => s.hasPermission('designs.view'));
 
   useFocusEffect(
     useCallback(() => {

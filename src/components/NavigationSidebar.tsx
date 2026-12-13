@@ -25,11 +25,26 @@ function NavigationItems({ onSelect, collapsed = false }: { onSelect?: () => voi
   const hasPermission = useAuthStore((s) => s.hasPermission);
   const [catalogOpen, setCatalogOpen] = useState(pathname === '/designs/catalog' || (pathname === '/budgets' && view === 'catalog'));
   const canViewClients = hasPermission('crm.clients.view');
-  const canViewCatalog = hasPermission('crm.quotes.view');
-  const items = navigationItems.filter((item) =>
-    (item.name !== 'platform' || canAccessAdminPanel(user, activeTenant)) &&
-    (item.name !== 'clients' || canViewClients)
-  );
+  const canViewDeals = hasPermission('crm.deals.view') || hasPermission('crm.activities.view');
+  const canViewDesigns = hasPermission('designs.view');
+  const canViewBudgets = hasPermission('budgets.view');
+  const canViewProjects = hasPermission('projects.view');
+  const canViewSchedule = canViewProjects && hasPermission('schedule.view');
+  const canViewDailyLogs = canViewProjects && hasPermission('dailylogs.view');
+  const canViewCosting = canViewProjects && hasPermission('costing.view');
+  const canViewCatalog = hasPermission('catalog.view');
+  const canViewAnyCatalog = canViewCatalog || canViewDesigns;
+  const items = navigationItems.filter((item) => {
+    if (item.name === 'index') return canViewDeals;
+    if (item.name === 'clients') return canViewClients;
+    if (item.name === 'designs') return canViewDesigns;
+    if (item.name === 'budgets') return canViewBudgets;
+    if (item.name === 'schedule') return canViewSchedule;
+    if (item.name === 'daily-logs') return canViewDailyLogs;
+    if (item.name === 'costing') return canViewCosting;
+    if (item.name === 'platform') return canAccessAdminPanel(user, activeTenant);
+    return true;
+  });
 
   const renderItem = (item: (typeof items)[number]) => {
     const selected = item.name === 'index'
@@ -65,19 +80,21 @@ function NavigationItems({ onSelect, collapsed = false }: { onSelect?: () => voi
   return (
     <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
       {items.filter((item) => ['index', 'clients', 'designs'].includes(item.name)).map(renderItem)}
-      <Pressable
-        testID="sidebar-catalog-toggle"
-        accessibilityRole="button"
-        accessibilityLabel="Catálogos"
-        accessibilityState={{ expanded: catalogOpen }}
-        onPress={() => setCatalogOpen((value) => !value)}
-        style={[styles.item, collapsed && styles.collapsedItem]}
-      >
-        <Ionicons name="library-outline" size={22} color={Colors.textSecondary} />
-        {!collapsed && <Text style={styles.itemLabel}>Catálogos</Text>}
-        {!collapsed && <Ionicons name={catalogOpen ? 'chevron-up' : 'chevron-down'} size={18} color={Colors.textSecondary} />}
-      </Pressable>
-      {catalogOpen && (
+      {canViewAnyCatalog && (
+        <Pressable
+          testID="sidebar-catalog-toggle"
+          accessibilityRole="button"
+          accessibilityLabel="Catálogos"
+          accessibilityState={{ expanded: catalogOpen }}
+          onPress={() => setCatalogOpen((value) => !value)}
+          style={[styles.item, collapsed && styles.collapsedItem]}
+        >
+          <Ionicons name="library-outline" size={22} color={Colors.textSecondary} />
+          {!collapsed && <Text style={styles.itemLabel}>Catálogos</Text>}
+          {!collapsed && <Ionicons name={catalogOpen ? 'chevron-up' : 'chevron-down'} size={18} color={Colors.textSecondary} />}
+        </Pressable>
+      )}
+      {canViewAnyCatalog && catalogOpen && (
         <>
           {canViewCatalog && (
             <Pressable
@@ -95,20 +112,22 @@ function NavigationItems({ onSelect, collapsed = false }: { onSelect?: () => voi
               {!collapsed && <Text style={[styles.itemLabel, pathname === '/budgets' && view === 'catalog' && styles.selectedLabel]}>Insumos</Text>}
             </Pressable>
           )}
-          <Pressable
-            testID="sidebar-catalog-acabados"
-            accessibilityRole="button"
-            accessibilityLabel="Catálogo de acabados"
-            accessibilityState={{ selected: pathname === '/designs/catalog' }}
-            onPress={() => {
-              onSelect?.();
-              router.navigate({ pathname: '/designs/catalog', params: { origen: 'menu' } });
-            }}
-            style={[styles.item, !collapsed && styles.submenuItem, collapsed && styles.collapsedItem, pathname === '/designs/catalog' && styles.selectedItem]}
-          >
-            <Ionicons name="color-palette-outline" size={22} color={pathname === '/designs/catalog' ? Colors.primaryHover : Colors.textSecondary} />
-            {!collapsed && <Text style={[styles.itemLabel, pathname === '/designs/catalog' && styles.selectedLabel]}>Acabados</Text>}
-          </Pressable>
+          {canViewDesigns && (
+            <Pressable
+              testID="sidebar-catalog-acabados"
+              accessibilityRole="button"
+              accessibilityLabel="Catálogo de acabados"
+              accessibilityState={{ selected: pathname === '/designs/catalog' }}
+              onPress={() => {
+                onSelect?.();
+                router.navigate({ pathname: '/designs/catalog', params: { origen: 'menu' } });
+              }}
+              style={[styles.item, !collapsed && styles.submenuItem, collapsed && styles.collapsedItem, pathname === '/designs/catalog' && styles.selectedItem]}
+            >
+              <Ionicons name="color-palette-outline" size={22} color={pathname === '/designs/catalog' ? Colors.primaryHover : Colors.textSecondary} />
+              {!collapsed && <Text style={[styles.itemLabel, pathname === '/designs/catalog' && styles.selectedLabel]}>Acabados</Text>}
+            </Pressable>
+          )}
         </>
       )}
       {items.filter((item) => !['index', 'clients', 'designs'].includes(item.name)).map(renderItem)}

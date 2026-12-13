@@ -14,7 +14,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import * as ContextMenu from 'zeego/context-menu';
 import { useBudgetStore, type Budget } from '@/stores/budget-store';
-import { useRoleStore } from '@/stores/role-store';
+import { useAuthStore } from '@/stores/auth-store';
 import { ActionTooltip } from '@/components/ui';
 import { formatMoney } from '@/lib/budget-math';
 
@@ -42,7 +42,9 @@ export function BudgetCard({
   testID = `budget-card-${budget.id}`,
 }: BudgetCardProps) {
   const { getBudgetTotals } = useBudgetStore();
-  const { roleConfig } = useRoleStore();
+  const hasPermission = useAuthStore((s) => s.hasPermission);
+  const canViewMargins = hasPermission('budgets.margins.view');
+  const canEditBudgets = hasPermission('budgets.manage');
   const { width } = useWindowDimensions();
   const isNarrow = width < 420;
 
@@ -135,7 +137,7 @@ export function BudgetCard({
       </View>
 
       {/* 2. Sección de Métricas Financieras (3 Columnas que NUNCA se desbordan en móviles) */}
-      {roleConfig.canViewFinancialMargins && totals ? (
+      {canViewMargins && totals ? (
         <View style={[styles.metricsWrapper, isNarrow && styles.metricsWrapperNarrow]}>
           {/* Columna 1: Costo Directo */}
           <View style={styles.metricColumn}>
@@ -238,7 +240,7 @@ export function BudgetCard({
           </ActionTooltip>
 
           {/* 3. Botón Duplicar / Guardar como Plantilla */}
-          {roleConfig.canEditBudgets && onSaveAsTemplate ? (
+          {canEditBudgets && onSaveAsTemplate ? (
             <ActionTooltip label="Guardar como plantilla">
               <TouchableOpacity
                 activeOpacity={0.75}
@@ -255,7 +257,7 @@ export function BudgetCard({
           ) : null}
 
           {/* 4. Botón Eliminar Presupuesto */}
-          {roleConfig.canEditBudgets && onDelete ? (
+          {canEditBudgets && onDelete ? (
             <ActionTooltip label="Eliminar presupuesto" align="right">
               <TouchableOpacity
                 activeOpacity={0.75}
@@ -320,7 +322,7 @@ export function BudgetCard({
           <ContextMenu.ItemTitle>Propuesta & Firma</ContextMenu.ItemTitle>
           <ContextMenu.ItemIcon ios={{ name: 'doc.text' }} />
         </ContextMenu.Item>
-        {onSaveAsTemplate && roleConfig.canEditBudgets && (
+        {onSaveAsTemplate && canEditBudgets && (
           <ContextMenu.Item
             key="template"
             onSelect={() => onSaveAsTemplate(budget)}
@@ -329,7 +331,7 @@ export function BudgetCard({
             <ContextMenu.ItemIcon ios={{ name: 'doc.on.doc' }} />
           </ContextMenu.Item>
         )}
-        {onDelete && roleConfig.canEditBudgets && (
+        {onDelete && canEditBudgets && (
           <ContextMenu.Item
             key="delete"
             destructive

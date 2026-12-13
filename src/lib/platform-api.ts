@@ -71,6 +71,9 @@ export interface PermissionCatalogItem {
 
 export interface PermissionGroup {
   group: string;
+  name: string;
+  description: string;
+  scope: 'PLATFORM' | 'TENANT';
   permissions: PermissionCatalogItem[];
 }
 

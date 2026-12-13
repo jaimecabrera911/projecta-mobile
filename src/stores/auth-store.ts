@@ -12,7 +12,7 @@ import {
   type MeResponse,
   type TenantMembership,
 } from '@/lib/auth-api';
-import { useRoleStore, type UserRole } from '@/stores/role-store';
+
 import { usePlatformStore } from '@/stores/platform-store';
 import { useCrmStore } from '@/stores/crm-store';
 import { useDesignStore } from '@/stores/design-store';
@@ -21,20 +21,7 @@ import { useCatalogStore } from '@/stores/catalog-store';
 import { useProjectStore } from '@/stores/project-store';
 import { useTaskScheduleStore } from '@/stores/task-schedule-store';
 
-function mapTenantRoleToAppRole(roleName: string): UserRole {
-  const normalized = roleName.trim().toLowerCase();
-  if (normalized === 'resident' || normalized === 'residente') {
-    return 'resident';
-  }
-  if (normalized === 'supervisor' || normalized === 'maestro') {
-    return 'supervisor';
-  }
-  if (normalized === 'client' || normalized === 'cliente') {
-    return 'client';
-  }
-  // 'owner', 'admin', 'member' u otros roles administrativos con permisos del tenant
-  return 'admin';
-}
+
 
 function normalizeActiveTenantFromMe(me: MeResponse): ActiveTenant {
   const roleName =
@@ -60,7 +47,9 @@ export function canAccessAdminPanel(
     perms.includes('members.view') ||
     perms.includes('members.invite') ||
     perms.includes('members.update_role') ||
-    perms.includes('members.remove')
+    perms.includes('members.remove') ||
+    perms.includes('roles.view') ||
+    perms.includes('roles.manage')
   );
 }
 
@@ -103,7 +92,6 @@ export const useAuthStore = create<AuthState>()(
           memberships: session.memberships || [],
           isAuthenticated: true,
         });
-        useRoleStore.getState().setActiveRole(mapTenantRoleToAppRole(session.activeTenant.role));
       };
 
       return {
@@ -186,7 +174,6 @@ export const useAuthStore = create<AuthState>()(
             memberships: me.memberships || [],
             isAuthenticated: true,
           });
-          useRoleStore.getState().setActiveRole(mapTenantRoleToAppRole(normalizedTenant.role));
           return me;
         },
 

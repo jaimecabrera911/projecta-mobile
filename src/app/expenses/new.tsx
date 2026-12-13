@@ -18,7 +18,7 @@ import { Button } from '@/components/ui/Button';
 import { SelectChip } from '@/components/ui/SelectChip';
 import { useCostingStore, type ExpenseCategory } from '@/stores/costing-store';
 import { useProjectStore } from '@/stores/project-store';
-import { useRoleStore } from '@/stores/role-store';
+import { useAuthStore } from '@/stores/auth-store';
 import { captureOrPickPhoto } from '@/lib/image-utils';
 import { safeBack } from '@/lib/navigation';
 
@@ -26,7 +26,8 @@ export default function NewExpenseModal() {
   const { activeProjectId, getActiveProject } = useProjectStore();
   const activeProject = getActiveProject();
   const { chapters, createExpenseRemote, uploadExpenseReceiptRemote } = useCostingStore();
-  const { roleConfig } = useRoleStore();
+  const userName = useAuthStore((s) => s.user?.name) || 'Usuario';
+  const canCreateExpense = useAuthStore((s) => s.hasPermission('costing.view'));
   const { chapterId } = useLocalSearchParams<{ chapterId?: string }>();
 
   const [category, setCategory] = useState<ExpenseCategory>('material');
@@ -77,6 +78,10 @@ export default function NewExpenseModal() {
   };
 
   const handleSaveExpense = async () => {
+    if (!canCreateExpense) {
+      setFormError('No tienes permisos para registrar gastos de obra.');
+      return;
+    }
     if (!activeProjectId) {
       setFormError('Selecciona o crea una obra antes de registrar un gasto.');
       return;
@@ -116,7 +121,7 @@ export default function NewExpenseModal() {
         ...(selectedChapterId ? { chapterId: selectedChapterId } : {}),
         concept: concept.trim(),
         category,
-        registeredBy: roleConfig.name,
+        registeredBy: userName,
         amount: cleanAmount,
         receiptUrl: uploadedReceipt.url,
         vendor: vendor.trim() || 'Proveedor Local',

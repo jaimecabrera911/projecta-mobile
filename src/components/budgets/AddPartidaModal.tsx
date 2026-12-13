@@ -21,7 +21,6 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { SelectChip } from '@/components/ui/SelectChip';
 import { useCatalogStore, type CatalogItem } from '@/stores/catalog-store';
-import { useRoleStore } from '@/stores/role-store';
 import { useAuthStore } from '@/stores/auth-store';
 import { formatMoney } from '@/lib/budget-math';
 
@@ -52,8 +51,8 @@ export function AddPartidaModal({
   testID = 'add-partida-modal',
 }: AddPartidaModalProps) {
   const { items: catalogItems, fetchCatalog, addItem: addCatalogItem } = useCatalogStore();
-  const { roleConfig } = useRoleStore();
-  const canViewQuotes = useAuthStore((s) => s.hasPermission('crm.quotes.view'));
+  const canViewMargins = useAuthStore((s) => s.hasPermission('budgets.margins.view'));
+  const canViewQuotes = useAuthStore((s) => s.hasPermission('catalog.view'));
 
   useEffect(() => {
     if (visible && canViewQuotes) {
@@ -362,7 +361,7 @@ export function AddPartidaModal({
                           </View>
 
                           <View style={{ alignItems: 'flex-end' }}>
-                            {roleConfig.canViewFinancialMargins && (
+                            {canViewMargins && (
                               <Text style={styles.itemCost}>{formatMoney(item.unit_cost)}</Text>
                             )}
                             <Text style={styles.itemUnit}>/ {item.unit}</Text>
@@ -414,7 +413,7 @@ export function AddPartidaModal({
                       </View>
                     </View>
 
-                    {roleConfig.canViewFinancialMargins && (
+                    {canViewMargins && (
                       <Input
                         label="Costo Unitario Interno (COP)"
                         keyboardType="numeric"

@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useBudgetStore, type Budget } from '@/stores/budget-store';
-import { useRoleStore } from '@/stores/role-store';
+import { useAuthStore } from '@/stores/auth-store';
 import { formatMoney } from '@/lib/budget-math';
 import { Colors, Radii, Spacing } from '@/theme/tokens';
 import {
@@ -68,7 +68,7 @@ export function BudgetsDataTable({
   onLimitChange,
 }: BudgetsDataTableProps) {
   const getBudgetTotals = useBudgetStore((s) => s.getBudgetTotals);
-  const { roleConfig } = useRoleStore();
+  const canViewMargins = useAuthStore((s) => s.hasPermission('budgets.margins.view'));
   const { width: viewportWidth } = useWindowDimensions();
   const tableMinWidth = Math.max(920, viewportWidth - Spacing.md * 2);
 
@@ -243,7 +243,7 @@ export function BudgetsDataTable({
                 {/* Costo Directo */}
                 <View style={[styles.cell, styles.colMoney]}>
                   <Text style={[styles.costText, styles.rightText]} numberOfLines={1}>
-                    {roleConfig.canViewFinancialMargins && totals
+                    {canViewMargins && totals
                       ? formatMoney(totals.directCost)
                       : '••••'}
                   </Text>
@@ -252,7 +252,7 @@ export function BudgetsDataTable({
                 {/* Precio Total */}
                 <View style={[styles.cell, styles.colMoney]}>
                   <Text style={[styles.totalText, styles.rightText]} numberOfLines={1}>
-                    {roleConfig.canViewFinancialMargins && totals
+                    {canViewMargins && totals
                       ? formatMoney(totals.grandTotal)
                       : '••••'}
                   </Text>
@@ -260,7 +260,7 @@ export function BudgetsDataTable({
 
                 {/* Margen Bruto */}
                 <View style={[styles.cell, styles.colMargin]}>
-                  {roleConfig.canViewFinancialMargins && totals ? (
+                  {canViewMargins && totals ? (
                     <View style={styles.marginCol}>
                       <Text style={styles.marginPct}>{totals.marginPercentage}%</Text>
                       <Text style={styles.marginAmt} numberOfLines={1}>

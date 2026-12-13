@@ -22,7 +22,7 @@ import { safeBack } from '@/lib/navigation';
 export default function DesignsListScreen() {
   const router = useRouter();
   const { projects, fetchDesigns } = useDesignStore();
-  const canViewDeals = useAuthStore((s) => s.hasPermission('crm.deals.view'));
+  const canViewDeals = useAuthStore((s) => s.hasPermission('designs.view'));
 
   useFocusEffect(
     useCallback(() => {

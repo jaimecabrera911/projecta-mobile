@@ -81,8 +81,8 @@ export default function ScheduleScreen() {
   const [moveFailure, setMoveFailure] = useState<string | null>(null);
   const [projectsReadySessionKey, setProjectsReadySessionKey] = useState('');
   const sessionKey = `${activeTenant?.id ?? ''}:${user?.id ?? ''}`;
-  const canView = hasPermission('projects.view');
-  const canWrite = hasPermission('projects.create');
+  const canView = hasPermission('projects.view') && hasPermission('schedule.view');
+  const canWrite = hasPermission('schedule.manage');
   const projectsConfirmed = projectsReadySessionKey !== '' && projectsReadySessionKey === sessionKey;
 
   useEffect(() => {

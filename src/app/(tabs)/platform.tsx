@@ -86,6 +86,10 @@ export default function PlatformAdminScreen() {
   const canRemoveMember = isSuperAdmin || hasPermission('members.remove');
   const canViewRoles = isSuperAdmin || hasPermission('roles.view') || hasPermission('roles.manage');
   const canManageRoles = isSuperAdmin || hasPermission('roles.manage');
+  const visibleRoles = useMemo(
+    () => (isSuperAdmin ? roles : roles.filter((role) => !role.isSystem)),
+    [isSuperAdmin, roles]
+  );
 
   const [section, setSection] = useState<AdminSection>(isSuperAdmin ? 'tenants' : 'users');
   const [tenantFilter, setTenantFilter] = useState<TenantFilter>('all');
@@ -476,7 +480,7 @@ export default function PlatformAdminScreen() {
               testID="platform-tab-roles"
             >
               <Ionicons name="shield-outline" size={18} color={effectiveSection === 'roles' ? Colors.primaryHover : Colors.textSecondary} />
-              <Text style={[styles.segmentText, effectiveSection === 'roles' && styles.segmentTextActive]} numberOfLines={1}>Roles ({roles.length})</Text>
+              <Text style={[styles.segmentText, effectiveSection === 'roles' && styles.segmentTextActive]} numberOfLines={1}>Roles ({visibleRoles.length})</Text>
             </TouchableOpacity>}
 
             <TouchableOpacity
@@ -738,11 +742,11 @@ export default function PlatformAdminScreen() {
             <View style={styles.sectionBody} testID="platform-roles-section">
               {renderActiveTenantCard('platform-role-tenant-chip')}
               <View style={styles.kpiRow}>
-                <View style={styles.kpiCard}><Text style={styles.kpiLabel}>ROLES</Text><Text style={styles.kpiValue}>{roles.length}</Text></View>
+                <View style={styles.kpiCard}><Text style={styles.kpiLabel}>ROLES</Text><Text style={styles.kpiValue}>{visibleRoles.length}</Text></View>
                 <View style={styles.kpiCard}><Text style={styles.kpiLabel}>PERSONALIZADOS</Text><Text style={[styles.kpiValue, { color: Colors.primaryHover }]}>{roles.filter((role) => !role.isSystem).length}</Text></View>
                 <View style={styles.kpiCard}><Text style={styles.kpiLabel}>PERMISOS</Text><Text style={[styles.kpiValue, { color: Colors.infoHover }]}>{permissions.reduce((total, group) => total + group.permissions.length, 0)}</Text></View>
               </View>
-              {usersError ? <View style={styles.errorBox}><Ionicons name="alert-circle-outline" size={20} color={Colors.dangerDark} /><Text style={styles.errorBoxText}>{usersError}</Text><Button label="Reintentar" variant="outline" size="sm" onPress={() => void fetchRoleManagement()} /></View> : usersLoading && roles.length === 0 ? <View style={styles.loadingBox}><ActivityIndicator size="large" color={Colors.primary} /><Text style={styles.loadingText}>Cargando roles y permisos...</Text></View> : roles.length === 0 ? <View style={styles.emptyBox}><Ionicons name="shield-outline" size={38} color={Colors.textLight} /><Text style={styles.emptyTitle}>Sin roles disponibles</Text><Text style={styles.emptyDesc}>Crea un rol personalizado para asignar permisos al equipo.</Text></View> : <View style={[styles.gridList, isWide && styles.gridListWide]}>{roles.map((role) => <View key={role.id} style={isWide ? styles.gridItemHalf : styles.gridItemFull}><RoleCard role={role} canManage={canManageRoles} onEdit={(item) => { setEditingRole(item); setRoleEditorVisible(true); }} onDelete={async (item) => { try { await deleteRole(item.id); showToast(`Rol ${item.name} eliminado`, 'success'); } catch (err) { showToast(err instanceof ApiError ? err.message : 'No se pudo eliminar el rol.', 'danger'); } }} /></View>)}</View>}
+              {usersError ? <View style={styles.errorBox}><Ionicons name="alert-circle-outline" size={20} color={Colors.dangerDark} /><Text style={styles.errorBoxText}>{usersError}</Text><Button label="Reintentar" variant="outline" size="sm" onPress={() => void fetchRoleManagement()} /></View> : usersLoading && roles.length === 0 ? <View style={styles.loadingBox}><ActivityIndicator size="large" color={Colors.primary} /><Text style={styles.loadingText}>Cargando roles y permisos...</Text></View> : visibleRoles.length === 0 ? <View style={styles.emptyBox}><Ionicons name="shield-outline" size={38} color={Colors.textLight} /><Text style={styles.emptyTitle}>Sin roles disponibles</Text><Text style={styles.emptyDesc}>Crea un rol personalizado para asignar permisos al equipo.</Text></View> : <View style={[styles.gridList, isWide && styles.gridListWide]}>{visibleRoles.map((role) => <View key={role.id} style={isWide ? styles.gridItemHalf : styles.gridItemFull}><RoleCard role={role} canManage={canManageRoles} onEdit={(item) => { setEditingRole(item); setRoleEditorVisible(true); }} onDelete={async (item) => { try { await deleteRole(item.id); showToast(`Rol ${item.name} eliminado`, 'success'); } catch (err) { showToast(err instanceof ApiError ? err.message : 'No se pudo eliminar el rol.', 'danger'); } }} /></View>)}</View>}
             </View>
           ) : (
             /* SECCIÓN 3: GESTIÓN DEDICADA DE INVITACIONES DEL TENANT ACTIVO */

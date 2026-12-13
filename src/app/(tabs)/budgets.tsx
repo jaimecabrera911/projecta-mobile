@@ -29,7 +29,7 @@ import { BudgetCard } from '@/components/budgets/BudgetCard';
 import { BudgetsDataTable } from '@/components/budgets/BudgetsDataTable';
 import { useBudgetStore, type Budget, type BudgetTemplate } from '@/stores/budget-store';
 import { useCatalogStore, type CatalogItem } from '@/stores/catalog-store';
-import { useRoleStore } from '@/stores/role-store';
+
 import { useAuthStore } from '@/stores/auth-store';
 import { formatMoney } from '@/lib/budget-math';
 
@@ -53,10 +53,11 @@ export default function BudgetsScreen() {
     updateItem,
     deleteItem,
   } = useCatalogStore();
-  const { roleConfig } = useRoleStore();
-  const canViewQuotes = useAuthStore((s) => s.hasPermission('crm.quotes.view'));
-  const canManageQuotes = useAuthStore((s) => s.hasPermission('crm.quotes.manage'));
-  const canEditBudgets = roleConfig.canEditBudgets || canManageQuotes;
+  const hasPermission = useAuthStore((s) => s.hasPermission);
+  const canViewQuotes = hasPermission('budgets.view');
+  const canManageQuotes = hasPermission('budgets.manage');
+  const canViewMargins = hasPermission('budgets.margins.view');
+  const canEditBudgets = canManageQuotes;
 
   useFocusEffect(
     useCallback(() => {
@@ -488,7 +489,7 @@ export default function BudgetsScreen() {
                 </Text>
               </View>
 
-              {roleConfig.canEditBudgets && (
+              {canEditBudgets && (
                 <Button
                   label="Nueva Plantilla"
                   variant="primary"
@@ -545,7 +546,7 @@ export default function BudgetsScreen() {
                     onPress={() => setTemplateSearch('')}
                     style={{ marginTop: Spacing.sm }}
                   />
-                ) : roleConfig.canEditBudgets ? (
+                ) : canEditBudgets ? (
                   <Button
                     label="Crear Primera Plantilla"
                     variant="primary"
@@ -596,7 +597,7 @@ export default function BudgetsScreen() {
                     </View>
 
                     {/* Métricas Estimadas de la Plantilla */}
-                    {roleConfig.canViewFinancialMargins && totals && (
+                    {canViewMargins && totals && (
                       <View style={styles.financeBox}>
                         <View style={styles.financeRow}>
                           <View style={styles.financeCol}>
@@ -641,7 +642,7 @@ export default function BudgetsScreen() {
                         <Text style={styles.templateEditText}>Editar Ítems</Text>
                       </TouchableOpacity>
 
-                      {tpl.is_custom && roleConfig.canEditBudgets && (
+                      {tpl.is_custom && canEditBudgets && (
                         <TouchableOpacity
                           onPress={() => handleDeleteTemplate(tpl.id, tpl.name)}
                           style={styles.templateDeleteBtn}
@@ -670,7 +671,7 @@ export default function BudgetsScreen() {
                 </Text>
               </View>
 
-              {roleConfig.canEditBudgets && (
+              {canEditBudgets && (
                 <Button
                   label="Nuevo Insumo"
                   variant="primary"
@@ -762,10 +763,10 @@ export default function BudgetsScreen() {
                        <Text style={[styles.catalogTableHeaderText, styles.catalogCategoryColumn]}>Categoría</Text>
                        <Text style={[styles.catalogTableHeaderText, styles.catalogSupplierColumn]}>Proveedor</Text>
                        <Text style={[styles.catalogTableHeaderText, styles.catalogUnitColumn]}>Unidad</Text>
-                       {roleConfig.canViewFinancialMargins ? (
+                       {canViewMargins ? (
                          <Text style={[styles.catalogTableHeaderText, styles.catalogCostColumn]}>Costo</Text>
                        ) : null}
-                       {roleConfig.canEditBudgets ? (
+                       {canEditBudgets ? (
                          <Text style={[styles.catalogTableHeaderText, styles.catalogActionsColumn]}>Acciones</Text>
                        ) : null}
                      </View>
@@ -787,10 +788,10 @@ export default function BudgetsScreen() {
                          </Text>
                          <Text numberOfLines={1} style={[styles.catalogTableText, styles.catalogSupplierColumn]}>{item.suggested_supplier || '—'}</Text>
                          <Text style={[styles.catalogTableText, styles.catalogUnitColumn]}>{item.unit}</Text>
-                         {roleConfig.canViewFinancialMargins ? (
+                         {canViewMargins ? (
                            <Text style={[styles.catalogTableText, styles.catalogCostColumn]}>{formatMoney(item.unit_cost)}</Text>
                          ) : null}
-                         {roleConfig.canEditBudgets ? (
+                         {canEditBudgets ? (
                            <View style={[styles.catalogActionsColumn, styles.catalogTableActions]}>
                              <TouchableOpacity onPress={(event) => { event.stopPropagation(); handleOpenEdit(item); }} style={styles.catalogTableAction} testID={`catalog-edit-${item.id}`}>
                                <Ionicons name="create-outline" size={18} color={Colors.secondary} />
@@ -853,7 +854,7 @@ export default function BudgetsScreen() {
                  <Text style={styles.catalogDetailValue}>{detailCatalogItem.suggested_supplier || 'Sin proveedor sugerido'}</Text>
                  <Text style={styles.catalogDetailLabel}>Unidad</Text>
                  <Text style={styles.catalogDetailValue}>{detailCatalogItem.unit}</Text>
-                 {roleConfig.canViewFinancialMargins ? <><Text style={styles.catalogDetailLabel}>Costo unitario</Text><Text style={styles.catalogDetailCost}>{formatMoney(detailCatalogItem.unit_cost)}</Text></> : null}
+                 {canViewMargins ? <><Text style={styles.catalogDetailLabel}>Costo unitario</Text><Text style={styles.catalogDetailCost}>{formatMoney(detailCatalogItem.unit_cost)}</Text></> : null}
                  {detailCatalogItem.notes ? <><Text style={styles.catalogDetailLabel}>Notas</Text><Text style={styles.catalogDetailValue}>{detailCatalogItem.notes}</Text></> : null}
                </ScrollView>
              ) : null}
@@ -870,7 +871,7 @@ export default function BudgetsScreen() {
           setSelectedCatalogItem(null);
         }}
         onSave={handleSaveItem}
-        canEditCost={roleConfig.canViewFinancialMargins}
+        canEditCost={canViewMargins}
         testID="catalog-item-modal"
       />
 

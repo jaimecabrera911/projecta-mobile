@@ -30,7 +30,7 @@ export default function ProposalViewScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { budgets, fetchBudgets, signBudget } = useBudgetStore();
   const { createProjectRemote, addProject, projects } = useProjectStore();
-  const canViewQuotes = useAuthStore((s) => s.hasPermission('crm.quotes.view'));
+  const canViewQuotes = useAuthStore((s) => s.hasPermission('budgets.view') || s.hasPermission('crm.quotes.view'));
   const activeTenantName = useAuthStore((s) => s.activeTenant?.name);
 
   const budget = budgets.find((b) => b.id === id);

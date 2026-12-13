@@ -16,14 +16,15 @@ import { Button } from '@/components/ui/Button';
 import { SelectChip } from '@/components/ui/SelectChip';
 import { useCostingStore } from '@/stores/costing-store';
 import { useProjectStore } from '@/stores/project-store';
-import { useRoleStore } from '@/stores/role-store';
+import { useAuthStore } from '@/stores/auth-store';
 import { safeBack } from '@/lib/navigation';
 
 export default function NewChangeOrderModal() {
   const { activeProjectId, getActiveProject } = useProjectStore();
   const activeProject = getActiveProject();
   const { chapters, createChangeOrderRemote } = useCostingStore();
-  const { roleConfig } = useRoleStore();
+  const userName = useAuthStore((s) => s.user?.name) || 'Usuario';
+  const canManageCosting = useAuthStore((s) => s.hasPermission('costing.manage'));
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -39,6 +40,10 @@ export default function NewChangeOrderModal() {
   }));
 
   const handleSave = async () => {
+    if (!canManageCosting) {
+      setFormError('No tienes permisos para crear órdenes de cambio.');
+      return;
+    }
     if (!activeProjectId) {
       setFormError('Selecciona o crea una obra antes de crear una orden de cambio.');
       return;
@@ -64,7 +69,7 @@ export default function NewChangeOrderModal() {
         description: description.trim() || 'Modificación o adicional solicitado por el cliente en obra.',
         costAmount: cost,
         saleAmount: sale,
-        requestedBy: roleConfig.name,
+        requestedBy: userName,
       });
       safeBack('/(tabs)/costing');
     } catch (err) {

@@ -19,7 +19,7 @@ import { SelectChip } from '@/components/ui/SelectChip';
 import { AuthenticatedImage } from '@/components/ui/AuthenticatedImage';
 import { useDailyLogStore, type DailyLogEntry, type WeatherType } from '@/stores/daily-log-store';
 import { useProjectStore } from '@/stores/project-store';
-import { useRoleStore } from '@/stores/role-store';
+import { useAuthStore } from '@/stores/auth-store';
 import { captureOrPickPhoto } from '@/lib/image-utils';
 import { buildProjectSelector } from '@/lib/project-selector';
 
@@ -48,9 +48,13 @@ export default function DailyLogsScreen() {
     deleteLogRemote,
   } = useDailyLogStore();
   const { activeProjectId, projects, isLoading: projectsLoading, error: projectsError, setActiveProjectId, fetchProjects } = useProjectStore();
-  const { roleConfig } = useRoleStore();
-  const canCreate = roleConfig.canRegisterFieldExpenses;
-  const canDelete = roleConfig.canEditBudgets;
+  const user = useAuthStore((s) => s.user);
+  const activeTenant = useAuthStore((s) => s.activeTenant);
+  const hasPermission = useAuthStore((s) => s.hasPermission);
+  const canViewProjects = hasPermission('projects.view');
+  const canViewDailyLogs = hasPermission('dailylogs.view');
+  const canCreate = canViewDailyLogs;
+  const canDelete = hasPermission('dailylogs.manage');
 
   const activeProject = projects.find((p) => p.id === activeProjectId);
   const [projectSearch, setProjectSearch] = useState('');
@@ -75,13 +79,15 @@ export default function DailyLogsScreen() {
   const [isCapturing, setIsCapturing] = useState(false);
 
   useEffect(() => {
-    void fetchProjects();
-  }, [fetchProjects]);
+    if (canViewProjects) {
+      void fetchProjects();
+    }
+  }, [canViewProjects, fetchProjects]);
 
   useEffect(() => {
-    if (!activeProjectId) return;
+    if (!activeProjectId || !canViewDailyLogs) return;
     void fetchDailyLogs(activeProjectId);
-  }, [activeProjectId, fetchDailyLogs]);
+  }, [activeProjectId, canViewDailyLogs, fetchDailyLogs]);
 
   const resetForm = () => {
     setWeather('sunny');
@@ -155,8 +161,8 @@ export default function DailyLogsScreen() {
       downtimeReason: weather === 'rainy' ? downtimeReason.trim() : '',
       notes: notes.trim(),
       visibleToClient,
-      authorName: roleConfig.name,
-      authorRole: roleConfig.label,
+      authorName: user?.name || 'Usuario',
+      authorRole: activeTenant?.role || 'Miembro',
     };
 
     setFormError(null);

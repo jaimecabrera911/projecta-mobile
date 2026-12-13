@@ -16,7 +16,7 @@ import {
   type ExpenseRecord,
 } from '@/stores/costing-store';
 import { useProjectStore } from '@/stores/project-store';
-import { useRoleStore } from '@/stores/role-store';
+import { useAuthStore } from '@/stores/auth-store';
 import { Colors, Radii, Shadows, Spacing, Typography } from '@/theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -75,7 +75,12 @@ export default function CostingScreen() {
   } = useCostingStore();
   const { budgets, fetchBudgets } = useBudgetStore();
   const linkedBudgetIds = useMemo(() => new Set(projects.map((project) => project.budget_id).filter(Boolean)), [projects]);
-  const { roleConfig } = useRoleStore();
+  const hasPermission = useAuthStore((s) => s.hasPermission);
+  const canViewProjects = hasPermission('projects.view');
+  const canViewBudgets = hasPermission('budgets.view');
+  const canViewCosting = hasPermission('costing.view');
+  const canManageCosting = hasPermission('costing.manage');
+  const canViewMargins = hasPermission('budgets.margins.view');
 
   const [selectedReceipt, setSelectedReceipt] = useState<string | null>(null);
   const [projectSelectorVisible, setProjectSelectorVisible] = useState(false);
@@ -115,17 +120,21 @@ export default function CostingScreen() {
   const [isSavingChapter, setIsSavingChapter] = useState(false);
 
   useEffect(() => {
-    void fetchProjects();
-    void fetchBudgets();
-  }, [fetchProjects, fetchBudgets]);
+    if (canViewProjects) {
+      void fetchProjects();
+    }
+    if (canViewBudgets) {
+      void fetchBudgets();
+    }
+  }, [canViewProjects, canViewBudgets, fetchProjects, fetchBudgets]);
 
   useEffect(() => {
-    if (activeProjectId) {
+    if (activeProjectId && canViewCosting) {
       void fetchProjectCosting(activeProjectId);
     } else {
       clearCosting();
     }
-  }, [activeProjectId, fetchProjectCosting, clearCosting]);
+  }, [activeProjectId, canViewCosting, fetchProjectCosting, clearCosting]);
 
   const openCreateProjectModal = () => {
     setProjectSelectorVisible(false);
@@ -369,7 +378,7 @@ export default function CostingScreen() {
             <Ionicons name="chevron-down" size={20} color={Colors.secondary} />
           </TouchableOpacity>
 
-          {roleConfig.canEditBudgets && (
+          {canManageCosting && (
             <TouchableOpacity
               activeOpacity={0.85}
               onPress={openCreateProjectModal}
@@ -398,7 +407,7 @@ export default function CostingScreen() {
         )}
 
         {/* ================= RESUMEN DE JOB COSTING ================= */}
-        {roleConfig.canViewFinancialMargins ? (
+        {canViewMargins ? (
           <Card style={styles.kpiContainer}>
             <View style={styles.kpiRow}>
               <View style={styles.kpiItem}>
@@ -503,7 +512,7 @@ export default function CostingScreen() {
             <Text style={styles.sectionTitle}>Control por Secciones</Text>
             <Text style={styles.sectionCount}>{chapters.length} secciones</Text>
           </View>
-          {roleConfig.canEditBudgets && Boolean(activeProjectId) && (
+          {canManageCosting && Boolean(activeProjectId) && (
             <TouchableOpacity
               onPress={() => {
                 setCreateChapterError(null);
@@ -545,7 +554,7 @@ export default function CostingScreen() {
               />
             </View>
 
-            {roleConfig.canViewFinancialMargins ? (
+            {canViewMargins ? (
               <View style={styles.chapterFinancials}>
                 <View style={styles.chFinCol}>
                   <Text style={styles.chFinLabel}>PRESUPUESTO</Text>
@@ -605,7 +614,7 @@ export default function CostingScreen() {
                     {chapterExpenses.length}{' '}
                     {chapterExpenses.length === 1 ? 'gasto imputado' : 'gastos imputados'}
                   </Text>
-                  {roleConfig.canViewFinancialMargins && (
+                  {canViewMargins && (
                     <Text style={styles.chapterExpensesTotal}>
                       {formatMoney(chapterExpensesTotal)}
                     </Text>
@@ -660,14 +669,14 @@ export default function CostingScreen() {
                           {expense.vendor} · {expense.date}
                         </Text>
                       </View>
-                      {roleConfig.canViewFinancialMargins && (
+                      {canViewMargins && (
                         <Text style={styles.chapterExpenseAmount}>
                           {formatMoney(expense.amount)}
                         </Text>
                       )}
                     </TouchableOpacity>
 
-                    {roleConfig.canEditBudgets && (
+                    {canManageCosting && (
                       <View style={styles.expenseIconActions}>
                         <TouchableOpacity
                           onPress={() => openExpenseEdit(expense)}
@@ -724,13 +733,13 @@ export default function CostingScreen() {
                 />
               </View>
               <Text style={styles.coDesc}>{co.description}</Text>
-              {roleConfig.canViewFinancialMargins && (
+              {canViewMargins && (
                 <View style={styles.coPrices}>
                   <Text style={styles.coCost}>Costo: {formatMoney(co.cost_amount)}</Text>
                   <Text style={styles.coSale}>Precio Cliente: {formatMoney(co.sale_amount)}</Text>
                 </View>
               )}
-              {co.status === 'pending_signature' && roleConfig.canEditBudgets && activeProjectId && (
+              {co.status === 'pending_signature' && canManageCosting && activeProjectId && (
                 <TouchableOpacity
                   onPress={() => void approveChangeOrderRemote(activeProjectId, co.id)}
                   style={styles.approveCoBtn}
@@ -781,12 +790,12 @@ export default function CostingScreen() {
                   <Text style={styles.expenseAuthor}>Registrado por {exp.registered_by}</Text>
                 </View>
 
-                {roleConfig.canViewFinancialMargins && (
+                {canViewMargins && (
                   <Text style={styles.expenseAmount}>{formatMoney(exp.amount)}</Text>
                 )}
               </TouchableOpacity>
 
-              {roleConfig.canEditBudgets && (
+              {canManageCosting && (
                 <View style={styles.expenseIconActions}>
                   <TouchableOpacity
                     onPress={() => openExpenseEdit(exp)}
@@ -938,7 +947,7 @@ export default function CostingScreen() {
               )}
             </ScrollView>
 
-            {roleConfig.canEditBudgets && (
+            {canManageCosting && (
               <Button
                 label="Crear Nueva Obra"
                 onPress={openCreateProjectModal}
@@ -1208,7 +1217,7 @@ export default function CostingScreen() {
                   <View style={styles.expenseDetailCol}>
                     <Text style={styles.expenseDetailLabel}>Monto</Text>
                     <Text style={styles.expenseDetailValue}>
-                      {roleConfig.canViewFinancialMargins
+                      {canViewMargins
                         ? formatMoney(selectedExpense.amount)
                         : 'Restringido'}
                     </Text>
@@ -1244,7 +1253,7 @@ export default function CostingScreen() {
                 testID="expense-detail-close-footer-btn"
                 style={{ flex: 1 }}
               />
-              {roleConfig.canEditBudgets && selectedExpense && (
+              {canManageCosting && selectedExpense && (
                 <Button
                   label="Editar"
                   onPress={() => openExpenseEdit(selectedExpense)}
@@ -1456,7 +1465,7 @@ export default function CostingScreen() {
                 ¿Eliminar el gasto{' '}
                 <Text style={styles.deleteExpenseStrong}>{expenseToDelete?.concept}</Text>?
               </Text>
-              {roleConfig.canViewFinancialMargins && expenseToDelete && (
+              {canViewMargins && expenseToDelete && (
                 <Text style={styles.deleteExpenseAmount}>
                   {formatMoney(expenseToDelete.amount)}
                 </Text>

@@ -60,8 +60,8 @@ function RoleEditorForm({ role, permissions, loading, onClose, onSubmit }: RoleE
           <Input label="Nombre" required value={name} onChangeText={setName} testID="role-editor-name" />
           <Input label="Descripción" value={description} onChangeText={setDescription} testID="role-editor-description" />
           <Text style={styles.sectionTitle}>Permisos ({selected.length})</Text>
-          {permissions.map((group) => <View key={group.group} style={styles.group}>
-            <Text style={styles.groupTitle}>{group.group}</Text>
+          {permissions.filter((group) => group.scope === 'TENANT').map((group) => <View key={group.group} style={styles.group}>
+            <Text style={styles.groupTitle}>{group.name}</Text><Text style={styles.groupDescription}>{group.description}</Text>
             {group.permissions.map((permission) => {
               const checked = selectedSet.has(permission.key);
               return <TouchableOpacity key={permission.key} onPress={() => toggle(permission.key)} style={[styles.permission, checked && styles.permissionChecked]} testID={`role-editor-permission-${permission.key}`} accessibilityRole="checkbox" accessibilityState={{ checked }}>
@@ -85,7 +85,7 @@ const styles = StyleSheet.create({
   headerText: { flex: 1 }, title: { ...Typography.title, color: Colors.secondary }, subtitle: { ...Typography.caption, color: Colors.textSecondary, marginTop: 2 },
   close: { minHeight: 48, minWidth: 48, alignItems: 'center', justifyContent: 'center' },
   error: { flexDirection: 'row', gap: Spacing.sm, alignItems: 'center', margin: Spacing.lg, padding: Spacing.sm, borderRadius: Radii.md, backgroundColor: Colors.dangerLight }, errorText: { ...Typography.caption, flex: 1, color: Colors.dangerDark },
-  content: { padding: Spacing.lg, gap: Spacing.md }, sectionTitle: { ...Typography.bodyBold, color: Colors.secondary, marginTop: Spacing.sm }, group: { gap: Spacing.xs }, groupTitle: { ...Typography.caption, color: Colors.textMuted, textTransform: 'uppercase', fontWeight: '800' },
+  content: { padding: Spacing.lg, gap: Spacing.md }, sectionTitle: { ...Typography.bodyBold, color: Colors.secondary, marginTop: Spacing.sm }, group: { gap: Spacing.xs }, groupTitle: { ...Typography.bodyBold, color: Colors.secondary, marginTop: Spacing.sm }, groupDescription: { ...Typography.caption, color: Colors.textMuted, marginBottom: Spacing.xs },
   permission: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, padding: Spacing.sm, borderWidth: 1, borderColor: Colors.border, borderRadius: Radii.md }, permissionChecked: { borderColor: Colors.primary, backgroundColor: Colors.primaryLight }, permissionText: { flex: 1 }, permissionKey: { ...Typography.bodyBold, color: Colors.secondary }, permissionDescription: { ...Typography.caption, color: Colors.textSecondary, marginTop: 2 },
   actions: { flexDirection: 'row', gap: Spacing.sm, padding: Spacing.lg, borderTopWidth: 1, borderTopColor: Colors.border }, cancel: { flex: 1 }, save: { flex: 2 },
 });

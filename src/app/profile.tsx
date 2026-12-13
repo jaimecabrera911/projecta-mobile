@@ -1,0 +1,346 @@
+import React, { useState } from 'react';
+import {
+  ActivityIndicator,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { Redirect, router } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { safeBack } from '@/lib/navigation';
+import { useAuthStore } from '@/stores/auth-store';
+import { Colors, Radii, Shadows, Spacing, Typography } from '@/theme/tokens';
+
+function getInitials(name?: string | null, fallback = 'OF'): string {
+  if (!name) return fallback;
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return fallback;
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+export default function ProfileScreen() {
+  const {
+    isHydrated,
+    isAuthenticated,
+    user,
+    activeTenant,
+    memberships,
+    switchTenant,
+    logout,
+  } = useAuthStore();
+
+  const [switchingTenantId, setSwitchingTenantId] = useState<string | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  if (isHydrated && !isAuthenticated) {
+    return <Redirect href="/login" />;
+  }
+
+  const avatarInitials = getInitials(user?.name, 'OF');
+
+  const handleSwitchTenant = async (tenantId: string) => {
+    if (tenantId === activeTenant?.id || switchingTenantId) return;
+    setSwitchingTenantId(tenantId);
+    try {
+      await switchTenant(tenantId);
+    } finally {
+      setSwitchingTenantId(null);
+    }
+  };
+
+  const handleLogout = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await logout();
+      router.replace('/login');
+    } finally {
+      setLoggingOut(false);
+    }
+  };
+
+  return (
+    <View style={styles.screen} testID="profile-screen">
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.topBar}>
+          <TouchableOpacity
+            onPress={() => safeBack()}
+            style={styles.backBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Volver"
+            testID="profile-back-btn"
+          >
+            <Ionicons name="arrow-back" size={18} color={Colors.text} />
+            <Text style={styles.backBtnText}>Volver</Text>
+          </TouchableOpacity>
+          <Text style={styles.pageTitle}>Mi Perfil</Text>
+        </View>
+
+        {user && (
+          <View style={styles.card} testID="profile-summary-card">
+            <View style={styles.userRow}>
+              <View style={styles.avatar}>
+                <Text style={styles.avatarText}>{avatarInitials}</Text>
+              </View>
+              <View style={styles.userTexts}>
+                <Text style={styles.userName}>{user.name}</Text>
+                <Text style={styles.userEmail}>{user.email}</Text>
+              </View>
+              {user.isPlatformAdmin ? (
+                <View style={styles.superAdminBadge}>
+                  <Text style={styles.superAdminBadgeText}>SUPER ADMIN</Text>
+                </View>
+              ) : activeTenant ? (
+                <View style={styles.roleBadge}>
+                  <Text style={styles.roleBadgeText}>
+                    {activeTenant.role.toUpperCase()}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+
+            {activeTenant && (
+              <View style={styles.metaRow}>
+                <Ionicons name="business-outline" size={16} color={Colors.textSecondary} />
+                <Text style={styles.metaLabel}>Empresa activa:</Text>
+                <Text style={styles.metaValue}>{activeTenant.name}</Text>
+              </View>
+            )}
+          </View>
+        )}
+
+        {memberships.length > 1 && (
+          <View style={styles.card} testID="profile-tenants-card">
+            <Text style={styles.sectionTitle}>Cambiar Empresa (Tenant)</Text>
+            <View style={styles.tenantList}>
+              {memberships.map((m) => {
+                const isCurrent = m.tenantId === activeTenant?.id;
+                const isSwitching = switchingTenantId === m.tenantId;
+                return (
+                  <TouchableOpacity
+                    key={`${m.tenantId}-${m.roleName}`}
+                    activeOpacity={0.8}
+                    onPress={() => void handleSwitchTenant(m.tenantId)}
+                    disabled={Boolean(switchingTenantId)}
+                    style={[
+                      styles.tenantOption,
+                      isCurrent && styles.tenantOptionSelected,
+                    ]}
+                    testID={`profile-switch-tenant-${m.tenantId}`}
+                  >
+                    <Ionicons
+                      name="business"
+                      size={18}
+                      color={isCurrent ? Colors.primary : Colors.textSecondary}
+                    />
+                    <View style={styles.tenantTexts}>
+                      <Text style={styles.tenantName}>{m.tenantName}</Text>
+                      <Text style={styles.tenantRole}>Rol: {m.roleName}</Text>
+                    </View>
+                    {isSwitching ? (
+                      <ActivityIndicator size="small" color={Colors.primary} />
+                    ) : isCurrent ? (
+                      <Ionicons name="checkmark-circle" size={20} color={Colors.primary} />
+                    ) : null}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+        )}
+
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={() => void handleLogout()}
+          disabled={loggingOut}
+          style={styles.logoutBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Cerrar sesión"
+          testID="profile-logout-btn"
+        >
+          {loggingOut ? (
+            <ActivityIndicator size="small" color={Colors.dangerDark} />
+          ) : (
+            <>
+              <Ionicons name="log-out-outline" size={18} color={Colors.dangerDark} />
+              <Text style={styles.logoutBtnText}>Cerrar Sesión</Text>
+            </>
+          )}
+        </TouchableOpacity>
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  content: {
+    padding: Spacing.lg,
+    gap: Spacing.md,
+    maxWidth: 720,
+    width: '100%',
+    alignSelf: 'center',
+  },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+  },
+  backBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: Radii.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+    minHeight: 40,
+  },
+  backBtnText: {
+    ...Typography.caption,
+    fontWeight: '600',
+    color: Colors.text,
+  },
+  pageTitle: {
+    ...Typography.headline,
+    color: Colors.secondary,
+  },
+  card: {
+    backgroundColor: Colors.surface,
+    borderRadius: Radii.lg,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: Spacing.lg,
+    gap: Spacing.md,
+    ...Shadows.card,
+  },
+  userRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+  },
+  avatar: {
+    width: 52,
+    height: 52,
+    borderRadius: Radii.full,
+    backgroundColor: Colors.secondary,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  avatarText: {
+    color: Colors.textInverse,
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  userTexts: {
+    flex: 1,
+  },
+  userName: {
+    ...Typography.title,
+    color: Colors.text,
+  },
+  userEmail: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+  roleBadge: {
+    backgroundColor: Colors.primaryLight,
+    borderWidth: 1,
+    borderColor: Colors.primarySubtle,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: Radii.full,
+  },
+  roleBadgeText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: Colors.primaryHover,
+  },
+  superAdminBadge: {
+    backgroundColor: Colors.secondary,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: Radii.full,
+  },
+  superAdminBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: Colors.primary,
+    letterSpacing: 0.4,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    paddingTop: Spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
+  metaLabel: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+  },
+  metaValue: {
+    ...Typography.bodyBold,
+    color: Colors.text,
+  },
+  sectionTitle: {
+    ...Typography.bodyBold,
+    color: Colors.secondary,
+  },
+  tenantList: {
+    gap: Spacing.xs,
+  },
+  tenantOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    padding: Spacing.md,
+    borderRadius: Radii.md,
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+  },
+  tenantOptionSelected: {
+    borderColor: Colors.primary,
+    backgroundColor: Colors.primaryLight,
+  },
+  tenantTexts: {
+    flex: 1,
+  },
+  tenantName: {
+    ...Typography.bodyBold,
+    color: Colors.text,
+  },
+  tenantRole: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+  },
+  logoutBtn: {
+    minHeight: 48,
+    borderRadius: Radii.md,
+    backgroundColor: Colors.dangerLight,
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.sm,
+  },
+  logoutBtnText: {
+    ...Typography.bodyBold,
+    color: Colors.dangerDark,
+  },
+});
