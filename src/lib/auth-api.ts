@@ -62,6 +62,58 @@ export interface AcceptInvitationRequest {
   token: string;
   name?: string;
   password?: string;
+  primerNombre?: string;
+  segundoNombre?: string | null;
+  primerApellido?: string;
+  segundoApellido?: string | null;
+  tipoDocumento?: string | null;
+  numeroDocumento?: string | null;
+  razonSocial?: string | null;
+  telefono?: string | null;
+  matriculaProfesional?: string | null;
+  especialidad?: string | null;
+  departamentoId?: string | null;
+  ciudadId?: string | null;
+  direccion?: string | null;
+  firmaUrl?: string | null;
+}
+
+export interface ExtendedUserProfile {
+  id: string;
+  name: string;
+  email: string | null;
+  isPlatformAdmin: boolean;
+  primerNombre: string | null;
+  segundoNombre: string | null;
+  primerApellido: string | null;
+  segundoApellido: string | null;
+  tipoDocumento: string | null;
+  numeroDocumento: string | null;
+  razonSocial: string | null;
+  telefono: string | null;
+  matriculaProfesional: string | null;
+  especialidad: string | null;
+  departamentoId: string | null;
+  ciudadId: string | null;
+  direccion: string | null;
+  firmaUrl: string | null;
+}
+
+export interface UpdateExtendedProfileRequest {
+  primerNombre: string;
+  segundoNombre?: string | null;
+  primerApellido: string;
+  segundoApellido?: string | null;
+  tipoDocumento?: string | null;
+  numeroDocumento?: string | null;
+  razonSocial?: string | null;
+  telefono?: string | null;
+  matriculaProfesional?: string | null;
+  especialidad?: string | null;
+  departamentoId?: string | null;
+  ciudadId?: string | null;
+  direccion?: string | null;
+  firmaUrl?: string | null;
 }
 
 export interface AcceptedExistingTenantResponse {
@@ -74,11 +126,12 @@ export type AcceptInvitationResult =
   | { status: 'existing'; tenant: AcceptedExistingTenantResponse };
 
 export const authApi = {
-  login(email: string, password: string): Promise<AuthSessionResponse> {
+  login(identifier: string, password: string): Promise<AuthSessionResponse> {
+    const cleaned = identifier.trim();
     return apiRequest<AuthSessionResponse>('/auth/login', {
       method: 'POST',
       body: {
-        email: email.trim().toLowerCase(),
+        identifier: cleaned.includes('@') ? cleaned.toLowerCase() : cleaned,
         password,
       },
     });
@@ -129,6 +182,16 @@ export const authApi = {
     });
   },
 
+  resetPassword(token: string, newPassword: string): Promise<{ reset: true }> {
+    return apiRequest<{ reset: true }>('/auth/reset-password', {
+      method: 'POST',
+      body: {
+        token: token.trim(),
+        newPassword,
+      },
+    });
+  },
+
   resendVerification(email: string): Promise<MessageResponse> {
     return apiRequest<MessageResponse>('/auth/resend-verification', {
       method: 'POST',
@@ -147,15 +210,32 @@ export const authApi = {
   },
 
   async acceptInvitation(payload: AcceptInvitationRequest): Promise<AcceptInvitationResult> {
-    const body: Record<string, string> = {
+    const body: Record<string, string | null> = {
       token: payload.token.trim(),
     };
-    const trimmedName = payload.name?.trim();
-    if (trimmedName) {
-      body.name = trimmedName;
-    }
-    if (payload.password) {
-      body.password = payload.password;
+    const optionalKeys: Array<keyof AcceptInvitationRequest> = [
+      'name',
+      'password',
+      'primerNombre',
+      'segundoNombre',
+      'primerApellido',
+      'segundoApellido',
+      'tipoDocumento',
+      'numeroDocumento',
+      'razonSocial',
+      'telefono',
+      'matriculaProfesional',
+      'especialidad',
+      'departamentoId',
+      'ciudadId',
+      'direccion',
+      'firmaUrl',
+    ];
+    for (const key of optionalKeys) {
+      const val = payload[key];
+      if (typeof val === 'string' && val.trim().length > 0) {
+        body[key] = key === 'password' ? val : val.trim();
+      }
     }
 
     const res = await apiRequest<AuthSessionResponse | AcceptedExistingTenantResponse>(
@@ -170,5 +250,41 @@ export const authApi = {
       return { status: 'created', session: res };
     }
     return { status: 'existing', tenant: res };
+  },
+
+  getExtendedProfile(): Promise<ExtendedUserProfile> {
+    return apiRequest<ExtendedUserProfile>('/auth/me/profile', {
+      method: 'GET',
+      requiresAuth: true,
+    });
+  },
+
+  updateExtendedProfile(
+    payload: UpdateExtendedProfileRequest
+  ): Promise<ExtendedUserProfile> {
+    return apiRequest<ExtendedUserProfile>('/auth/me/profile', {
+      method: 'PATCH',
+      requiresAuth: true,
+      body: payload,
+    });
+  },
+
+  listPublicDocumentTypes(): Promise<Array<{ code: string; name: string }>> {
+    return apiRequest<Array<{ code: string; name: string }>>('/locations/document-types', {
+      method: 'GET',
+    });
+  },
+
+  listPublicDepartments(): Promise<Array<{ id: string; name: string }>> {
+    return apiRequest<Array<{ id: string; name: string }>>('/locations/departments', {
+      method: 'GET',
+    });
+  },
+
+  listPublicCities(departmentId: string): Promise<Array<{ id: string; name: string }>> {
+    return apiRequest<Array<{ id: string; name: string }>>(
+      `/locations/cities?departmentId=${encodeURIComponent(departmentId)}`,
+      { method: 'GET' }
+    );
   },
 };

@@ -1,5 +1,5 @@
 // src/components/platform/MemberCard.tsx
-// Tarjeta de miembro del tenant activo con acciones de rol y remoción (>=48dp touch targets).
+// Tarjeta de miembro del tenant activo con acciones de ver, editar, activar/desactivar, rol y remoción.
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,8 +9,13 @@ import { Colors, Radii, Shadows, Spacing, Typography } from '@/theme/tokens';
 export interface MemberCardProps {
   member: TenantMember;
   isCurrentUser?: boolean;
+  canViewOrEdit?: boolean;
+  canEdit?: boolean;
+  canToggleStatus?: boolean;
   canChangeRole?: boolean;
   canRemove?: boolean;
+  onViewOrEdit?: (member: TenantMember) => void;
+  onToggleStatus?: (member: TenantMember) => void;
   onChangeRole: (member: TenantMember) => void;
   onRemove: (member: TenantMember) => void;
   testID?: string;
@@ -26,23 +31,38 @@ function getInitials(name: string): string {
 export function MemberCard({
   member,
   isCurrentUser = false,
+  canViewOrEdit = true,
+  canEdit = true,
+  canToggleStatus = true,
   canChangeRole = true,
   canRemove = true,
+  onViewOrEdit,
+  onToggleStatus,
   onChangeRole,
   onRemove,
   testID = `member-card-${member.userId}`,
 }: MemberCardProps) {
   const isOwner = member.role.name.toLowerCase() === 'owner';
+  const isInactive = member.activo === false;
   const joinedStr = new Date(member.joinedAt).toLocaleDateString('es-CO', {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
   });
 
+  const docAndPhone = [
+    member.tipoDocumento && member.numeroDocumento
+      ? `${member.tipoDocumento} ${member.numeroDocumento}`
+      : member.numeroDocumento || null,
+    member.telefono || null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
   return (
-    <View style={styles.card} testID={testID}>
+    <View style={[styles.card, isInactive && styles.cardInactive]} testID={testID}>
       <View style={styles.row}>
-        <View style={styles.avatar}>
+        <View style={[styles.avatar, isInactive && styles.avatarInactive]}>
           <Text style={styles.avatarText}>{getInitials(member.name)}</Text>
         </View>
 
@@ -56,10 +76,20 @@ export function MemberCard({
                 <Text style={styles.youBadgeText}>TÚ</Text>
               </View>
             )}
+            {isInactive && (
+              <View style={styles.inactiveBadge}>
+                <Text style={styles.inactiveBadgeText}>INACTIVO</Text>
+              </View>
+            )}
           </View>
           <Text style={styles.email} numberOfLines={1}>
-            {member.email}
+            {member.email || 'Sin correo (acceso por documento/celular)'}
           </Text>
+          {docAndPhone.length > 0 && (
+            <Text style={styles.subMeta} numberOfLines={1}>
+              {docAndPhone}
+            </Text>
+          )}
           <View style={styles.metaRow}>
             <View style={[styles.roleBadge, isOwner && styles.roleBadgeOwner]}>
               <Text style={[styles.roleBadgeText, isOwner && styles.roleBadgeOwnerText]}>
@@ -70,33 +100,70 @@ export function MemberCard({
           </View>
         </View>
 
-        {!isOwner && ((canChangeRole && !isCurrentUser) || canRemove) && (
-          <View style={styles.actions}>
-            {canChangeRole && !isCurrentUser && (
-              <TouchableOpacity
-                onPress={() => onChangeRole(member)}
-                style={styles.actionBtn}
-                accessibilityRole="button"
-                accessibilityLabel={`Cambiar rol de ${member.name}`}
-                testID={`${testID}-role-btn`}
-              >
-                <Ionicons name="shield-outline" size={18} color={Colors.secondary} />
-              </TouchableOpacity>
-            )}
+        <View style={styles.actions}>
+          {canViewOrEdit && onViewOrEdit && (
+            <TouchableOpacity
+              onPress={() => onViewOrEdit(member)}
+              style={styles.actionBtn}
+              accessibilityRole="button"
+              accessibilityLabel={`${canEdit ? 'Ver o editar' : 'Ver'} usuario ${member.name}`}
+              testID={`${testID}-edit-btn`}
+            >
+              <Ionicons
+                name={canEdit ? 'create-outline' : 'eye-outline'}
+                size={18}
+                color={Colors.secondary}
+              />
+            </TouchableOpacity>
+          )}
 
-            {canRemove && (
-              <TouchableOpacity
-                onPress={() => onRemove(member)}
-                style={[styles.actionBtn, styles.removeBtn]}
-                accessibilityRole="button"
-                accessibilityLabel={`Eliminar a ${member.name}`}
-                testID={`${testID}-remove-btn`}
-              >
-                <Ionicons name="trash-outline" size={18} color={Colors.dangerDark} />
-              </TouchableOpacity>
-            )}
-          </View>
-        )}
+          {!isOwner && !isCurrentUser && canToggleStatus && onToggleStatus && (
+            <TouchableOpacity
+              onPress={() => onToggleStatus(member)}
+              style={[
+                styles.actionBtn,
+                isInactive ? styles.activateBtn : styles.deactivateBtn,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={
+                isInactive
+                  ? `Reactivar a ${member.name}`
+                  : `Desactivar a ${member.name}`
+              }
+              testID={`${testID}-status-btn`}
+            >
+              <Ionicons
+                name={isInactive ? 'play-circle-outline' : 'pause-circle-outline'}
+                size={18}
+                color={isInactive ? Colors.successDark : Colors.warningDark}
+              />
+            </TouchableOpacity>
+          )}
+
+          {!isOwner && !isCurrentUser && canChangeRole && (
+            <TouchableOpacity
+              onPress={() => onChangeRole(member)}
+              style={styles.actionBtn}
+              accessibilityRole="button"
+              accessibilityLabel={`Cambiar rol de ${member.name}`}
+              testID={`${testID}-role-btn`}
+            >
+              <Ionicons name="shield-outline" size={18} color={Colors.secondary} />
+            </TouchableOpacity>
+          )}
+
+          {!isOwner && canRemove && (
+            <TouchableOpacity
+              onPress={() => onRemove(member)}
+              style={[styles.actionBtn, styles.removeBtn]}
+              accessibilityRole="button"
+              accessibilityLabel={`Eliminar a ${member.name}`}
+              testID={`${testID}-remove-btn`}
+            >
+              <Ionicons name="trash-outline" size={18} color={Colors.dangerDark} />
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
     </View>
   );
@@ -111,6 +178,10 @@ const styles = StyleSheet.create({
     padding: Spacing.md,
     ...Shadows.card,
   },
+  cardInactive: {
+    opacity: 0.78,
+    backgroundColor: Colors.surfaceSubtle,
+  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -124,6 +195,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  avatarInactive: {
+    backgroundColor: Colors.textMuted,
+  },
   avatarText: {
     color: Colors.textInverse,
     fontSize: 14,
@@ -136,6 +210,7 @@ const styles = StyleSheet.create({
   nameRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 6,
   },
   name: {
@@ -154,9 +229,27 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: Colors.primaryHover,
   },
+  inactiveBadge: {
+    backgroundColor: Colors.dangerLight,
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: Radii.xs,
+  },
+  inactiveBadgeText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: Colors.dangerDark,
+  },
   email: {
     ...Typography.caption,
     color: Colors.textSecondary,
+  },
+  subMeta: {
+    ...Typography.caption,
+    fontSize: 11.5,
+    color: Colors.textMuted,
   },
   metaRow: {
     flexDirection: 'row',
@@ -193,17 +286,27 @@ const styles = StyleSheet.create({
   actions: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: Spacing.xs,
+    justifyContent: 'flex-end',
   },
   actionBtn: {
-    width: 48,
-    height: 48,
+    width: 42,
+    height: 42,
     borderRadius: Radii.md,
     backgroundColor: Colors.surfaceSubtle,
     borderWidth: 1,
     borderColor: Colors.border,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  deactivateBtn: {
+    backgroundColor: '#FEF3C7',
+    borderColor: '#FCD34D',
+  },
+  activateBtn: {
+    backgroundColor: Colors.successLight,
+    borderColor: '#86EFAC',
   },
   removeBtn: {
     backgroundColor: Colors.dangerLight,

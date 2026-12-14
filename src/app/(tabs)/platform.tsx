@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { ChangeMemberRoleModal } from '@/components/platform/ChangeMemberRoleModal';
 import { ConfirmPlatformActionModal } from '@/components/platform/ConfirmPlatformActionModal';
 import { CreateTenantModal } from '@/components/platform/CreateTenantModal';
+import { CreateTenantUserModal } from '@/components/platform/CreateTenantUserModal';
 import {
   InvitationCard,
   isInvitationExpiringSoon,
@@ -24,6 +25,7 @@ import { InviteUserModal } from '@/components/platform/InviteUserModal';
 import { MemberCard } from '@/components/platform/MemberCard';
 import { TenantCard } from '@/components/platform/TenantCard';
 import { TenantDetailModal } from '@/components/platform/TenantDetailModal';
+import { TenantUserDetailModal } from '@/components/platform/TenantUserDetailModal';
 import { RoleCard } from '@/components/platform/RoleCard';
 import { RoleEditorModal } from '@/components/platform/RoleEditorModal';
 import { Button } from '@/components/ui/Button';
@@ -49,6 +51,7 @@ type TenantFilter = 'all' | TenantStatus;
 type PendingConfirm =
   | { type: 'suspend'; tenant: PlatformTenant }
   | { type: 'reactivate'; tenant: PlatformTenant }
+  | { type: 'toggle-member-status'; member: TenantMember }
   | { type: 'remove-member'; member: TenantMember }
   | { type: 'cancel-invitation'; invitation: PendingInvitation };
 
@@ -74,6 +77,10 @@ export default function PlatformAdminScreen() {
     fetchTenantUsers,
     cancelInvitation,
     removeMember,
+    getMemberProfile,
+    updateMemberProfile,
+    updateMemberStatus,
+    sendMemberPasswordReset,
     fetchRoleManagement,
     createRole,
     updateRole,
@@ -150,8 +157,10 @@ export default function PlatformAdminScreen() {
   const [appliedPlatformUserSearch, setAppliedPlatformUserSearch] = useState('');
   const [unlockingUserId, setUnlockingUserId] = useState<string | null>(null);
   const [createTenantVisible, setCreateTenantVisible] = useState(false);
+  const [createUserVisible, setCreateUserVisible] = useState(false);
   const [inviteUserVisible, setInviteUserVisible] = useState(false);
   const [editingMember, setEditingMember] = useState<TenantMember | null>(null);
+  const [detailMember, setDetailMember] = useState<TenantMember | null>(null);
   const [editingRole, setEditingRole] = useState<TenantRole | null>(null);
   const [roleEditorVisible, setRoleEditorVisible] = useState(false);
   const [roleEditorLoading, setRoleEditorLoading] = useState(false);
@@ -278,6 +287,15 @@ export default function PlatformAdminScreen() {
       } else if (pendingConfirm.type === 'reactivate') {
         await reactivateTenant(pendingConfirm.tenant.id);
         showToast(`Tenant "${pendingConfirm.tenant.name}" reactivado`, 'success');
+      } else if (pendingConfirm.type === 'toggle-member-status') {
+        const nextActivo = pendingConfirm.member.activo === false;
+        await updateMemberStatus(pendingConfirm.member.userId, nextActivo);
+        showToast(
+          nextActivo
+            ? `Usuario "${pendingConfirm.member.name}" reactivado`
+            : `Usuario "${pendingConfirm.member.name}" desactivado`,
+          nextActivo ? 'success' : 'warning'
+        );
       } else if (pendingConfirm.type === 'remove-member') {
         await removeMember(pendingConfirm.member.userId);
         showToast(`Usuario "${pendingConfirm.member.name}" eliminado del tenant`, 'info');
@@ -329,7 +347,11 @@ export default function PlatformAdminScreen() {
   );
 
   const assignableRolesCount = useMemo(
-    () => roles.filter((r) => r.name.toLowerCase() !== 'owner').length,
+    () =>
+      roles.filter((r) => {
+        const lower = r.name.toLowerCase();
+        return lower !== 'owner' && lower !== 'member';
+      }).length,
     [roles]
   );
 
@@ -380,6 +402,17 @@ export default function PlatformAdminScreen() {
           confirmLabel: 'Reactivar',
           destructive: false,
         };
+      case 'toggle-member-status': {
+        const willActivate = pendingConfirm.member.activo === false;
+        return {
+          title: willActivate ? 'Reactivar Usuario' : 'Desactivar Usuario',
+          description: willActivate
+            ? `¿Deseas reactivar el acceso de ${pendingConfirm.member.name}?`
+            : `¿Desactivar a ${pendingConfirm.member.name}? No podrá iniciar sesión hasta que lo reactives.`,
+          confirmLabel: willActivate ? 'Reactivar' : 'Desactivar',
+          destructive: !willActivate,
+        };
+      }
       case 'remove-member':
         return {
           title: 'Remover Usuario del Tenant',
@@ -974,6 +1007,18 @@ export default function PlatformAdminScreen() {
             <View style={styles.sectionBody} testID="platform-users-section">
               {renderActiveTenantCard('platform-user-tenant-chip')}
 
+              {canInvite && (
+                <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: Spacing.sm }}>
+                  <Button
+                    label="Crear Usuario"
+                    variant="outline"
+                    icon={<Ionicons name="person-add-outline" size={18} color={Colors.primary} />}
+                    onPress={() => setCreateUserVisible(true)}
+                    testID="platform-create-tenant-user-btn"
+                  />
+                </View>
+              )}
+
               <Input
                 value={memberSearch}
                 onChangeText={setMemberSearch}
@@ -1072,8 +1117,15 @@ export default function PlatformAdminScreen() {
                             <MemberCard
                               member={member}
                               isCurrentUser={member.userId === user?.id}
+                              canViewOrEdit={canViewMembers}
+                              canEdit={canInvite}
+                              canToggleStatus={canInvite}
                               canChangeRole={canUpdateRole}
                               canRemove={canRemoveMember}
+                              onViewOrEdit={(m) => setDetailMember(m)}
+                              onToggleStatus={(m) =>
+                                setPendingConfirm({ type: 'toggle-member-status', member: m })
+                              }
                               onChangeRole={(m) => setEditingMember(m)}
                               onRemove={(m) =>
                                 setPendingConfirm({ type: 'remove-member', member: m })
@@ -1274,6 +1326,37 @@ export default function PlatformAdminScreen() {
         roles={roles}
         onClose={() => setEditingMember(null)}
         onUpdated={(m) => showToast(`Rol de ${m.name} actualizado a ${m.role.name}`, 'success')}
+      />
+
+      <TenantUserDetailModal
+        visible={Boolean(detailMember)}
+        member={detailMember}
+        roles={roles}
+        isCurrentUser={detailMember?.userId === user?.id}
+        canEdit={canInvite}
+        onClose={() => setDetailMember(null)}
+        onLoadDetail={getMemberProfile}
+        onSave={async (uid, payload) => {
+          const updated = await updateMemberProfile(uid, payload);
+          showToast(`Usuario ${updated.name} actualizado correctamente`, 'success');
+          return updated;
+        }}
+        onSendPasswordReset={sendMemberPasswordReset}
+      />
+
+      <CreateTenantUserModal
+        visible={createUserVisible}
+        tenantName={activeTenant?.name || 'Empresa Activa'}
+        roles={roles}
+        onClose={() => setCreateUserVisible(false)}
+        onCreated={(res) => {
+          showToast(
+            res.emailSent
+              ? `Usuario ${res.member.name} creado e invitación enviada`
+              : `Usuario ${res.member.name} creado correctamente`,
+            'success'
+          );
+        }}
       />
 
       <TenantDetailModal

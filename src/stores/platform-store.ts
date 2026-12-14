@@ -7,6 +7,8 @@ import {
   platformApi,
   type CreatePlatformTenantRequest,
   type CreatePlatformTenantResponse,
+  type CreateTenantUserRequest,
+  type CreateTenantUserResponse,
   type InviteMemberRequest,
   type InviteMemberResponse,
   type RoleInput,
@@ -17,8 +19,10 @@ import {
   type PlatformTenantOverview,
   type PlatformUserItem,
   type TenantMember,
+  type TenantMemberDetail,
   type TenantRole,
   type TenantStatus,
+  type UpdateTenantMemberRequest,
 } from '@/lib/platform-api';
 
 export interface PlatformState {
@@ -64,8 +68,16 @@ export interface PlatformState {
     canViewMembers?: boolean;
   }) => Promise<void>;
   inviteUser: (payload: InviteMemberRequest) => Promise<InviteMemberResponse>;
+  createTenantUser: (payload: CreateTenantUserRequest) => Promise<CreateTenantUserResponse>;
+  sendMemberPasswordReset: (userId: string) => Promise<{ emailSent: boolean; resetLink: string }>;
   cancelInvitation: (invitationId: string) => Promise<void>;
   updateMemberRole: (userId: string, roleId: string) => Promise<TenantMember>;
+  getMemberProfile: (userId: string) => Promise<TenantMemberDetail>;
+  updateMemberProfile: (
+    userId: string,
+    payload: UpdateTenantMemberRequest
+  ) => Promise<TenantMemberDetail>;
+  updateMemberStatus: (userId: string, activo: boolean) => Promise<TenantMember>;
   removeMember: (userId: string) => Promise<void>;
   fetchRoleManagement: () => Promise<void>;
   createRole: (payload: RoleInput) => Promise<TenantRole>;
@@ -192,6 +204,14 @@ export const usePlatformStore = create<PlatformState>((set, get) => ({
     return res;
   },
 
+  createTenantUser: async (payload) => {
+    const res = await platformApi.createMember(payload);
+    await get().fetchTenantUsers();
+    return res;
+  },
+
+  sendMemberPasswordReset: (userId) => platformApi.sendMemberPasswordReset(userId),
+
   cancelInvitation: async (invitationId) => {
     await platformApi.cancelInvitation(invitationId);
     set((state) => ({
@@ -201,6 +221,37 @@ export const usePlatformStore = create<PlatformState>((set, get) => ({
 
   updateMemberRole: async (userId, roleId) => {
     const updated = await platformApi.updateMemberRole(userId, roleId);
+    set((state) => ({
+      members: state.members.map((m) => (m.userId === userId ? updated : m)),
+    }));
+    return updated;
+  },
+
+  getMemberProfile: (userId) => platformApi.getMember(userId),
+
+  updateMemberProfile: async (userId, payload) => {
+    const updated = await platformApi.updateMemberProfile(userId, payload);
+    set((state) => ({
+      members: state.members.map((m) =>
+        m.userId === userId
+          ? {
+              ...m,
+              name: updated.name,
+              email: updated.email,
+              tipoDocumento: updated.tipoDocumento,
+              numeroDocumento: updated.numeroDocumento,
+              telefono: updated.telefono,
+              activo: updated.activo,
+              role: updated.role,
+            }
+          : m
+      ),
+    }));
+    return updated;
+  },
+
+  updateMemberStatus: async (userId, activo) => {
+    const updated = await platformApi.updateMemberStatus(userId, activo);
     set((state) => ({
       members: state.members.map((m) => (m.userId === userId ? updated : m)),
     }));

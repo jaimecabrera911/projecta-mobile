@@ -36,7 +36,11 @@ export function ChangeMemberRoleModal({
 }: ChangeMemberRoleModalProps) {
   const updateMemberRole = usePlatformStore((s) => s.updateMemberRole);
   const assignableRoles = useMemo(
-    () => roles.filter((r) => r.name.toLowerCase() !== 'owner'),
+    () =>
+      roles.filter((r) => {
+        const lower = r.name.toLowerCase();
+        return lower !== 'owner' && lower !== 'member';
+      }),
     [roles]
   );
 

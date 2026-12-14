@@ -39,9 +39,13 @@ export function InviteUserModal({
 }: InviteUserModalProps) {
   const inviteUser = usePlatformStore((s) => s.inviteUser);
 
-  // El backend no permite invitar con rol 'owner' vía /members/invitations
+  // El backend no permite invitar con rol 'owner' vía /members/invitations; tampoco exponemos 'member' al admin de tenant
   const assignableRoles = useMemo(
-    () => roles.filter((r) => r.name.toLowerCase() !== 'owner'),
+    () =>
+      roles.filter((r) => {
+        const lower = r.name.toLowerCase();
+        return lower !== 'owner' && lower !== 'member';
+      }),
     [roles]
   );
 

@@ -129,12 +129,96 @@ export interface RoleInput {
 export interface TenantMember {
   userId: string;
   name: string;
-  email: string;
+  email: string | null;
+  tipoDocumento?: string | null;
+  numeroDocumento?: string | null;
+  telefono?: string | null;
+  activo?: boolean;
   joinedAt: string;
   role: {
     id: string;
     name: string;
   };
+}
+
+export type DocumentType = string;
+
+export interface DocumentTypeItem {
+  code: string;
+  name: string;
+}
+
+export interface CreateTenantUserRequest {
+  primerNombre: string;
+  segundoNombre?: string | null;
+  primerApellido: string;
+  segundoApellido?: string | null;
+  tipoDocumento: DocumentType;
+  numeroDocumento: string;
+  razonSocial?: string | null;
+  email?: string | null;
+  telefono?: string | null;
+  roleId: string;
+  matriculaProfesional?: string | null;
+  especialidad?: string | null;
+  departamentoId?: string | null;
+  ciudadId?: string | null;
+  direccion?: string | null;
+  firmaUrl?: string | null;
+  activo?: boolean;
+  sendInvitation?: boolean;
+}
+
+export interface CreateTenantUserResponse {
+  member: TenantMember;
+  emailSent: boolean;
+  activationLink: string | null;
+}
+
+export interface TenantMemberDetail {
+  userId: string;
+  name: string;
+  email: string | null;
+  primerNombre: string | null;
+  segundoNombre: string | null;
+  primerApellido: string | null;
+  segundoApellido: string | null;
+  tipoDocumento: string | null;
+  numeroDocumento: string | null;
+  razonSocial: string | null;
+  telefono: string | null;
+  matriculaProfesional: string | null;
+  especialidad: string | null;
+  departamentoId: string | null;
+  ciudadId: string | null;
+  direccion: string | null;
+  firmaUrl: string | null;
+  activo: boolean;
+  role: {
+    id: string;
+    name: string;
+  };
+  joinedAt: string;
+}
+
+export interface UpdateTenantMemberRequest {
+  primerNombre: string;
+  segundoNombre?: string | null;
+  primerApellido: string;
+  segundoApellido?: string | null;
+  tipoDocumento: DocumentType;
+  numeroDocumento: string;
+  razonSocial?: string | null;
+  email?: string | null;
+  telefono?: string | null;
+  roleId?: string;
+  matriculaProfesional?: string | null;
+  especialidad?: string | null;
+  departamentoId?: string | null;
+  ciudadId?: string | null;
+  direccion?: string | null;
+  firmaUrl?: string | null;
+  activo?: boolean;
 }
 
 export interface ListMembersParams {
@@ -285,6 +369,33 @@ export const platformApi = {
     });
   },
 
+  createMember(payload: CreateTenantUserRequest): Promise<CreateTenantUserResponse> {
+    return apiRequest<CreateTenantUserResponse>('/members', {
+      method: 'POST',
+      requiresAuth: true,
+      body: payload,
+    });
+  },
+
+  listDocumentTypes(): Promise<DocumentTypeItem[]> {
+    return apiRequest<DocumentTypeItem[]>('/locations/document-types', {
+      method: 'GET',
+      requiresAuth: true,
+    });
+  },
+
+  sendMemberPasswordReset(
+    userId: string
+  ): Promise<{ emailSent: boolean; resetLink: string }> {
+    return apiRequest<{ emailSent: boolean; resetLink: string }>(
+      `/members/${userId}/send-password-reset`,
+      {
+        method: 'POST',
+        requiresAuth: true,
+      }
+    );
+  },
+
   listInvitations(): Promise<ListInvitationsResponse> {
     return apiRequest<ListInvitationsResponse>('/members/invitations', {
       method: 'GET',
@@ -315,6 +426,32 @@ export const platformApi = {
       method: 'PATCH',
       requiresAuth: true,
       body: { roleId },
+    });
+  },
+
+  getMember(userId: string): Promise<TenantMemberDetail> {
+    return apiRequest<TenantMemberDetail>(`/members/${userId}`, {
+      method: 'GET',
+      requiresAuth: true,
+    });
+  },
+
+  updateMemberProfile(
+    userId: string,
+    payload: UpdateTenantMemberRequest
+  ): Promise<TenantMemberDetail> {
+    return apiRequest<TenantMemberDetail>(`/members/${userId}/profile`, {
+      method: 'PATCH',
+      requiresAuth: true,
+      body: payload,
+    });
+  },
+
+  updateMemberStatus(userId: string, activo: boolean): Promise<TenantMember> {
+    return apiRequest<TenantMember>(`/members/${userId}/status`, {
+      method: 'PATCH',
+      requiresAuth: true,
+      body: { activo },
     });
   },
 

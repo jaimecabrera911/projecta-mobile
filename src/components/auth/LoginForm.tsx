@@ -56,10 +56,10 @@ export function LoginForm({
 
   const validate = (): boolean => {
     let valid = true;
-    const cleaned = email.trim().toLowerCase();
+    const cleaned = email.trim();
 
-    if (!cleaned || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) {
-      setEmailError('Ingresa un correo electrónico válido.');
+    if (!cleaned || cleaned.length < 2) {
+      setEmailError('Ingresa tu correo, número de documento o celular.');
       valid = false;
     } else {
       setEmailError(undefined);
@@ -218,7 +218,7 @@ export function LoginForm({
       )}
 
       <Input
-        label="Correo electrónico"
+        label="Correo, documento o celular"
         required
         value={email}
         onChangeText={(text) => {
@@ -226,8 +226,8 @@ export function LoginForm({
           if (emailError) setEmailError(undefined);
           if (apiError) setApiError(null);
         }}
-        placeholder="ana@acme.com"
-        keyboardType="email-address"
+        placeholder="correo@empresa.com, 10203040 o 3001234567"
+        keyboardType="default"
         autoCapitalize="none"
         autoComplete="email"
         autoCorrect={false}
