@@ -1,8 +1,9 @@
 // src/components/auth/LoginBrandPanel.tsx
 // Panel de marca de la pantalla de login en escritorio: propuesta de valor, módulos y garantías de seguridad.
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { BrandLogo } from '@/components/ui/BrandLogo';
 import { Colors, Radii, Spacing } from '@/theme/tokens';
 
 const HIGHLIGHTS = [
@@ -35,18 +36,14 @@ export function LoginBrandPanel() {
       <View style={styles.decorSlab} pointerEvents="none" />
       <View style={styles.decorAccent} pointerEvents="none" />
 
-      <View style={styles.content}>
-        <View style={styles.brandRow}>
-          <View style={styles.logoBadge}>
-            <Ionicons name="construct" size={22} color={Colors.textInverse} />
-          </View>
-          <View>
-            <Text style={styles.brandName}>
-              Obra<Text style={styles.brandNameAccent}>Flow</Text>
-            </Text>
-            <Text style={styles.brandTag}>Gestión de Obras & Presupuestos</Text>
-          </View>
-        </View>
+      {/* ScrollView de respaldo: si la ventana es más baja que el contenido, el bloque inferior sigue accesible */}
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        testID="login-brand-panel-scroll"
+      >
+        <BrandLogo variant="dark" width={220} testID="login-brand-logo" />
 
         <View style={styles.hero}>
           <View style={styles.eyebrowRow}>
@@ -69,7 +66,7 @@ export function LoginBrandPanel() {
           {HIGHLIGHTS.map((item) => (
             <View key={item.id} style={styles.highlightItem} testID={`login-highlight-${item.id}`}>
               <View style={styles.highlightIconBox}>
-                <Ionicons name={item.icon} size={22} color={Colors.primary} />
+                <Ionicons name={item.icon} size={20} color={Colors.primary} />
               </View>
               <View style={styles.highlightTexts}>
                 <Text style={styles.highlightTitle}>{item.title}</Text>
@@ -81,7 +78,7 @@ export function LoginBrandPanel() {
 
         <View style={styles.footer}>
           <View style={styles.securityRow}>
-            <Ionicons name="shield-checkmark-outline" size={26} color={Colors.successBright} />
+            <Ionicons name="shield-checkmark-outline" size={24} color={Colors.successBright} />
             <View style={styles.securityTexts}>
               <Text style={styles.securityTitle}>Tu información segura, siempre.</Text>
               <Text style={styles.securityDesc}>
@@ -98,7 +95,7 @@ export function LoginBrandPanel() {
             ))}
           </View>
         </View>
-      </View>
+      </ScrollView>
     </View>
   );
 }
@@ -132,43 +129,18 @@ const styles = StyleSheet.create({
     opacity: 0.22,
     transform: [{ rotate: '24deg' }],
   },
-  content: {
+  scroll: {
     flex: 1,
-    paddingHorizontal: Spacing.xxl,
-    paddingVertical: Spacing.xxl,
+  },
+  content: {
+    flexGrow: 1,
+    paddingHorizontal: Spacing.xl,
+    paddingVertical: Spacing.lg,
     justifyContent: 'space-between',
-    gap: Spacing.xl,
-  },
-  brandRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-  },
-  logoBadge: {
-    width: 48,
-    height: 48,
-    borderRadius: Radii.md,
-    backgroundColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  brandName: {
-    fontSize: 26,
-    fontWeight: '800',
-    lineHeight: 30,
-    letterSpacing: -0.5,
-    color: Colors.textInverse,
-  },
-  brandNameAccent: {
-    color: Colors.primary,
-  },
-  brandTag: {
-    fontSize: 13,
-    lineHeight: 18,
-    color: Colors.textLight,
+    gap: Spacing.lg,
   },
   hero: {
-    gap: Spacing.md,
+    gap: Spacing.sm,
   },
   eyebrowRow: {
     flexDirection: 'row',
@@ -188,23 +160,22 @@ const styles = StyleSheet.create({
     color: Colors.primary,
   },
   headline: {
-    fontSize: 34,
+    fontSize: 28,
     fontWeight: '800',
-    lineHeight: 42,
-    letterSpacing: -0.8,
+    lineHeight: 36,
+    letterSpacing: -0.6,
     color: Colors.textInverse,
   },
   headlineAccent: {
     color: Colors.primary,
   },
   subcopy: {
-    fontSize: 16,
-    lineHeight: 24,
+    fontSize: 15,
+    lineHeight: 22,
     color: '#CBD5E1',
-    maxWidth: 480,
   },
   highlights: {
-    gap: Spacing.lg,
+    gap: Spacing.md,
   },
   highlightItem: {
     flexDirection: 'row',
@@ -212,8 +183,8 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
   },
   highlightIconBox: {
-    width: 52,
-    height: 52,
+    width: 44,
+    height: 44,
     borderRadius: Radii.lg,
     backgroundColor: Colors.secondaryLight,
     borderWidth: 1,
@@ -226,19 +197,19 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   highlightTitle: {
-    fontSize: 16,
-    lineHeight: 22,
+    fontSize: 15,
+    lineHeight: 20,
     fontWeight: '700',
     color: Colors.textInverse,
   },
   highlightDesc: {
-    fontSize: 13.5,
-    lineHeight: 20,
+    fontSize: 13,
+    lineHeight: 18,
     color: '#94A3B8',
   },
   footer: {
-    gap: Spacing.lg,
-    paddingTop: Spacing.lg,
+    gap: Spacing.md,
+    paddingTop: Spacing.md,
     borderTopWidth: 1,
     borderTopColor: Colors.secondaryLight,
   },
@@ -262,11 +233,10 @@ const styles = StyleSheet.create({
     color: '#94A3B8',
   },
   taglineBlock: {
-    gap: 4,
-    paddingTop: Spacing.sm,
+    gap: 2,
   },
   taglineText: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '600',
     letterSpacing: 3,
     color: Colors.textMuted,

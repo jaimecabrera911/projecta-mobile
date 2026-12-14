@@ -1,9 +1,9 @@
-// src/components/auth/AuthLoadingView.tsx
+// src/features/auth/components/AuthLoadingView.tsx
 // Pantalla de carga inicial mientras se hidrata y valida la sesión JWT en ObraFlow.
 import React from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { Colors, Radii, Spacing } from '@/theme/tokens';
+import { BrandLogo } from '@/components/ui/BrandLogo';
+import { Colors, Spacing } from '@/theme/tokens';
 
 export interface AuthLoadingViewProps {
   message?: string;
@@ -16,15 +16,8 @@ export function AuthLoadingView({
 }: AuthLoadingViewProps) {
   return (
     <View style={styles.container} testID={testID}>
-      <View style={styles.logoBox}>
-        <Ionicons name="construct" size={28} color={Colors.textInverse} />
-      </View>
-      <Text style={styles.brandText}>ObraFlow</Text>
-      <ActivityIndicator
-        size="small"
-        color={Colors.primary}
-        style={styles.spinner}
-      />
+      <BrandLogo variant="light" width={220} testID="auth-loading-logo" style={styles.logo} />
+      <ActivityIndicator size="small" color={Colors.primary} style={styles.spinner} />
       <Text style={styles.messageText}>{message}</Text>
     </View>
   );
@@ -33,26 +26,13 @@ export function AuthLoadingView({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.background,
     alignItems: 'center',
     justifyContent: 'center',
     padding: Spacing.xl,
   },
-  logoBox: {
-    width: 60,
-    height: 60,
-    borderRadius: Radii.xl,
-    backgroundColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: Spacing.md,
-  },
-  brandText: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: Colors.textInverse,
-    letterSpacing: -0.4,
-    marginBottom: Spacing.lg,
+  logo: {
+    marginBottom: Spacing.xl,
   },
   spinner: {
     marginBottom: Spacing.sm,
@@ -60,6 +40,6 @@ const styles = StyleSheet.create({
   messageText: {
     fontSize: 13,
     fontWeight: '500',
-    color: Colors.textLight,
+    color: Colors.textSecondary,
   },
 });

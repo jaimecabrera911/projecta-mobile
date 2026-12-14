@@ -12,6 +12,7 @@ import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as DropdownMenu from 'zeego/dropdown-menu';
 import { NavigationSidebar } from '@/components/NavigationSidebar';
+import { BrandLogo } from '@/components/ui/BrandLogo';
 import { Colors, Spacing, Radii, Shadows } from '@/theme/tokens';
 import { useAuthStore } from '@/stores/auth-store';
 
@@ -51,12 +52,9 @@ export function AppHeader({ showNavigationMenu = false }: { showNavigationMenu?:
         <View style={styles.headerContent}>
           {showNavigationMenu && <NavigationSidebar compact />}
           <View style={styles.brandContainer}>
-            <View style={styles.logoBadge}>
-              <Ionicons name="construct" size={16} color={Colors.textInverse} />
-            </View>
+            <BrandLogo variant="light" width={112} testID="app-header-logo" />
             <View style={styles.brandTexts}>
               <View style={styles.brandTitleRow}>
-                <Text style={styles.brandTitle}>ObraFlow</Text>
                 {activeTenant?.name ? (
                   <View style={styles.tenantChip}>
                     <Text style={styles.tenantChipText} numberOfLines={1}>
@@ -163,20 +161,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.xs,
-  },
-  logoBadge: {
-    width: 30,
-    height: 30,
-    borderRadius: Radii.md,
-    backgroundColor: Colors.primary,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  brandTitle: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: Colors.secondary,
-    letterSpacing: -0.3,
   },
   tenantChip: {
     backgroundColor: Colors.surfaceSubtle,

@@ -18,6 +18,7 @@ import { ForgotPasswordModal } from '@/components/auth/ForgotPasswordModal';
 import { LoginBrandPanel } from '@/components/auth/LoginBrandPanel';
 import { LoginForm } from '@/components/auth/LoginForm';
 import { RegisterTenantModal } from '@/components/auth/RegisterTenantModal';
+import { BrandLogo } from '@/components/ui/BrandLogo';
 import { Toast, type ToastType } from '@/components/ui/Toast';
 import { Colors, Radii, Shadows, Spacing } from '@/theme/tokens';
 
@@ -77,15 +78,7 @@ export default function LoginScreen() {
             <View style={[styles.mobileTopBar, isTablet && styles.tabletTopBar]}>
               <View style={[styles.mobileTopInner, isTablet && styles.tabletTopInner]}>
                 <View style={styles.brandRow}>
-                  <View style={styles.logoBadge}>
-                    <Ionicons name="construct" size={18} color={Colors.textInverse} />
-                  </View>
-                  <View style={styles.mobileBrandTexts}>
-                    <Text style={styles.brandNameCompact}>ObraFlow</Text>
-                    <Text style={styles.brandTagCompact}>
-                      Gestión técnica y financiera de obras
-                    </Text>
-                  </View>
+                  <BrandLogo variant="dark" width={150} testID="login-mobile-brand-logo" />
                 </View>
                 <View style={styles.envBadge}>
                   <Ionicons name="shield-checkmark" size={12} color={Colors.successBright} />
@@ -209,29 +202,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.md,
     flex: 1,
-  },
-  logoBadge: {
-    width: 40,
-    height: 40,
-    borderRadius: Radii.md,
-    backgroundColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  mobileBrandTexts: {
-    flex: 1,
-  },
-  brandNameCompact: {
-    fontSize: 18,
-    fontWeight: '800',
-    lineHeight: 22,
-    color: Colors.textInverse,
-    letterSpacing: -0.3,
-  },
-  brandTagCompact: {
-    fontSize: 12,
-    lineHeight: 16,
-    color: '#CBD5E1',
   },
   envBadge: {
     flexDirection: 'row',
