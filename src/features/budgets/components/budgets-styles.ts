@@ -315,6 +315,7 @@ export const budgetsStyles = StyleSheet.create({
     overflow: 'hidden',
   },
   catalogTable: {
+    width: '100%',
     minWidth: 940,
   },
   catalogTableRow: {

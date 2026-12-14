@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { SelectChip } from '@/components/ui/SelectChip';
 import { AuthenticatedImage } from '@/components/ui/AuthenticatedImage';
-import { useDailyLogsScreen, type WeatherType } from '@/features/daily-logs';
+import { DailyLogsDataTable, useDailyLogsScreen, type WeatherType } from '@/features/daily-logs';
 
 const WEATHER_OPTIONS = [
   { value: 'sunny', label: 'Soleado' },
@@ -18,7 +18,7 @@ const WEATHER_OPTIONS = [
 ];
 
 export default function DailyLogsScreen() {
-  const { logs, isLoading, isSaving, error, activeProjectId, activeProject, projectsLoading, projectsError, setActiveProjectId, fetchProjects, setLogVisibilityRemote, canViewDailyLogs, canCreate, canDelete, projectSearch, setProjectSearch, projectDropdownVisible, setProjectDropdownVisible, dropdownProjects, formVisible, editingLog, isEditing, deleteTarget, setDeleteTarget, selectedPhoto, setSelectedPhoto, weather, setWeather, officials, setOfficials, helpers, setHelpers, downtimeHours, setDowntimeHours, downtimeReason, setDowntimeReason, notes, setNotes, visibleToClient, setVisibleToClient, pendingPhotos, setPendingPhotos, formError, isCapturing, openCreateForm, openEditForm, closeForm, handleAddPhoto, handleSaveLog, handleConfirmDelete, handleRefresh } = useDailyLogsScreen();
+  const { logs, isLoading, isSaving, error, activeProjectId, activeProject, projectsLoading, projectsError, setActiveProjectId, fetchProjects, setLogVisibilityRemote, canViewDailyLogs, canCreate, canDelete, projectSearch, setProjectSearch, projectDropdownVisible, setProjectDropdownVisible, dropdownProjects, formVisible, editingLog, isEditing, deleteTarget, setDeleteTarget, selectedPhoto, setSelectedPhoto, weather, setWeather, officials, setOfficials, helpers, setHelpers, downtimeHours, setDowntimeHours, downtimeReason, setDowntimeReason, notes, setNotes, visibleToClient, setVisibleToClient, pendingPhotos, setPendingPhotos, formError, isCapturing, openCreateForm, openEditForm, closeForm, handleAddPhoto, handleSaveLog, handleConfirmDelete, handleRefresh, page, setPage, limit, setLimit } = useDailyLogsScreen();
   return (
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" onScrollBeginDrag={() => setProjectDropdownVisible(false)}>
@@ -111,138 +111,23 @@ export default function DailyLogsScreen() {
           </Card>
         )}
 
-        {logs.map((log) => (
-          <Card key={log.id} style={styles.logCard} testID={`daily-log-card-${log.id}`}>
-            <View style={styles.logHeader}>
-              <View style={styles.dateGroup}>
-                <View style={styles.weatherIconBox}>
-                  <Ionicons
-                    name={
-                      log.weather === 'sunny'
-                        ? 'sunny'
-                        : log.weather === 'rainy'
-                        ? 'rainy'
-                        : 'cloud'
-                    }
-                    size={18}
-                    color={log.weather === 'sunny' ? '#D97706' : '#2563EB'}
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.logDate}>{log.date}</Text>
-                  <Text style={styles.logAuthor} numberOfLines={1}>
-                    Por {log.author_name} ({log.author_role})
-                  </Text>
-                </View>
-              </View>
-
-              <TouchableOpacity
-                onPress={() =>
-                  setLogVisibilityRemote(activeProjectId, log.id, !log.visible_to_client)
-                }
-                style={[
-                  styles.visibilityToggle,
-                  log.visible_to_client ? styles.visPublic : styles.visPrivate,
-                ]}
-                testID={`daily-log-visibility-${log.id}`}
-                accessibilityLabel={
-                  log.visible_to_client
-                    ? 'Ocultar al cliente esta entrada'
-                    : 'Hacer visible al cliente esta entrada'
-                }
-              >
-                <Ionicons
-                  name={log.visible_to_client ? 'eye-outline' : 'eye-off-outline'}
-                  size={16}
-                  color={log.visible_to_client ? Colors.successDark : Colors.infoHover}
-                />
-                <Text
-                  style={[
-                    styles.visibilityText,
-                    { color: log.visible_to_client ? Colors.successDark : Colors.infoHover },
-                  ]}
-                >
-                  {log.visible_to_client ? 'Visible Cliente' : 'Uso Interno'}
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.crewInfoRow}>
-              <View style={styles.crewTag}>
-                <Ionicons name="people" size={13} color={Colors.secondary} />
-                <Text style={styles.crewText}>
-                  {log.officials_count} Oficiales · {log.helpers_count} Ayudantes (Total:{' '}
-                  {log.total_workers})
-                </Text>
-              </View>
-              {log.downtime_hours > 0 && (
-                <View style={styles.downtimeTag}>
-                  <Ionicons name="alert-circle" size={13} color={Colors.danger} />
-                  <Text style={styles.downtimeText}>Paro de {log.downtime_hours}h por clima</Text>
-                </View>
-              )}
-            </View>
-
-            <Text style={styles.logNotes}>{log.notes}</Text>
-
-            {log.photos.length > 0 && (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                style={styles.photosScroll}
-                contentContainerStyle={styles.photosContainer}
-              >
-                {log.photos.map((photo) => (
-                  <TouchableOpacity
-                    key={photo.id}
-                    onPress={() => setSelectedPhoto(photo.url)}
-                    style={styles.photoThumbContainer}
-                    testID={`daily-log-photo-${photo.id}`}
-                  >
-                    <AuthenticatedImage
-                      uri={photo.url}
-                      requiresAuth
-                      style={styles.photoThumb}
-                      testID={`daily-log-photo-img-${photo.id}`}
-                    />
-                    {photo.caption && (
-                      <View style={styles.captionOverlay}>
-                        <Text style={styles.captionText} numberOfLines={1}>
-                          {photo.caption}
-                        </Text>
-                      </View>
-                    )}
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            )}
-
-            {(canCreate || canDelete) && (
-              <View style={styles.cardActions}>
-                {canCreate && (
-                  <TouchableOpacity
-                    onPress={() => openEditForm(log)}
-                    style={styles.actionBtn}
-                    testID={`daily-log-edit-${log.id}`}
-                    accessibilityLabel="Editar entrada de bitácora"
-                  >
-                    <Ionicons name="pencil" size={18} color={Colors.secondary} />
-                  </TouchableOpacity>
-                )}
-                {canDelete && (
-                  <TouchableOpacity
-                    onPress={() => setDeleteTarget(log)}
-                    style={[styles.actionBtn, styles.actionBtnDanger]}
-                    testID={`daily-log-delete-${log.id}`}
-                    accessibilityLabel="Eliminar entrada de bitácora"
-                  >
-                    <Ionicons name="trash-outline" size={18} color={Colors.danger} />
-                  </TouchableOpacity>
-                )}
-              </View>
-            )}
-          </Card>
-        ))}
+        {activeProjectId && !isLoading && logs.length > 0 && (
+          <DailyLogsDataTable
+            logs={logs}
+            page={page}
+            limit={limit}
+            canCreate={canCreate}
+            canDelete={canDelete}
+            onPageChange={setPage}
+            onLimitChange={setLimit}
+            onToggleVisibility={(log) =>
+              setLogVisibilityRemote(activeProjectId, log.id, !log.visible_to_client)
+            }
+            onSelectPhoto={setSelectedPhoto}
+            onEdit={openEditForm}
+            onDelete={setDeleteTarget}
+          />
+        )}
       </ScrollView>
 
       {/* Modal Formulario: Nueva / Editar Bitácora */}

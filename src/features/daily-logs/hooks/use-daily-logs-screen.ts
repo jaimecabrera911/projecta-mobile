@@ -56,6 +56,8 @@ export function useDailyLogsScreen() {
   );
 
   const [formVisible, setFormVisible] = useState(false);
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
   const [editingLog, setEditingLog] = useState<DailyLogEntry | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DailyLogEntry | null>(null);
   const [selectedPhoto, setSelectedPhoto] = useState<string | null>(null);
@@ -78,6 +80,7 @@ export function useDailyLogsScreen() {
   }, [canViewProjects, fetchProjects]);
 
   useEffect(() => {
+    setPage(1);
     if (!activeProjectId || !canViewDailyLogs) return;
     void fetchDailyLogs(activeProjectId);
   }, [activeProjectId, canViewDailyLogs, fetchDailyLogs]);
@@ -242,5 +245,12 @@ export function useDailyLogsScreen() {
     handleSaveLog,
     handleConfirmDelete,
     handleRefresh,
+    page,
+    setPage,
+    limit,
+    setLimit: (next: number) => {
+      setLimit(next);
+      setPage(1);
+    },
   };
 }

@@ -53,6 +53,8 @@ export function useBudgetsScreen() {
   const [budgetLimit, setBudgetLimit] = useState<number>(10);
   const [catalogFilter, setCatalogFilter] = useState<string>('all');
   const [catalogSearch, setCatalogSearch] = useState<string>('');
+  const [catalogPage, setCatalogPage] = useState<number>(1);
+  const [catalogLimit, setCatalogLimit] = useState<number>(10);
 
   const [createBudgetModalVisible, setCreateBudgetModalVisible] = useState(false);
   const [prefillTemplateId, setPrefillTemplateId] = useState<string | undefined>(undefined);
@@ -182,6 +184,13 @@ export function useBudgetsScreen() {
     return matchesCat && matchesSearch;
   });
 
+  const totalCatalogPages = Math.max(1, Math.ceil(filteredCatalog.length / catalogLimit));
+  const safeCatalogPage = Math.min(catalogPage, totalCatalogPages);
+  const pagedCatalog = filteredCatalog.slice(
+    (safeCatalogPage - 1) * catalogLimit,
+    safeCatalogPage * catalogLimit
+  );
+
   const filteredBudgets = budgets.filter((b) => {
     const q = budgetSearch.trim().toLowerCase();
     if (!q) return true;
@@ -239,9 +248,25 @@ export function useBudgetsScreen() {
     budgetLimit,
     setBudgetLimit,
     catalogFilter,
-    setCatalogFilter,
+    setCatalogFilter: (val: string) => {
+      setCatalogFilter(val);
+      setCatalogPage(1);
+    },
     catalogSearch,
-    setCatalogSearch,
+    setCatalogSearch: (val: string) => {
+      setCatalogSearch(val);
+      setCatalogPage(1);
+    },
+    catalogPage,
+    setCatalogPage,
+    catalogLimit,
+    setCatalogLimit: (next: number) => {
+      setCatalogLimit(next);
+      setCatalogPage(1);
+    },
+    totalCatalogPages,
+    safeCatalogPage,
+    pagedCatalog,
     createBudgetModalVisible,
     setCreateBudgetModalVisible,
     prefillTemplateId,

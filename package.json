@@ -12,6 +12,7 @@
     "@react-native-async-storage/async-storage": "2.2.0",
     "@svar-ui/react-gantt": "^2.8.5",
     "@tamagui/config": "^3.3.3",
+    "@types/three": "^0.187.0",
     "expo": "~58.0.26",
     "expo-constants": "~58.0.16",
     "expo-device": "~58.0.5",
@@ -41,6 +42,7 @@
     "react-native-webview": "14.0.1",
     "react-native-worklets": "0.13.0",
     "tamagui": "^3.3.3",
+    "three": "^0.187.0",
     "tinymce": "8.5.1",
     "zeego": "^3.0.6",
     "zustand": "^5.1.0"
@@ -55,7 +57,7 @@
   "scripts": {
     "build:gantt": "node scripts/build-gantt.cjs",
     "build:description": "node scripts/build-description.cjs",
-    "test:schedule-progress":  "node scripts/test-schedule-progress.cjs && node scripts/test-schedule-store.cjs",
+    "test:schedule-progress": "node scripts/test-schedule-progress.cjs && node scripts/test-schedule-store.cjs",
     "start": "expo start",
     "reset-project": "node ./scripts/reset-project.js",
     "android": "expo start --android",

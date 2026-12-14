@@ -36,6 +36,7 @@ import { CuttingListTable } from '@/components/designs/CuttingListTable';
 import { QuickCreateFinishForm } from '@/components/designs/QuickCreateFinishForm';
 import { AuthenticatedImage } from '@/components/ui';
 import { Toast } from '@/components/ui/Toast';
+import { GlbViewer, GlbViewerModal, pickGlbFile } from '@/features/designs';
 
 export default function SpaceDetailScreen() {
   const { id: projectId, spaceId } = useLocalSearchParams<{ id: string; spaceId: string }>();
@@ -72,8 +73,9 @@ export default function SpaceDetailScreen() {
   const [editSpaceModalVisible, setEditSpaceModalVisible] = useState(false);
   const [deleteSpaceModalVisible, setDeleteSpaceModalVisible] = useState(false);
 
-  // Modal de Fotos / Lightbox
+  // Modal de Fotos / Lightbox / Visor 3D GLB
   const [lightboxUri, setLightboxUri] = useState<string | null>(null);
+  const [glbPreview, setGlbPreview] = useState<{ uri: string; title: string } | null>(null);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
 
   // Modal de Catálogo para agregar material
@@ -127,6 +129,29 @@ export default function SpaceDetailScreen() {
       showToast('Imagen guardada correctamente');
     } catch (err) {
       const msg = err instanceof Error && err.message ? err.message : 'No se pudo guardar la imagen.';
+      showToast(msg);
+    } finally {
+      setIsUploadingPhoto(false);
+    }
+  };
+
+  // Cargar render 3D (.glb)
+  const handleAddGlbRender = async () => {
+    if (isUploadingPhoto) return;
+    try {
+      const picked = await pickGlbFile();
+      if (!picked) return;
+      setIsUploadingPhoto(true);
+      await uploadAndAddPhoto(project.id, space.id, {
+        uri: picked.uri,
+        type: 'render_3d',
+        title: picked.fileName.replace(/\.glb$/i, ''),
+        fileName: picked.fileName,
+        mimeType: picked.mimeType,
+      });
+      showToast('Render 3D (.glb) guardado correctamente');
+    } catch (err) {
+      const msg = err instanceof Error && err.message ? err.message : 'No se pudo guardar el render 3D.';
       showToast(msg);
     } finally {
       setIsUploadingPhoto(false);
@@ -488,6 +513,18 @@ export default function SpaceDetailScreen() {
                   {isUploadingPhoto ? 'Subiendo...' : 'Plano / Boceto 2D'}
                 </Text>
               </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={handleAddGlbRender}
+                disabled={isUploadingPhoto}
+                style={[styles.photoActionBtn, styles.photoActionRender, isUploadingPhoto && { opacity: 0.6 }]}
+                testID="space-add-glb-btn"
+              >
+                <Ionicons name="cube-outline" size={18} color={Colors.infoHover} />
+                <Text style={styles.photoActionRenderText}>
+                  {isUploadingPhoto ? 'Subiendo...' : 'Render 3D (.glb)'}
+                </Text>
+              </TouchableOpacity>
             </View>
 
             {/* Galería de Fotos */}
@@ -501,17 +538,41 @@ export default function SpaceDetailScreen() {
               </View>
             ) : (
               <View style={styles.photosGrid}>
-                {space.photos.map((photo) => (
+                {space.photos.map((photo) => {
+                  const isRender3D = photo.type === 'render_3d';
+                  return (
                   <View key={photo.id} style={styles.photoCard}>
                     <TouchableOpacity
                       activeOpacity={0.9}
-                      onPress={() => setLightboxUri(photo.uri)}
+                      onPress={() => {
+                        if (isRender3D) {
+                          setGlbPreview({ uri: photo.uri, title: photo.title || 'Render 3D (.glb)' });
+                        } else {
+                          setLightboxUri(photo.uri);
+                        }
+                      }}
                     >
-                      <AuthenticatedImage
-                        uri={photo.uri}
-                        requiresAuth={photo.uri.startsWith('/designs/') || photo.uri.startsWith('/crm/')}
-                        style={styles.photoThumb}
-                      />
+                      {isRender3D ? (
+                        <View style={styles.renderThumb} pointerEvents="none">
+                          <GlbViewer
+                            uri={photo.uri}
+                            requiresAuth={photo.uri.startsWith('/designs/') || photo.uri.startsWith('/crm/')}
+                            interactive={false}
+                            showControls={false}
+                            testID={`render-preview-${photo.id}`}
+                          />
+                          <View style={styles.renderThumbOverlay}>
+                            <Ionicons name="cube-outline" size={12} color="#FFFFFF" />
+                            <Text style={styles.renderThumbText}>Toca para rotar y ampliar 3D</Text>
+                          </View>
+                        </View>
+                      ) : (
+                        <AuthenticatedImage
+                          uri={photo.uri}
+                          requiresAuth={photo.uri.startsWith('/designs/') || photo.uri.startsWith('/crm/')}
+                          style={styles.photoThumb}
+                        />
+                      )}
                     </TouchableOpacity>
 
                     <View style={styles.photoInfo}>
@@ -519,16 +580,24 @@ export default function SpaceDetailScreen() {
                         <View
                           style={[
                             styles.photoBadge,
-                            photo.type === 'plan_2d' ? styles.badgePlan : styles.badgeSite,
+                            isRender3D
+                              ? styles.badgeRender
+                              : photo.type === 'plan_2d'
+                                ? styles.badgePlan
+                                : styles.badgeSite,
                           ]}
                         >
                           <Text
                             style={[
                               styles.photoBadgeText,
-                              photo.type === 'plan_2d' ? styles.badgePlanText : styles.badgeSiteText,
+                              isRender3D
+                                ? styles.badgeRenderText
+                                : photo.type === 'plan_2d'
+                                  ? styles.badgePlanText
+                                  : styles.badgeSiteText,
                             ]}
                           >
-                            {photo.type === 'plan_2d' ? 'PLANO 2D' : 'FOTO OBRA'}
+                            {isRender3D ? 'RENDER 3D' : photo.type === 'plan_2d' ? 'PLANO 2D' : 'FOTO OBRA'}
                           </Text>
                         </View>
 
@@ -544,7 +613,8 @@ export default function SpaceDetailScreen() {
                       </Text>
                     </View>
                   </View>
-                ))}
+                  );
+                })}
               </View>
             )}
           </View>
@@ -698,6 +768,14 @@ export default function SpaceDetailScreen() {
           )}
         </View>
       </Modal>
+
+      {/* Modal Visor 3D (.glb) */}
+      <GlbViewerModal
+        visible={Boolean(glbPreview)}
+        uri={glbPreview?.uri ?? null}
+        title={glbPreview?.title}
+        onClose={() => setGlbPreview(null)}
+      />
 
       {/* Modal Nuevo Módulo */}
       <NewModuleModal
@@ -1233,6 +1311,47 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: '700',
     color: Colors.primary,
+  },
+  photoActionRender: {
+    backgroundColor: Colors.infoLight,
+    borderColor: '#BFDBFE',
+  },
+  photoActionRenderText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: Colors.infoHover,
+  },
+  renderThumb: {
+    height: 150,
+    backgroundColor: '#0F172A',
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  renderThumbOverlay: {
+    position: 'absolute',
+    bottom: 8,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(15, 23, 42, 0.78)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  renderThumbText: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: '#F8FAFC',
+    textAlign: 'center',
+  },
+  badgeRender: {
+    backgroundColor: Colors.infoLight,
+  },
+  badgeRenderText: {
+    color: Colors.infoHover,
   },
   emptyCard: {
     backgroundColor: '#FFFFFF',

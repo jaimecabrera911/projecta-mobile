@@ -22,6 +22,7 @@ import {
   type CatalogMaterialPreset,
 } from '@/stores/design-catalog-store';
 import { QuickCreateFinishForm } from '@/components/designs/QuickCreateFinishForm';
+import { DataTablePaginationFooter } from '@/components/ui/DataTablePaginationFooter';
 import { Toast } from '@/components/ui/Toast';
 import { safeBack } from '@/lib/navigation';
 
@@ -30,6 +31,8 @@ export default function DesignCatalogScreen() {
    const { presets, addPreset, removePreset, updatePreset } = useDesignCatalogStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
    const [createFormOpen, setCreateFormOpen] = useState(false);
    const [editingPreset, setEditingPreset] = useState<CatalogMaterialPreset | null>(null);
    const [detailPreset, setDetailPreset] = useState<CatalogMaterialPreset | null>(null);
@@ -45,6 +48,10 @@ export default function DesignCatalogScreen() {
       preset.colorFinish.toLowerCase().includes(q);
     return matchesCategory && matchesSearch;
   });
+
+  const totalPages = Math.max(1, Math.ceil(filteredPresets.length / limit));
+  const safePage = Math.min(page, totalPages);
+  const pagedPresets = filteredPresets.slice((safePage - 1) * limit, safePage * limit);
 
   const categories = [
     { id: 'all', label: 'Todos' },
@@ -115,7 +122,7 @@ export default function DesignCatalogScreen() {
             placeholder="Buscar por marca, referencia o color..."
             placeholderTextColor="#94A3B8"
             value={searchQuery}
-            onChangeText={setSearchQuery}
+            onChangeText={(val) => { setSearchQuery(val); setPage(1); }}
           />
           {searchQuery.length > 0 && (
             <TouchableOpacity onPress={() => setSearchQuery('')}>
@@ -133,7 +140,7 @@ export default function DesignCatalogScreen() {
           {categories.map((cat) => (
             <TouchableOpacity
               key={cat.id}
-              onPress={() => setSelectedCategory(cat.id)}
+              onPress={() => { setSelectedCategory(cat.id); setPage(1); }}
               style={[
                 styles.categoryChip,
                 selectedCategory === cat.id && styles.categoryChipActive,
@@ -201,7 +208,7 @@ export default function DesignCatalogScreen() {
 
          {filteredPresets.length > 0 ? (
            <View style={styles.tableWrap} testID="finishes-datatable">
-             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ width: '100%' }} contentContainerStyle={{ minWidth: '100%' }}>
                <View style={styles.table}>
                  <View style={[styles.tableRow, styles.tableHeader]}>
                    <Text style={[styles.tableHeaderText, styles.swatchColumn]}>Muestra</Text>
@@ -212,7 +219,7 @@ export default function DesignCatalogScreen() {
                     <Text style={[styles.tableHeaderText, styles.priceColumn]}>Precio ref.</Text>
                     <Text style={[styles.tableHeaderText, styles.actionsColumn]}>Acciones</Text>
                  </View>
-                 {filteredPresets.map((preset: CatalogMaterialPreset, index) => (
+                 {pagedPresets.map((preset: CatalogMaterialPreset, index) => (
                    <TouchableOpacity
                      key={preset.id}
                      activeOpacity={0.8}
@@ -256,10 +263,11 @@ export default function DesignCatalogScreen() {
                      </View>
                    </TouchableOpacity>
                  ))}
-               </View>
-             </ScrollView>
-           </View>
-         ) : null}
+                </View>
+              </ScrollView>
+              <DataTablePaginationFooter page={safePage} limit={limit} total={filteredPresets.length} totalPages={totalPages} itemLabelSingular="acabado" itemLabelPlural="acabados" testIDPrefix="finishes" onPageChange={setPage} onLimitChange={(next) => { setLimit(next); setPage(1); }} />
+            </View>
+          ) : null}
       </ScrollView>
 
        <Modal
@@ -452,7 +460,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     overflow: 'hidden',
   },
-  table: { minWidth: 900 },
+  table: { width: '100%', minWidth: 900 },
   tableRow: {
     alignItems: 'center',
     borderBottomColor: '#E2E8F0',

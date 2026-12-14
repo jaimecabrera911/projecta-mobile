@@ -167,3 +167,22 @@ npx expo install --fix      # Corrige automáticamente versiones incompatibles d
   - `GET /members`, `GET /members/invitations`, `GET /roles`: Listado de miembros, invitaciones pendientes y roles disponibles.
   - `POST /members/invitations`: Invita/incorpora usuarios por `email` y `roleId` (excluyendo `owner` según regla del backend).
   - `PATCH /members/{userId}`, `DELETE /members/{userId}`, `DELETE /members/invitations/{id}`: Cambio de rol, remoción de miembros y anulación de invitaciones.
+
+---
+
+## 7. Buenas Prácticas de Arquitectura Modular y Calidad de Código
+
+1. **Arquitectura por Features (`src/features/`):**
+   - Cada dominio (`auth`, `platform`, `users`, `budgets`, `catalog`, `clients`, `crm`, `designs`, `costing`, `daily-logs`, `schedule`) encapsula sus `components/`, `hooks/`, `api.ts`, `store.ts` y un barrel público `index.ts`.
+   - Servicios transversales en `src/services/` (`api-client`, `api-config`, `pdf-service`), proveedores globales en `src/providers/`, tipos compartidos en `src/types/` y hooks globales en `src/hooks/` (`useLocationCatalogs`, `useDebounce`, etc.).
+2. **Páginas "finas" en `src/app/` (Sin lógica de negocio en rutas):**
+   - Las pantallas de Expo Router solo conectan hooks de feature (`usePlatformAdmin`, `useCostingScreen`, `useBudgetsScreen`, `useCrmScreen`, `useDailyLogsScreen`, `useProfileScreen`) con componentes presentacionales.
+   - Prohibido acumular `useState`, `useEffect` de fetch, cálculos ni modales gigantes inline dentro de `src/app/`.
+3. **Cero Duplicación (DRY) y Reutilización:**
+   - Reutilizar `src/components/ui/` y componentes de dominio compartidos (por ejemplo `<UserProfileFields />` + `useLocationCatalogs` para formularios de usuario/perfil/invitación).
+   - Extraer hojas de estilos extensas a archivos `*-styles.ts` dentro del feature correspondiente cuando superen ~150 líneas.
+4. **Modales y Navegación Transparente en Web:**
+   - Toda ruta modal que deba mostrar la pantalla anterior detrás con backdrop semitransparente (como `leads/new`, `expenses/new`, `change-orders/new`) debe configurarse en `src/app/_layout.tsx` con `presentation: Platform.select({ web: 'transparentModal', default: 'modal' })`, `animation: Platform.select({ web: 'none', default: undefined })` y `contentStyle: { backgroundColor: 'transparent' }`.
+5. **Calidad y Verificación Continua:**
+   - Mantener funciones pequeñas, retornos tempranos y tipado estricto en TypeScript (sin `any` innecesarios).
+   - Ejecutar `npx tsc --noEmit` y `npm run test:schedule-progress` tras cada refactor o cambio funcional antes de dar una tarea por terminada.

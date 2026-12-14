@@ -8,3 +8,6 @@ export * from './components/DeleteSpaceConfirmModal';
 export * from './components/EditDesignProjectModal';
 export * from './components/EditSpaceModal';
 export * from './components/QuickCreateFinishForm';
+export * from './components/GlbViewer';
+export * from './components/GlbViewerModal';
+export * from './utils/pick-glb-file';

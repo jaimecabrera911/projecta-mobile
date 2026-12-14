@@ -54,7 +54,7 @@ export interface SpaceDimensions {
 export interface DesignPhoto {
   id: string;
   uri: string;
-  type: 'site_before' | 'plan_2d' | 'sketch' | 'reference';
+  type: 'site_before' | 'plan_2d' | 'render_3d' | 'sketch' | 'reference';
   title?: string;
   notes?: string;
   createdAt: string;
@@ -490,7 +490,10 @@ interface DesignStoreState {
   uploadAndAddPhoto: (
     projectId: string,
     spaceId: string,
-    photoData: Omit<DesignPhoto, 'id' | 'createdAt'>
+    photoData: Omit<DesignPhoto, 'id' | 'createdAt'> & {
+      fileName?: string;
+      mimeType?: string;
+    }
   ) => Promise<DesignPhoto>;
   removePhoto: (projectId: string, spaceId: string, photoId: string) => void;
 
@@ -1116,7 +1119,11 @@ export const useDesignStore = create<DesignStoreState>()(
         if (UUID_REGEX.test(projectId)) {
           const pending = pendingCreates.get(projectId);
           if (pending) await pending;
-          const uploaded = await designApi.uploadPhoto(projectId, { uri: photoData.uri });
+          const uploaded = await designApi.uploadPhoto(projectId, {
+            uri: photoData.uri,
+            fileName: photoData.fileName,
+            mimeType: photoData.mimeType,
+          });
           resolvedId = uploaded.id;
           resolvedUri = uploaded.url;
           resolvedCreatedAt = uploaded.createdAt || resolvedCreatedAt;

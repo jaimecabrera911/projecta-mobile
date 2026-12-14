@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Toast } from '@/components/ui/Toast';
 import { SelectChip } from '@/components/ui/SelectChip';
+import { DataTablePaginationFooter } from '@/components/ui/DataTablePaginationFooter';
 import { CatalogItemModal } from '@/components/catalog/CatalogItemModal';
 import { CatalogDeleteConfirmModal } from '@/components/catalog/CatalogDeleteConfirmModal';
 import { CreateBudgetModal } from '@/components/budgets/CreateBudgetModal';
@@ -22,7 +23,7 @@ import { budgetsStyles as styles } from '@/features/budgets/components/budgets-s
 import { formatMoney } from '@/lib/budget-math';
 
 export default function BudgetsScreen() {
-  const { router, budgets, templates, getTemplateTotals, catalogItems, seedCatalogDefaults, canViewQuotes, canManageQuotes, canViewMargins, canEditBudgets, mainView, setMainView, budgetSearch, setBudgetSearch, budgetViewMode, setBudgetViewMode, budgetPage, setBudgetPage, budgetLimit, setBudgetLimit, catalogFilter, setCatalogFilter, catalogSearch, setCatalogSearch, createBudgetModalVisible, setCreateBudgetModalVisible, prefillTemplateId, setPrefillTemplateId, createTemplateModalVisible, setCreateTemplateModalVisible, templateSearch, setTemplateSearch, templateFilter, setTemplateFilter, itemModalVisible, setItemModalVisible, selectedCatalogItem, setSelectedCatalogItem, deleteConfirmItem, setDeleteConfirmItem, detailCatalogItem, setDetailCatalogItem, actionMenuBudget, setActionMenuBudget, deleteConfirmBudget, setDeleteConfirmBudget, toastVisible, setToastVisible, toastMessage, toastType, showToast, handleOpenNewBudget, handleBudgetCreated, handleTemplateCreated, handleSaveBudgetAsTemplate, handleConfirmDeleteBudget, handleDeleteTemplate, handleOpenCreate, handleOpenEdit, handleOpenDelete, handleSaveItem, handleConfirmDelete, catalogCategories, templateCategories, filteredCatalog, filteredBudgets, totalBudgetPages, safeBudgetPage, pagedBudgets, filteredTemplates } = useBudgetsScreen();
+  const { router, budgets, templates, getTemplateTotals, catalogItems, seedCatalogDefaults, canViewQuotes, canManageQuotes, canViewMargins, canEditBudgets, mainView, setMainView, budgetSearch, setBudgetSearch, budgetViewMode, setBudgetViewMode, budgetPage, setBudgetPage, budgetLimit, setBudgetLimit, catalogFilter, setCatalogFilter, catalogSearch, setCatalogSearch, catalogLimit, setCatalogLimit, totalCatalogPages, safeCatalogPage, setCatalogPage, pagedCatalog, createBudgetModalVisible, setCreateBudgetModalVisible, prefillTemplateId, setPrefillTemplateId, createTemplateModalVisible, setCreateTemplateModalVisible, templateSearch, setTemplateSearch, templateFilter, setTemplateFilter, itemModalVisible, setItemModalVisible, selectedCatalogItem, setSelectedCatalogItem, deleteConfirmItem, setDeleteConfirmItem, detailCatalogItem, setDetailCatalogItem, actionMenuBudget, setActionMenuBudget, deleteConfirmBudget, setDeleteConfirmBudget, toastVisible, setToastVisible, toastMessage, toastType, showToast, handleOpenNewBudget, handleBudgetCreated, handleTemplateCreated, handleSaveBudgetAsTemplate, handleConfirmDeleteBudget, handleDeleteTemplate, handleOpenCreate, handleOpenEdit, handleOpenDelete, handleSaveItem, handleConfirmDelete, catalogCategories, templateCategories, filteredCatalog, filteredBudgets, totalBudgetPages, safeBudgetPage, pagedBudgets, filteredTemplates } = useBudgetsScreen();
   return (
     <View style={styles.container}>
        {/* Selector Superior: Presupuestos vs Plantillas */}
@@ -536,7 +537,12 @@ export default function BudgetsScreen() {
               </View>
              ) : (
                <View style={styles.catalogTableWrap} testID="catalog-items-datatable">
-                 <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                 <ScrollView
+                   horizontal
+                   showsHorizontalScrollIndicator={false}
+                   style={{ width: '100%' }}
+                   contentContainerStyle={{ minWidth: '100%' }}
+                 >
                    <View style={styles.catalogTable}>
                      <View style={[styles.catalogTableRow, styles.catalogTableHeader]}>
                        <Text style={[styles.catalogTableHeaderText, styles.catalogCodeColumn]}>Código</Text>
@@ -551,7 +557,7 @@ export default function BudgetsScreen() {
                          <Text style={[styles.catalogTableHeaderText, styles.catalogActionsColumn]}>Acciones</Text>
                        ) : null}
                      </View>
-                     {filteredCatalog.map((item, index) => (
+                     {pagedCatalog.map((item, index) => (
                        <TouchableOpacity
                          key={item.id}
                          activeOpacity={0.8}
@@ -586,6 +592,17 @@ export default function BudgetsScreen() {
                      ))}
                    </View>
                  </ScrollView>
+                 <DataTablePaginationFooter
+                   page={safeCatalogPage}
+                   limit={catalogLimit}
+                   total={filteredCatalog.length}
+                   totalPages={totalCatalogPages}
+                   itemLabelSingular="insumo"
+                   itemLabelPlural="insumos"
+                   testIDPrefix="catalog"
+                   onPageChange={setCatalogPage}
+                   onLimitChange={setCatalogLimit}
+                 />
                </View>
              )}
           </View>
