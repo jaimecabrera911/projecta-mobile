@@ -150,6 +150,8 @@ async function fetchWithAuthRetry(
     !skipRefreshRetry &&
     tokenAccessor?.getRefreshToken()
   ) {
+    // refreshSession limpia la sesión solo si el backend rechaza el refresh token.
+    // Un fallo de red no cierra la sesión: la petición original sigue su curso con el 401.
     const newAccessToken = await tokenAccessor.refreshSession();
     if (newAccessToken) {
       return fetchWithAuthRetry(endpoint, {
@@ -158,7 +160,6 @@ async function fetchWithAuthRetry(
         skipRefreshRetry: true,
       });
     }
-    tokenAccessor.onUnauthorized();
   }
 
   return response;

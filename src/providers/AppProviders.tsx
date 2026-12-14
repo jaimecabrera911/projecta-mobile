@@ -5,6 +5,7 @@ import React, { useEffect, useRef } from 'react';
 import { Platform, StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { TamaguiProvider } from 'tamagui';
+import { SessionIdleGuard } from '@/features/auth/components/SessionIdleGuard';
 import { useAuthStore } from '@/stores/auth-store';
 import tamaguiConfig from '@/theme/tamagui';
 
@@ -102,7 +103,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
 
   return (
     <TamaguiProvider config={tamaguiConfig} defaultTheme="light">
-      <GestureHandlerRootView style={styles.root}>{children}</GestureHandlerRootView>
+      <GestureHandlerRootView style={styles.root}>
+        <SessionIdleGuard>{children}</SessionIdleGuard>
+      </GestureHandlerRootView>
     </TamaguiProvider>
   );
 }

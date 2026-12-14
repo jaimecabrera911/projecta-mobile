@@ -6,3 +6,4 @@ export * from './components/AuthLoadingView';
 export * from './components/ForgotPasswordModal';
 export * from './components/LoginForm';
 export * from './components/RegisterTenantModal';
+export * from './components/SessionIdleGuard';

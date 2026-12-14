@@ -1,6 +1,6 @@
 // src/app/login.tsx
 // Pantalla de inicio de sesión multi-tenant de ObraFlow Mobile (Responsive Desktop / Tablet / Mobile).
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { YStack, XStack } from 'tamagui';
+import { useAuthStore } from '@/features/auth';
 import { ForgotPasswordModal } from '@/components/auth/ForgotPasswordModal';
 import { LoginForm } from '@/components/auth/LoginForm';
 import { RegisterTenantModal } from '@/components/auth/RegisterTenantModal';
@@ -47,15 +48,25 @@ export default function LoginScreen() {
   const [forgotModalVisible, setForgotModalVisible] = useState(false);
   const [registerModalVisible, setRegisterModalVisible] = useState(false);
 
-  const [toastVisible, setToastVisible] = useState(false);
-  const [toastMessage, setToastMessage] = useState('');
-  const [toastType, setToastType] = useState<ToastType>('info');
+  // Aviso dejado por el store al cerrar sesión (p. ej. por inactividad) antes de montar esta pantalla.
+  const [initialSessionNotice] = useState(() => useAuthStore.getState().sessionNotice);
+  const clearSessionNotice = useAuthStore((s) => s.clearSessionNotice);
+
+  const [toastVisible, setToastVisible] = useState(initialSessionNotice !== null);
+  const [toastMessage, setToastMessage] = useState(initialSessionNotice ?? '');
+  const [toastType, setToastType] = useState<ToastType>(
+    initialSessionNotice !== null ? 'warning' : 'info'
+  );
 
   const showToast = (msg: string, type: ToastType = 'info') => {
     setToastMessage(msg);
     setToastType(type);
     setToastVisible(true);
   };
+
+  useEffect(() => {
+    if (initialSessionNotice !== null) clearSessionNotice();
+  }, [initialSessionNotice, clearSessionNotice]);
 
   const handleLoginSuccess = () => {
     router.replace('/(tabs)');

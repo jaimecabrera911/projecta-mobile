@@ -13,6 +13,11 @@ import {
   type TenantMembership,
 } from '@/lib/auth-api';
 
+import {
+  SESSION_ACTIVITY_WRITE_THROTTLE_MS,
+  SESSION_IDLE_NOTICE,
+  isSessionIdle,
+} from '@/lib/session-policy';
 import { usePlatformStore } from '@/stores/platform-store';
 import { useCrmStore } from '@/stores/crm-store';
 import { useDesignStore } from '@/stores/design-store';
@@ -73,6 +78,10 @@ export interface AuthState {
   isAuthenticated: boolean;
   isHydrated: boolean;
   isCheckingSession: boolean;
+  /** Última interacción del usuario (ms epoch). Persistida para detectar inactividad tras reiniciar la app. */
+  lastActivityAt: number | null;
+  /** Aviso para la pantalla de login (p. ej. cierre por inactividad). No persistido. */
+  sessionNotice: string | null;
 
   setHydrated: (hydrated: boolean) => void;
   login: (email: string, password: string) => Promise<void>;
@@ -84,6 +93,9 @@ export interface AuthState {
   logout: () => Promise<void>;
   clearSession: () => void;
   hasPermission: (permission: string) => boolean;
+  touchActivity: () => void;
+  expireIdleSession: () => Promise<void>;
+  clearSessionNotice: () => void;
 }
 
 // Promesa compartida para evitar llamadas simultáneas a /auth/refresh (rotación de familia)
@@ -114,6 +126,8 @@ export const useAuthStore = create<AuthState>()(
         isAuthenticated: false,
         isHydrated: false,
         isCheckingSession: false,
+        lastActivityAt: null,
+        sessionNotice: null,
 
         setHydrated: (hydrated: boolean) => {
           set({ isHydrated: hydrated });
@@ -122,6 +136,7 @@ export const useAuthStore = create<AuthState>()(
         login: async (email: string, password: string) => {
           const session = await authApi.login(email, password);
           applySessionPayload(session);
+          set({ lastActivityAt: Date.now(), sessionNotice: null });
 
           try {
             const me = await authApi.me(session.accessToken);
@@ -188,9 +203,17 @@ export const useAuthStore = create<AuthState>()(
         },
 
         bootstrapSession: async () => {
-          const { accessToken, refreshToken, expiresAt } = get();
+          const { accessToken, refreshToken, expiresAt, lastActivityAt } = get();
           if (!accessToken || !refreshToken) {
             set({ isAuthenticated: false, isCheckingSession: false });
+            return;
+          }
+
+          // Sesiones persistidas antes del control de inactividad: el conteo arranca desde ahora.
+          if (lastActivityAt === null) {
+            set({ lastActivityAt: Date.now() });
+          } else if (isSessionIdle(lastActivityAt)) {
+            await get().expireIdleSession();
             return;
           }
 
@@ -198,11 +221,10 @@ export const useAuthStore = create<AuthState>()(
           try {
             const isNearExpiry = !expiresAt || Date.now() >= expiresAt - 30_000;
             if (isNearExpiry) {
+              // refreshSession solo limpia la sesión ante rechazo (401/403).
+              // Ante un fallo de red conserva la sesión y el usuario sigue dentro.
               const renewedToken = await get().refreshSession();
-              if (!renewedToken) {
-                get().clearSession();
-                return;
-              }
+              if (!renewedToken) return;
               await get().fetchMe(renewedToken);
             } else {
               await get().fetchMe(accessToken);
@@ -223,6 +245,7 @@ export const useAuthStore = create<AuthState>()(
         switchTenant: async (tenantId: string) => {
           const session = await authApi.switchTenant(tenantId);
           applySessionPayload(session);
+          set({ lastActivityAt: Date.now() });
           usePlatformStore.getState().reset();
           useCrmStore.getState().reset();
           useDesignStore.getState().reset();
@@ -235,6 +258,7 @@ export const useAuthStore = create<AuthState>()(
 
         acceptInvitationSession: async (session: AuthSessionResponse) => {
           applySessionPayload(session);
+          set({ lastActivityAt: Date.now(), sessionNotice: null });
           usePlatformStore.getState().reset();
           useCrmStore.getState().reset();
           useDesignStore.getState().reset();
@@ -279,12 +303,33 @@ export const useAuthStore = create<AuthState>()(
             memberships: [],
             isAuthenticated: false,
             isCheckingSession: false,
+            lastActivityAt: null,
           });
         },
 
         hasPermission: (permission: string) => {
           const perms = get().activeTenant?.permissions || [];
           return perms.includes(permission);
+        },
+
+        touchActivity: () => {
+          const { isAuthenticated, lastActivityAt } = get();
+          if (!isAuthenticated) return;
+          const now = Date.now();
+          if (lastActivityAt !== null && now - lastActivityAt < SESSION_ACTIVITY_WRITE_THROTTLE_MS) {
+            return;
+          }
+          set({ lastActivityAt: now });
+        },
+
+        expireIdleSession: async () => {
+          set({ sessionNotice: SESSION_IDLE_NOTICE });
+          // logout limpia la sesión local y revoca la familia del refresh token en el backend.
+          await get().logout();
+        },
+
+        clearSessionNotice: () => {
+          set({ sessionNotice: null });
         },
       };
     },
@@ -299,6 +344,7 @@ export const useAuthStore = create<AuthState>()(
         activeTenant: state.activeTenant,
         memberships: state.memberships,
         isAuthenticated: state.isAuthenticated,
+        lastActivityAt: state.lastActivityAt,
       }),
       onRehydrateStorage: () => (state) => {
         if (state) {
