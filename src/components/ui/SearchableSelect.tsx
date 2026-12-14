@@ -47,15 +47,15 @@ export function SearchableSelect({
 
   const open = () => {
     if (disabled) return;
-    setSearch(selected?.label ?? '');
+    setSearch(value ? (selected?.label ?? '') : '');
     setIsOpen(true);
   };
 
   return (
-    <View style={[styles.group, isOpen && styles.groupOpen]} testID={testID}>
+    <View style={[styles.group, !label && styles.groupCompact, isOpen && styles.groupOpen]} testID={testID}>
       <Input
         label={label}
-        value={isOpen ? search : selected?.label ?? ''}
+        value={isOpen ? search : (value ? (selected?.label ?? '') : '')}
         placeholder={placeholder}
         editable={!disabled}
         onFocus={open}
@@ -83,7 +83,7 @@ export function SearchableSelect({
       />
 
       {isOpen && !disabled ? (
-        <View style={styles.dropdown} testID={`${testID}-dropdown`}>
+        <View style={[styles.dropdown, !label && styles.dropdownCompact]} testID={`${testID}-dropdown`}>
           <ScrollView keyboardShouldPersistTaps="handled" style={styles.options}>
             {filtered.length === 0 ? (
               <Text style={styles.empty}>No hay resultados para tu búsqueda.</Text>
@@ -122,6 +122,7 @@ export function SearchableSelect({
 
 const styles = StyleSheet.create({
   group: { marginBottom: Spacing.md, position: 'relative', zIndex: 1 },
+  groupCompact: { marginBottom: 0 },
   groupOpen: { zIndex: 20 },
   iconButton: {
     alignItems: 'center',
@@ -143,6 +144,7 @@ const styles = StyleSheet.create({
     zIndex: 10,
     ...Shadows.card,
   },
+  dropdownCompact: { top: 52 },
   options: { maxHeight: 258 },
   option: {
     alignItems: 'center',

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Radii, Shadows, Spacing, Typography } from '@/theme/tokens';
 import { Button } from './Button';
@@ -32,6 +32,8 @@ export function DateRangePicker({ startDate, endDate, onChange, testID = 'schedu
   const [draftStart, setDraftStart] = useState(startDate);
   const [draftEnd, setDraftEnd] = useState(endDate);
   const [isOpen, setIsOpen] = useState(false);
+  const { width } = useWindowDimensions();
+  const isWide = width >= 640;
 
   const months = useMemo(() => {
     const first = { year, month };
@@ -69,7 +71,7 @@ export function DateRangePicker({ startDate, endDate, onChange, testID = 'schedu
   };
 
   return (
-    <View style={styles.container} testID={testID}>
+    <View style={[styles.container, isOpen && styles.containerOpen]} testID={testID}>
       <Text style={styles.label}>Rango de fechas <Text style={styles.required}>*</Text></Text>
       <TouchableOpacity
         onPress={() => setIsOpen((open) => !open)}
@@ -83,7 +85,7 @@ export function DateRangePicker({ startDate, endDate, onChange, testID = 'schedu
         <Ionicons name={isOpen ? 'chevron-up' : 'chevron-down'} size={20} color={Colors.textMuted} />
       </TouchableOpacity>
 
-      {isOpen ? <View style={styles.pickerPanel}>
+      {isOpen ? <View style={[styles.pickerPanel, isWide ? styles.pickerPanelWide : styles.pickerPanelCompact]}>
       <View style={styles.rangeSummary}>
         <Text style={styles.summary}>{draftStart && !draftEnd ? 'Selecciona la fecha final' : 'Elige inicio y fin'}</Text>
         <View style={styles.stepBadge}>
@@ -129,13 +131,16 @@ export function DateRangePicker({ startDate, endDate, onChange, testID = 'schedu
 }
 
 const styles = StyleSheet.create({
-  container: { marginBottom: Spacing.md },
+  container: { marginBottom: Spacing.md, position: 'relative', zIndex: 1 },
+  containerOpen: { zIndex: 40 },
   label: { ...Typography.bodyBold, color: Colors.text, fontSize: 13, marginBottom: Spacing.xs },
   rangeInput: { alignItems: 'center', backgroundColor: Colors.surface, borderColor: Colors.border, borderRadius: Radii.md, borderWidth: 1.5, flexDirection: 'row', gap: Spacing.sm, minHeight: 48, paddingHorizontal: Spacing.md },
   rangeInputOpen: { borderColor: Colors.primary },
   inputValue: { ...Typography.body, color: Colors.text, flex: 1 },
   inputPlaceholder: { color: Colors.textMuted },
-  pickerPanel: { backgroundColor: Colors.surface, borderColor: Colors.border, borderRadius: Radii.lg, borderWidth: 1, marginTop: Spacing.sm, padding: Spacing.md, ...Shadows.card },
+  pickerPanel: { backgroundColor: Colors.surface, borderColor: Colors.border, borderRadius: Radii.lg, borderWidth: 1, padding: Spacing.md, position: 'absolute', top: 74, zIndex: 40, ...Shadows.card },
+  pickerPanelWide: { right: 0, width: 540 },
+  pickerPanelCompact: { left: 0, right: 0 },
   calendarNavigation: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: Spacing.xs }, 
   monthsRow: { flexDirection: 'row' },
   monthPanel: { flex: 1, paddingHorizontal: Spacing.xs },

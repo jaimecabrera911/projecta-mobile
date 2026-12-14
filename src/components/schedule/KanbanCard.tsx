@@ -3,7 +3,7 @@ import { PanResponder, Platform, StyleSheet, Text, TouchableOpacity, View } from
 import { Colors, Radii, Spacing, Typography } from '@/theme/tokens';
 import { Badge } from '@/components/ui/Badge';
 import type { ProjectTask, TaskStatus } from '@/stores/task-schedule-store';
-import { initialsOf, resolveAssigneeName } from './schedule-assignees';
+import { initialsOf } from './schedule-assignees';
 import { STATUS_LABELS, statusBadgeVariant } from './kanban-status';
 
 export interface KanbanCardProps {
@@ -32,7 +32,7 @@ export function KanbanCard({ task, subtasks, canWrite, disabled, onOpen, onDragS
       if (Math.abs(gesture.dx) >= 80) onSwipe?.(task, gesture.dx > 0 ? 'right' : 'left');
     },
   }).panHandlers, [canWrite, disabled, onSwipe, task]);
-  const assignee = resolveAssigneeName(task.id);
+  const assignee = task.assignee?.name ?? null;
   const doneCount = subtasks.filter((child) => child.status === 'completed').length;
 
   const content = (

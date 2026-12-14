@@ -41,7 +41,7 @@ export function Input({
 
   return (
     <View style={[styles.container, containerStyle]}>
-      {label && (
+      {Boolean(label) && (
         <View style={styles.labelRow}>
           <Text style={styles.label}>{label}</Text>
           {required && <Text style={styles.requiredMark}> *</Text>}

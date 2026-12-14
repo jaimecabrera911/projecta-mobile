@@ -396,6 +396,7 @@ export interface ScheduleTaskInput {
   progressPct: number;
   status: ScheduleTaskStatus;
   description?: string | null;
+  assigneeId?: string | null;
 }
 
 // PATCH parcial: solo se envían los campos a cambiar. null limpia description o assigneeId.
