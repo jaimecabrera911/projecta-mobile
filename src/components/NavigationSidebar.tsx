@@ -3,7 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useGlobalSearchParams, usePathname } from 'expo-router';
 import { Modal, Pressable, ScrollView, StyleSheet, Text as NativeText, useWindowDimensions } from 'react-native';
 import { Text, XStack, YStack } from 'tamagui';
-import { canAccessAdminPanel, useAuthStore } from '@/stores/auth-store';
+import { canAccessAdminPanel, isPlatformSuperAdminContext, useAuthStore } from '@/stores/auth-store';
 import { Colors, Radii, Spacing } from '@/theme/tokens';
 
 const navigationItems = [
@@ -24,6 +24,7 @@ function NavigationItems({ onSelect, collapsed = false }: { onSelect?: () => voi
   const activeTenant = useAuthStore((s) => s.activeTenant);
   const hasPermission = useAuthStore((s) => s.hasPermission);
   const [catalogOpen, setCatalogOpen] = useState(pathname === '/designs/catalog' || (pathname === '/budgets' && view === 'catalog'));
+  const isPlatformContext = isPlatformSuperAdminContext(user, activeTenant);
   const canViewClients = hasPermission('crm.clients.view');
   const canViewDeals = hasPermission('crm.deals.view') || hasPermission('crm.activities.view');
   const canViewDesigns = hasPermission('designs.view');
@@ -33,8 +34,9 @@ function NavigationItems({ onSelect, collapsed = false }: { onSelect?: () => voi
   const canViewDailyLogs = canViewProjects && hasPermission('dailylogs.view');
   const canViewCosting = canViewProjects && hasPermission('costing.view');
   const canViewCatalog = hasPermission('catalog.view');
-  const canViewAnyCatalog = canViewCatalog || canViewDesigns;
+  const canViewAnyCatalog = !isPlatformContext && (canViewCatalog || canViewDesigns);
   const items = navigationItems.filter((item) => {
+    if (isPlatformContext) return item.name === 'platform';
     if (item.name === 'index') return canViewDeals;
     if (item.name === 'clients') return canViewClients;
     if (item.name === 'designs') return canViewDesigns;

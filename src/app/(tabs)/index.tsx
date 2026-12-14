@@ -14,7 +14,7 @@ import {
   ActivityIndicator,
   RefreshControl,
 } from 'react-native';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { Redirect, useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography } from '@/theme/tokens';
 import { Card, Badge, Button, SelectChip, Toast, XStack, YStack } from '@/components/ui';
@@ -27,7 +27,7 @@ import {
 } from '@/stores/lead-store';
 import { useCrmStore, getCrmErrorMessage } from '@/stores/crm-store';
 import { toCents } from '@/lib/crm-api';
-import { useAuthStore } from '@/stores/auth-store';
+import { isPlatformSuperAdminContext, useAuthStore } from '@/stores/auth-store';
 import { formatMoney } from '@/lib/budget-math';
 import { PublicCaptureModal } from '@/components/leads/PublicCaptureModal';
 import { StagePickerModal } from '@/components/leads/StagePickerModal';
@@ -59,7 +59,10 @@ export default function CRMScreen() {
   const moveDealStage = useCrmStore((s) => s.moveDealStage);
   const updateDeal = useCrmStore((s) => s.updateDeal);
   const updateClient = useCrmStore((s) => s.updateClient);
+  const user = useAuthStore((s) => s.user);
+  const activeTenant = useAuthStore((s) => s.activeTenant);
   const hasPermission = useAuthStore((s) => s.hasPermission);
+  const isPlatformContext = isPlatformSuperAdminContext(user, activeTenant);
 
   const canViewDeals = hasPermission('crm.deals.view');
   const canManageDeals = hasPermission('crm.deals.manage');
@@ -86,7 +89,7 @@ export default function CRMScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      void loadCrm();
+      if (!isPlatformContext) { void loadCrm(); }
     }, [loadCrm])
   );
 
@@ -314,6 +317,8 @@ export default function CRMScreen() {
     'won',
     'lost',
   ];
+
+  if (isPlatformContext) { return <Redirect href="/(tabs)/platform" />; }
 
   return (
     <View style={styles.container}>
@@ -641,7 +646,9 @@ export default function CRMScreen() {
               );
             }
 
-            return (
+
+
+  return (
               <View
                 key={stageKey}
                 style={[
@@ -784,7 +791,9 @@ export default function CRMScreen() {
             {kanbanStages.map((stageKey) => {
               const conf = LEAD_STAGES_CONFIG[stageKey];
               const isCurrent = quickMoveLead.stage === stageKey;
-              return (
+  
+
+  return (
                 <TouchableOpacity
                   key={stageKey}
                   activeOpacity={0.8}

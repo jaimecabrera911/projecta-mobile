@@ -53,6 +53,16 @@ export function canAccessAdminPanel(
   );
 }
 
+export function isPlatformSuperAdminContext(
+  user: AuthUser | null,
+  activeTenant: ActiveTenant | null
+): boolean {
+  return Boolean(
+    user?.isPlatformAdmin &&
+      (!activeTenant || activeTenant.name === 'Plataforma ObraFlow')
+  );
+}
+
 export interface AuthState {
   accessToken: string | null;
   refreshToken: string | null;

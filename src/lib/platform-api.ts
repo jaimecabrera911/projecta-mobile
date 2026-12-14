@@ -51,6 +51,49 @@ export interface CreatePlatformTenantResponse {
   };
 }
 
+export interface PlatformTenantOverview {
+  tenant: PlatformTenant;
+  members: Array<{
+    userId: string;
+    name: string;
+    email: string;
+    roleName: string;
+    joinedAt: string;
+  }>;
+  pendingInvitations: Array<{
+    id: string;
+    email: string;
+    roleName: string;
+    createdAt: string;
+    expiresAt: string;
+  }>;
+  usage: {
+    projectsCount: number;
+    dealsCount: number;
+    budgetsCount: number;
+  };
+}
+
+export interface PlatformUserItem {
+  id: string;
+  name: string;
+  email: string;
+  isPlatformAdmin: boolean;
+  emailVerifiedAt: string | null;
+  lockedUntil: string | null;
+  failedLoginAttempts: number;
+  memberships: Array<{
+    tenantId: string;
+    tenantName: string;
+    roleName: string;
+  }>;
+}
+
+export interface ListPlatformUsersResponse {
+  data: PlatformUserItem[];
+  meta: PaginationMeta;
+}
+
 export interface TenantRole {
   id: string;
   name: string;
@@ -184,6 +227,46 @@ export const platformApi = {
 
   reactivateTenant(tenantId: string): Promise<PlatformTenant> {
     return apiRequest<PlatformTenant>(`/platform/tenants/${tenantId}/reactivate`, {
+      method: 'POST',
+      requiresAuth: true,
+    });
+  },
+
+  getTenantOverview(tenantId: string): Promise<PlatformTenantOverview> {
+    return apiRequest<PlatformTenantOverview>(`/platform/tenants/${tenantId}`, {
+      method: 'GET',
+      requiresAuth: true,
+    });
+  },
+
+  resendOwnerInvitation(tenantId: string): Promise<{ id: string; email: string; expiresAt: string }> {
+    return apiRequest<{ id: string; email: string; expiresAt: string }>(
+      `/platform/tenants/${tenantId}/resend-owner-invitation`,
+      { method: 'POST', requiresAuth: true }
+    );
+  },
+
+  deleteTenant(tenantId: string): Promise<void> {
+    return apiRequest<void>(`/platform/tenants/${tenantId}`, {
+      method: 'DELETE',
+      requiresAuth: true,
+    });
+  },
+
+  listPlatformUsers(params: { search?: string; page?: number; limit?: number } = {}): Promise<ListPlatformUsersResponse> {
+    const query = buildQuery({
+      page: params.page ?? 1,
+      limit: params.limit ?? 50,
+      search: params.search?.trim(),
+    });
+    return apiRequest<ListPlatformUsersResponse>(`/platform/users${query}`, {
+      method: 'GET',
+      requiresAuth: true,
+    });
+  },
+
+  unlockPlatformUser(userId: string): Promise<{ id: string; unlocked: boolean }> {
+    return apiRequest<{ id: string; unlocked: boolean }>(`/platform/users/${userId}/unlock`, {
       method: 'POST',
       requiresAuth: true,
     });

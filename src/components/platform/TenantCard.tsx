@@ -12,6 +12,7 @@ export interface TenantCardProps {
   canEnterTenant?: boolean;
   onToggleStatus: (tenant: PlatformTenant) => void;
   onEnterTenant?: (tenant: PlatformTenant) => void;
+  onPressDetail?: (tenant: PlatformTenant) => void;
   testID?: string;
 }
 
@@ -21,6 +22,7 @@ export function TenantCard({
   canEnterTenant = false,
   onToggleStatus,
   onEnterTenant,
+  onPressDetail,
   testID = `tenant-card-${tenant.id}`,
 }: TenantCardProps) {
   const isActive = tenant.status === 'active';
@@ -31,7 +33,13 @@ export function TenantCard({
   });
 
   return (
-    <View style={styles.card} testID={testID}>
+    <TouchableOpacity
+      activeOpacity={onPressDetail ? 0.85 : 1}
+      disabled={!onPressDetail}
+      onPress={() => onPressDetail?.(tenant)}
+      style={styles.card}
+      testID={testID}
+    >
       <View style={styles.topRow}>
         <View style={styles.iconBox}>
           <Ionicons name="business" size={20} color={Colors.secondary} />
@@ -123,7 +131,7 @@ export function TenantCard({
           </Text>
         </TouchableOpacity>
       </View>
-    </View>
+    </TouchableOpacity>
   );
 }
 

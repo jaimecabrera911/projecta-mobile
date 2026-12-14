@@ -14,6 +14,8 @@ import {
   type PendingInvitation,
   type PermissionGroup,
   type PlatformTenant,
+  type PlatformTenantOverview,
+  type PlatformUserItem,
   type TenantMember,
   type TenantRole,
   type TenantStatus,
@@ -25,6 +27,11 @@ export interface PlatformState {
   tenantsMeta: PaginationMeta | null;
   tenantsLoading: boolean;
   tenantsError: string | null;
+
+  // Soporte global de usuarios (Super Admin)
+  platformUsers: PlatformUserItem[];
+  platformUsersLoading: boolean;
+  platformUsersError: string | null;
 
   // Miembros e invitaciones del tenant activo
   members: TenantMember[];
@@ -45,6 +52,11 @@ export interface PlatformState {
   }) => Promise<{ tenantId: string; userId: string }>;
   suspendTenant: (tenantId: string) => Promise<PlatformTenant>;
   reactivateTenant: (tenantId: string) => Promise<PlatformTenant>;
+  getTenantOverview: (tenantId: string) => Promise<PlatformTenantOverview>;
+  resendOwnerInvitation: (tenantId: string) => Promise<{ id: string; email: string; expiresAt: string }>;
+  deleteTenant: (tenantId: string) => Promise<void>;
+  fetchPlatformUsers: (opts?: { search?: string; page?: number }) => Promise<void>;
+  unlockPlatformUser: (userId: string) => Promise<void>;
 
   fetchTenantUsers: (opts?: {
     search?: string;
@@ -78,6 +90,9 @@ export const usePlatformStore = create<PlatformState>((set, get) => ({
   tenantsMeta: null,
   tenantsLoading: false,
   tenantsError: null,
+  platformUsers: [],
+  platformUsersLoading: false,
+  platformUsersError: null,
 
   members: [],
   membersMeta: null,
@@ -224,6 +239,46 @@ export const usePlatformStore = create<PlatformState>((set, get) => ({
   deleteRole: async (roleId) => {
     await platformApi.deleteRole(roleId);
     set((state) => ({ roles: state.roles.filter((role) => role.id !== roleId) }));
+  },
+
+  getTenantOverview: (tenantId) => platformApi.getTenantOverview(tenantId),
+
+  resendOwnerInvitation: (tenantId) => platformApi.resendOwnerInvitation(tenantId),
+
+  deleteTenant: async (tenantId) => {
+    await platformApi.deleteTenant(tenantId);
+    set((state) => ({
+      tenants: state.tenants.filter((t) => t.id !== tenantId),
+    }));
+  },
+
+  fetchPlatformUsers: async (opts = {}) => {
+    set({ platformUsersLoading: true, platformUsersError: null });
+    try {
+      const res = await platformApi.listPlatformUsers({
+        page: opts.page ?? 1,
+        limit: 50,
+        search: opts.search,
+      });
+      set({
+        platformUsers: res.data || [],
+        platformUsersLoading: false,
+      });
+    } catch (err) {
+      set({
+        platformUsersLoading: false,
+        platformUsersError: getReadableError(err, 'No se pudo cargar el listado de usuarios.'),
+      });
+    }
+  },
+
+  unlockPlatformUser: async (userId) => {
+    await platformApi.unlockPlatformUser(userId);
+    set((state) => ({
+      platformUsers: state.platformUsers.map((u) =>
+        u.id === userId ? { ...u, failedLoginAttempts: 0, lockedUntil: null } : u
+      ),
+    }));
   },
 
   reset: () => {

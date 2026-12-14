@@ -23,11 +23,13 @@ import {
 import { InviteUserModal } from '@/components/platform/InviteUserModal';
 import { MemberCard } from '@/components/platform/MemberCard';
 import { TenantCard } from '@/components/platform/TenantCard';
+import { TenantDetailModal } from '@/components/platform/TenantDetailModal';
 import { RoleCard } from '@/components/platform/RoleCard';
 import { RoleEditorModal } from '@/components/platform/RoleEditorModal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { SelectChip } from '@/components/ui/SelectChip';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { Toast, type ToastType } from '@/components/ui/Toast';
 import { ApiError } from '@/lib/api-client';
 import type {
@@ -37,11 +39,11 @@ import type {
   TenantRole,
   TenantStatus,
 } from '@/lib/platform-api';
-import { canAccessAdminPanel, useAuthStore } from '@/stores/auth-store';
+import { canAccessAdminPanel, isPlatformSuperAdminContext, useAuthStore } from '@/stores/auth-store';
 import { usePlatformStore } from '@/stores/platform-store';
 import { Colors, Radii, Shadows, Spacing, Typography } from '@/theme/tokens';
 
-type AdminSection = 'tenants' | 'users' | 'invitations' | 'roles';
+type AdminSection = 'tenants' | 'platformUsers' | 'users' | 'invitations' | 'roles';
 type TenantFilter = 'all' | TenantStatus;
 
 type PendingConfirm =
@@ -76,9 +78,18 @@ export default function PlatformAdminScreen() {
     createRole,
     updateRole,
     deleteRole,
+    platformUsers,
+    platformUsersLoading,
+    platformUsersError,
+    fetchPlatformUsers,
+    unlockPlatformUser,
+    getTenantOverview,
+    resendOwnerInvitation,
+    deleteTenant,
   } = usePlatformStore();
 
   const isSuperAdmin = Boolean(user?.isPlatformAdmin);
+  const isPlatformContext = isPlatformSuperAdminContext(user, activeTenant);
   const hasAdminAccess = canAccessAdminPanel(user, activeTenant);
   const canViewMembers = isSuperAdmin || hasPermission('members.view');
   const canInvite = isSuperAdmin || hasPermission('members.invite');
@@ -91,6 +102,42 @@ export default function PlatformAdminScreen() {
     [isSuperAdmin, roles]
   );
 
+  const [platformTenantFilter, setPlatformTenantFilter] = useState<string>('all');
+  const [draftPlatformTenantFilter, setDraftPlatformTenantFilter] = useState<string>('all');
+  const [userSuggestionsOpen, setUserSuggestionsOpen] = useState(false);
+  const [collapsedTenantGroups, setCollapsedTenantGroups] = useState<Record<string, boolean>>({});
+
+  const groupedPlatformUsers = useMemo(() => {
+    const groups = new Map<
+      string,
+      { tenantId: string; tenantName: string; items: Array<{ user: (typeof platformUsers)[number]; roleName: string }> }
+    >();
+
+    for (const pu of platformUsers) {
+      for (const m of pu.memberships) {
+        const existing = groups.get(m.tenantId) ?? {
+          tenantId: m.tenantId,
+          tenantName: m.tenantName,
+          items: [],
+        };
+        existing.items.push({ user: pu, roleName: m.roleName });
+        groups.set(m.tenantId, existing);
+      }
+    }
+
+    return Array.from(groups.values()).sort((a, b) =>
+      a.tenantName.localeCompare(b.tenantName, 'es')
+    );
+  }, [platformUsers]);
+
+  const filteredPlatformUserGroups = useMemo(
+    () =>
+      platformTenantFilter === 'all'
+        ? groupedPlatformUsers
+        : groupedPlatformUsers.filter((g) => g.tenantId === platformTenantFilter),
+    [groupedPlatformUsers, platformTenantFilter]
+  );
+
   const [section, setSection] = useState<AdminSection>(isSuperAdmin ? 'tenants' : 'users');
   const [tenantFilter, setTenantFilter] = useState<TenantFilter>('all');
   const [tenantSearch, setTenantSearch] = useState('');
@@ -98,6 +145,10 @@ export default function PlatformAdminScreen() {
   const [invitationSearch, setInvitationSearch] = useState('');
   const [invitationRoleFilter, setInvitationRoleFilter] = useState<string>('all');
 
+  const [selectedTenantId, setSelectedTenantId] = useState<string | null>(null);
+  const [platformUserSearch, setPlatformUserSearch] = useState('');
+  const [appliedPlatformUserSearch, setAppliedPlatformUserSearch] = useState('');
+  const [unlockingUserId, setUnlockingUserId] = useState<string | null>(null);
   const [createTenantVisible, setCreateTenantVisible] = useState(false);
   const [inviteUserVisible, setInviteUserVisible] = useState(false);
   const [editingMember, setEditingMember] = useState<TenantMember | null>(null);
@@ -113,7 +164,13 @@ export default function PlatformAdminScreen() {
   const [toastType, setToastType] = useState<ToastType>('success');
 
   const effectiveSection: AdminSection =
-    !isSuperAdmin && section === 'tenants' ? 'users' : section;
+    !isSuperAdmin && (section === 'tenants' || section === 'platformUsers')
+      ? 'users'
+      : isPlatformContext &&
+          section !== 'tenants' &&
+          section !== 'platformUsers'
+        ? 'tenants'
+        : section;
 
   const showToast = useCallback((msg: string, type: ToastType = 'success') => {
     setToastMessage(msg);
@@ -141,18 +198,53 @@ export default function PlatformAdminScreen() {
     if (!hasAdminAccess) return;
     if (effectiveSection === 'tenants' && isSuperAdmin) {
       loadTenantsData();
+    } else if (effectiveSection === 'platformUsers' && isSuperAdmin) {
+      void fetchPlatformUsers({ search: appliedPlatformUserSearch });
     } else if (effectiveSection === 'roles') {
       void fetchRoleManagement();
     } else {
       loadUsersData();
     }
-  }, [hasAdminAccess, isSuperAdmin, effectiveSection, loadTenantsData, loadUsersData, fetchRoleManagement]);
+  }, [hasAdminAccess, isSuperAdmin, effectiveSection, loadTenantsData, loadUsersData, fetchRoleManagement, fetchPlatformUsers, appliedPlatformUserSearch]);
+
+  const platformTenantOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const t of tenants) map.set(t.id, t.name);
+    for (const g of groupedPlatformUsers) map.set(g.tenantId, g.tenantName);
+    return [
+      { value: 'all', label: 'Todas las empresas' },
+      ...Array.from(map.entries())
+        .sort((a, b) => a[1].localeCompare(b[1], 'es'))
+        .map(([value, label]) => ({ value, label })),
+    ];
+  }, [tenants, groupedPlatformUsers]);
+
+  const platformUserSuggestions = useMemo(() => {
+    const q = platformUserSearch.trim().toLowerCase();
+    if (!q) return [];
+    return platformUsers
+      .filter(
+        (u) =>
+          u.memberships.length > 0 &&
+          (u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q))
+      )
+      .slice(0, 6);
+  }, [platformUsers, platformUserSearch]);
+
+  const handleSearchPlatformUsers = useCallback(() => {
+    setUserSuggestionsOpen(false);
+    setPlatformTenantFilter(draftPlatformTenantFilter);
+    setAppliedPlatformUserSearch(platformUserSearch);
+    void fetchPlatformUsers({ search: platformUserSearch });
+  }, [draftPlatformTenantFilter, platformUserSearch, fetchPlatformUsers]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
     try {
       if (effectiveSection === 'tenants' && isSuperAdmin) {
         await loadTenantsData();
+      } else if (effectiveSection === 'platformUsers' && isSuperAdmin) {
+        await fetchPlatformUsers({ search: appliedPlatformUserSearch });
       } else if (effectiveSection === 'roles') {
         await fetchRoleManagement();
       } else {
@@ -317,7 +409,10 @@ export default function PlatformAdminScreen() {
   const showPrimaryAction =
     (effectiveSection === 'tenants' && isSuperAdmin) ||
     (effectiveSection === 'roles' && canManageRoles) ||
-    (effectiveSection !== 'tenants' && effectiveSection !== 'roles' && canInvite);
+    (effectiveSection !== 'tenants' &&
+      effectiveSection !== 'platformUsers' &&
+      effectiveSection !== 'roles' &&
+      canInvite);
 
   const renderActiveTenantCard = (chipTestID: string) => (
     <View style={styles.activeTenantCard}>
@@ -449,30 +544,57 @@ export default function PlatformAdminScreen() {
               </TouchableOpacity>
             )}
 
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={() => setSection('users')}
-              style={[styles.segmentBtn, effectiveSection === 'users' && styles.segmentBtnActive]}
-              accessibilityRole="button"
-              testID="platform-tab-users"
-            >
-              <Ionicons
-                name="people-outline"
-                size={18}
-                color={effectiveSection === 'users' ? Colors.primaryHover : Colors.textSecondary}
-              />
-              <Text
-                style={[
-                  styles.segmentText,
-                  effectiveSection === 'users' && styles.segmentTextActive,
-                ]}
-                numberOfLines={1}
+            {isSuperAdmin && (
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => setSection('platformUsers')}
+                style={[styles.segmentBtn, effectiveSection === 'platformUsers' && styles.segmentBtnActive]}
+                accessibilityRole="button"
+                testID="platform-tab-platform-users"
               >
-                Usuarios ({members.length})
-              </Text>
-            </TouchableOpacity>
+                <Ionicons
+                  name="person-circle-outline"
+                  size={18}
+                  color={effectiveSection === 'platformUsers' ? Colors.primaryHover : Colors.textSecondary}
+                />
+                <Text
+                  style={[
+                    styles.segmentText,
+                    effectiveSection === 'platformUsers' && styles.segmentTextActive,
+                  ]}
+                  numberOfLines={1}
+                >
+                  Soporte Usuarios
+                </Text>
+              </TouchableOpacity>
+            )}
 
-            {canViewRoles && <TouchableOpacity
+            {!isPlatformContext && (
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => setSection('users')}
+                style={[styles.segmentBtn, effectiveSection === 'users' && styles.segmentBtnActive]}
+                accessibilityRole="button"
+                testID="platform-tab-users"
+              >
+                <Ionicons
+                  name="people-outline"
+                  size={18}
+                  color={effectiveSection === 'users' ? Colors.primaryHover : Colors.textSecondary}
+                />
+                <Text
+                  style={[
+                    styles.segmentText,
+                    effectiveSection === 'users' && styles.segmentTextActive,
+                  ]}
+                  numberOfLines={1}
+                >
+                  Usuarios ({members.length})
+                </Text>
+              </TouchableOpacity>
+            )}
+
+            {!isPlatformContext && canViewRoles && <TouchableOpacity
               activeOpacity={0.85}
               onPress={() => setSection('roles')}
               style={[styles.segmentBtn, effectiveSection === 'roles' && styles.segmentBtnActive]}
@@ -483,33 +605,35 @@ export default function PlatformAdminScreen() {
               <Text style={[styles.segmentText, effectiveSection === 'roles' && styles.segmentTextActive]} numberOfLines={1}>Roles ({visibleRoles.length})</Text>
             </TouchableOpacity>}
 
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={() => setSection('invitations')}
-              style={[
-                styles.segmentBtn,
-                effectiveSection === 'invitations' && styles.segmentBtnActive,
-              ]}
-              accessibilityRole="button"
-              testID="platform-tab-invitations"
-            >
-              <Ionicons
-                name="mail-unread-outline"
-                size={18}
-                color={
-                  effectiveSection === 'invitations' ? Colors.primaryHover : Colors.textSecondary
-                }
-              />
-              <Text
+            {!isPlatformContext && (
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => setSection('invitations')}
                 style={[
-                  styles.segmentText,
-                  effectiveSection === 'invitations' && styles.segmentTextActive,
+                  styles.segmentBtn,
+                  effectiveSection === 'invitations' && styles.segmentBtnActive,
                 ]}
-                numberOfLines={1}
+                accessibilityRole="button"
+                testID="platform-tab-invitations"
               >
-                Invitaciones ({invitations.length})
-              </Text>
-            </TouchableOpacity>
+                <Ionicons
+                  name="mail-unread-outline"
+                  size={18}
+                  color={
+                    effectiveSection === 'invitations' ? Colors.primaryHover : Colors.textSecondary
+                  }
+                />
+                <Text
+                  style={[
+                    styles.segmentText,
+                    effectiveSection === 'invitations' && styles.segmentTextActive,
+                  ]}
+                  numberOfLines={1}
+                >
+                  Invitaciones ({invitations.length})
+                </Text>
+              </TouchableOpacity>
+            )}
           </View>
 
           {/* SECCIÓN 1: GESTIÓN DE TENANTS (SUPER ADMIN) */}
@@ -608,6 +732,7 @@ export default function PlatformAdminScreen() {
                         isCurrentActiveTenant={tenant.id === activeTenant?.id}
                         canEnterTenant={membershipTenantIds.has(tenant.id)}
                         onEnterTenant={handleEnterTenant}
+                        onPressDetail={(t) => setSelectedTenantId(t.id)}
                         onToggleStatus={(t) =>
                           setPendingConfirm({
                             type: t.status === 'active' ? 'suspend' : 'reactivate',
@@ -617,6 +742,230 @@ export default function PlatformAdminScreen() {
                       />
                     </View>
                   ))}
+                </View>
+              )}
+            </View>
+          ) : effectiveSection === 'platformUsers' && isSuperAdmin ? (
+            <View style={styles.sectionBody} testID="platform-global-users-section">
+              <View
+                style={[
+                  styles.filterToolbar,
+                  isWide && { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.sm },
+                  { zIndex: 40 },
+                ]}
+              >
+                <View style={[{ zIndex: 30 }, isWide ? { flex: 1 } : { width: '100%' }]}>
+                  <SearchableSelect
+                    label="Empresa (Tenant)"
+                    options={platformTenantOptions}
+                    value={draftPlatformTenantFilter}
+                    placeholder="Buscar empresa..."
+                    onChange={(val) => {
+                      setDraftPlatformTenantFilter(val);
+                      setUserSuggestionsOpen(false);
+                    }}
+                    testID="platform-users-tenant-autocomplete"
+                  />
+                </View>
+
+                <View
+                  style={[
+                    { position: 'relative', zIndex: 20 },
+                    isWide ? { flex: 1.4 } : { width: '100%' },
+                  ]}
+                >
+                  <Input
+                    label="Usuario"
+                    value={platformUserSearch}
+                    onFocus={() => setUserSuggestionsOpen(true)}
+                    onChangeText={(text) => {
+                      setPlatformUserSearch(text);
+                      setUserSuggestionsOpen(true);
+                    }}
+                    onSubmitEditing={handleSearchPlatformUsers}
+                    placeholder="Nombre o correo..."
+                    containerStyle={{ marginBottom: isWide ? Spacing.md * 2 : 0 }}
+                    leftAccessory={<Ionicons name="search" size={18} color={Colors.textMuted} />}
+                    rightAccessory={
+                      platformUserSearch.length > 0 ? (
+                        <TouchableOpacity
+                          onPress={() => {
+                            setPlatformUserSearch('');
+                            setAppliedPlatformUserSearch('');
+                            setUserSuggestionsOpen(false);
+                            void fetchPlatformUsers({ search: '' });
+                          }}
+                          style={styles.clearBtn}
+                        >
+                          <Ionicons name="close-circle" size={18} color={Colors.textMuted} />
+                        </TouchableOpacity>
+                      ) : undefined
+                    }
+                    testID="platform-users-user-autocomplete"
+                  />
+                  {userSuggestionsOpen && platformUserSuggestions.length > 0 && (
+                    <View
+                      style={{
+                        position: 'absolute',
+                        top: isWide ? 72 : 76,
+                        left: 0,
+                        right: 0,
+                        zIndex: 50,
+                        backgroundColor: Colors.surface,
+                        borderWidth: 1,
+                        borderColor: Colors.border,
+                        borderRadius: Radii.md,
+                        maxHeight: 220,
+                        ...Shadows.modal,
+                      }}
+                    >
+                      <ScrollView keyboardShouldPersistTaps="handled">
+                        {platformUserSuggestions.map((s) => (
+                          <TouchableOpacity
+                            key={s.id}
+                            onPress={() => {
+                              setPlatformUserSearch(s.email);
+                              setUserSuggestionsOpen(false);
+                            }}
+                            style={{
+                              paddingHorizontal: Spacing.sm,
+                              paddingVertical: Spacing.sm,
+                              borderBottomWidth: 1,
+                              borderBottomColor: Colors.border,
+                            }}
+                          >
+                            <Text style={styles.activeTenantName}>{s.name}</Text>
+                            <Text style={styles.activeTenantLabel}>{s.email}</Text>
+                          </TouchableOpacity>
+                        ))}
+                      </ScrollView>
+                    </View>
+                  )}
+                </View>
+
+                <View style={[{ zIndex: 1 }, isWide ? { marginBottom: Spacing.md * 2 } : { width: '100%' }]}>
+                  <Button
+                    label="Buscar"
+                    variant="primary"
+                    onPress={handleSearchPlatformUsers}
+                    testID="platform-users-search-btn"
+                  />
+                </View>
+              </View>
+
+              {platformUsersError ? (
+                <View style={styles.errorBox}>
+                  <Ionicons name="alert-circle-outline" size={20} color={Colors.dangerDark} />
+                  <Text style={styles.errorBoxText}>{platformUsersError}</Text>
+                  <Button
+                    label="Reintentar"
+                    variant="outline"
+                    size="sm"
+                    onPress={() => void fetchPlatformUsers({ search: platformUserSearch })}
+                  />
+                </View>
+              ) : platformUsersLoading && platformUsers.length === 0 ? (
+                <View style={styles.loadingBox}>
+                  <ActivityIndicator size="large" color={Colors.primary} />
+                  <Text style={styles.loadingText}>Cargando usuarios de plataforma...</Text>
+                </View>
+              ) : filteredPlatformUserGroups.length === 0 ? (
+                <View style={styles.emptyBox}>
+                  <Ionicons name="person-outline" size={38} color={Colors.textLight} />
+                  <Text style={styles.emptyTitle}>Sin usuarios</Text>
+                  <Text style={styles.emptyDesc}>No hay usuarios que coincidan con los filtros.</Text>
+                </View>
+              ) : (
+                <View style={styles.sectionBody}>
+                  {filteredPlatformUserGroups.map((group) => {
+                    const isCollapsed = Boolean(collapsedTenantGroups[group.tenantId]);
+                    return (
+                      <View key={group.tenantId} style={styles.sectionBody}>
+                        <TouchableOpacity
+                          activeOpacity={0.75}
+                          onPress={() =>
+                            setCollapsedTenantGroups((prev) => ({
+                              ...prev,
+                              [group.tenantId]: !prev[group.tenantId],
+                            }))
+                          }
+                          style={styles.activeTenantCard}
+                          accessibilityRole="button"
+                          accessibilityState={{ expanded: !isCollapsed }}
+                        >
+                          <View style={styles.activeTenantRow}>
+                            <Ionicons name="business-outline" size={16} color={Colors.secondary} />
+                            <Text style={[styles.activeTenantName, { flex: 1 }]}>
+                              {group.tenantName} ({group.items.length})
+                            </Text>
+                            <Ionicons
+                              name={isCollapsed ? 'chevron-forward' : 'chevron-down'}
+                              size={18}
+                              color={Colors.textSecondary}
+                            />
+                          </View>
+                        </TouchableOpacity>
+                        {!isCollapsed && (
+                          <View style={[styles.gridList, isWide && styles.gridListWide]}>
+                            {group.items.map(({ user: pu, roleName }) => {
+                              const isLocked = Boolean(
+                                (pu.lockedUntil && new Date(pu.lockedUntil) > new Date()) ||
+                                  pu.failedLoginAttempts >= 5
+                              );
+                              return (
+                                <View
+                                  key={`${group.tenantId}-${pu.id}`}
+                                  style={isWide ? styles.gridItemHalf : styles.gridItemFull}
+                                >
+                                  <View style={styles.activeTenantCard}>
+                                    <View style={styles.activeTenantRow}>
+                                      <View style={styles.activeTenantIcon}>
+                                        <Ionicons name="person" size={18} color={Colors.secondary} />
+                                      </View>
+                                      <View style={styles.activeTenantTexts}>
+                                        <Text style={styles.activeTenantName}>
+                                          {pu.name}
+                                          {pu.isPlatformAdmin ? ' · SUPER ADMIN' : ''}
+                                        </Text>
+                                        <Text style={styles.activeTenantLabel}>{pu.email}</Text>
+                                      </View>
+                                    </View>
+                                    <Text style={styles.activeTenantLabel}>
+                                      Rol: {roleName.toUpperCase()} ·{' '}
+                                      {pu.emailVerifiedAt ? 'Email verificado' : 'Email sin verificar'}
+                                      {isLocked ? ' · CUENTA BLOQUEADA' : ''}
+                                    </Text>
+                                    {isLocked && (
+                                      <Button
+                                        label="Desbloquear cuenta"
+                                        size="sm"
+                                        variant="outline"
+                                        loading={unlockingUserId === pu.id}
+                                        onPress={async () => {
+                                          setUnlockingUserId(pu.id);
+                                          try {
+                                            await unlockPlatformUser(pu.id);
+                                            showToast(`Usuario ${pu.email} desbloqueado`, 'success');
+                                          } catch (err) {
+                                            showToast(
+                                              err instanceof ApiError ? err.message : 'No se pudo desbloquear.',
+                                              'danger'
+                                            );
+                                          } finally {
+                                            setUnlockingUserId(null);
+                                          }
+                                        }}
+                                      />
+                                    )}
+                                  </View>
+                                </View>
+                              );
+                            })}
+                          </View>
+                        )}
+                      </View>
+                    );
+                  })}
                 </View>
               )}
             </View>
@@ -925,6 +1274,21 @@ export default function PlatformAdminScreen() {
         roles={roles}
         onClose={() => setEditingMember(null)}
         onUpdated={(m) => showToast(`Rol de ${m.name} actualizado a ${m.role.name}`, 'success')}
+      />
+
+      <TenantDetailModal
+        visible={Boolean(selectedTenantId)}
+        tenantId={selectedTenantId}
+        onClose={() => setSelectedTenantId(null)}
+        loadOverview={getTenantOverview}
+        onResendOwnerInvitation={async (tid) => {
+          const res = await resendOwnerInvitation(tid);
+          showToast(`Invitación reenviada a ${res.email}`, 'success');
+        }}
+        onDeleteTenant={async (tid) => {
+          await deleteTenant(tid);
+          showToast('Tenant eliminado correctamente', 'success');
+        }}
       />
 
       <RoleEditorModal
