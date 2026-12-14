@@ -13,17 +13,38 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
-import { ApiError } from '@/lib/api-client';
-import { authApi } from '@/lib/auth-api';
 import {
-  platformApi,
-  type TenantMember,
-  type TenantRole,
-  type UpdateTenantMemberRequest,
+  UserProfileFields,
+  type UserProfileFormValues,
+} from '@/components/users/UserProfileFields';
+import { useLocationCatalogs } from '@/hooks/use-location-catalogs';
+import { ApiError } from '@/lib/api-client';
+import type {
+  TenantMember,
+  TenantMemberDetail,
+  TenantRole,
+  UpdateTenantMemberRequest,
 } from '@/lib/platform-api';
 import { Colors, Radii, Shadows, Spacing, Typography } from '@/theme/tokens';
+
+const EMPTY_DETAIL_FORM: UserProfileFormValues = {
+  primerNombre: '',
+  segundoNombre: '',
+  primerApellido: '',
+  segundoApellido: '',
+  tipoDocumento: 'CC',
+  numeroDocumento: '',
+  email: '',
+  telefono: '',
+  razonSocial: '',
+  matriculaProfesional: '',
+  especialidad: '',
+  departamentoId: '',
+  ciudadId: '',
+  direccion: '',
+  firmaUrl: '',
+};
 
 export interface TenantUserDetailModalProps {
   visible: boolean;
@@ -32,11 +53,11 @@ export interface TenantUserDetailModalProps {
   isCurrentUser: boolean;
   canEdit: boolean;
   onClose: () => void;
-  onLoadDetail: (userId: string) => Promise<import('@/lib/platform-api').TenantMemberDetail>;
+  onLoadDetail: (userId: string) => Promise<TenantMemberDetail>;
   onSave: (
     userId: string,
     payload: UpdateTenantMemberRequest
-  ) => Promise<import('@/lib/platform-api').TenantMemberDetail>;
+  ) => Promise<TenantMemberDetail>;
   onSendPasswordReset?: (
     userId: string
   ) => Promise<{ emailSent: boolean; resetLink: string }>;
@@ -59,27 +80,14 @@ export function TenantUserDetailModal({
   const [error, setError] = useState<string | null>(null);
   const [resetMessage, setResetMessage] = useState<string | null>(null);
 
-  const [primerNombre, setPrimerNombre] = useState('');
-  const [segundoNombre, setSegundoNombre] = useState('');
-  const [primerApellido, setPrimerApellido] = useState('');
-  const [segundoApellido, setSegundoApellido] = useState('');
-  const [tipoDocumento, setTipoDocumento] = useState('CC');
-  const [numeroDocumento, setNumeroDocumento] = useState('');
-  const [email, setEmail] = useState('');
-  const [telefono, setTelefono] = useState('');
+  const [form, setForm] = useState<UserProfileFormValues>(EMPTY_DETAIL_FORM);
   const [roleId, setRoleId] = useState('');
-  const [razonSocial, setRazonSocial] = useState('');
-  const [matriculaProfesional, setMatriculaProfesional] = useState('');
-  const [especialidad, setEspecialidad] = useState('');
-  const [departamentoId, setDepartamentoId] = useState('');
-  const [ciudadId, setCiudadId] = useState('');
-  const [direccion, setDireccion] = useState('');
-  const [firmaUrl, setFirmaUrl] = useState('');
   const [activo, setActivo] = useState(true);
 
-  const [docTypes, setDocTypes] = useState<Array<{ code: string; name: string }>>([]);
-  const [departments, setDepartments] = useState<Array<{ id: string; name: string }>>([]);
-  const [cities, setCities] = useState<Array<{ id: string; name: string }>>([]);
+  const { documentTypes, departments, cities, loadingCities } = useLocationCatalogs({
+    departamentoId: form.departamentoId,
+    enabled: visible,
+  });
 
   const isOwner = member?.role.name.toLowerCase() === 'owner';
   const assignableRoles = roles.filter((r) => {
@@ -94,32 +102,28 @@ export function TenantUserDetailModal({
     setError(null);
     setResetMessage(null);
 
-    Promise.all([
-      onLoadDetail(member.userId),
-      platformApi.listDocumentTypes().catch(() => []),
-      authApi.listPublicDepartments().catch(() => []),
-    ])
-      .then(([detail, docList, deptList]) => {
+    onLoadDetail(member.userId)
+      .then((detail) => {
         if (!active) return;
-        setPrimerNombre(detail.primerNombre ?? '');
-        setSegundoNombre(detail.segundoNombre ?? '');
-        setPrimerApellido(detail.primerApellido ?? '');
-        setSegundoApellido(detail.segundoApellido ?? '');
-        setTipoDocumento(detail.tipoDocumento ?? 'CC');
-        setNumeroDocumento(detail.numeroDocumento ?? '');
-        setEmail(detail.email ?? '');
-        setTelefono(detail.telefono ?? '');
+        setForm({
+          primerNombre: detail.primerNombre ?? '',
+          segundoNombre: detail.segundoNombre ?? '',
+          primerApellido: detail.primerApellido ?? '',
+          segundoApellido: detail.segundoApellido ?? '',
+          tipoDocumento: detail.tipoDocumento ?? 'CC',
+          numeroDocumento: detail.numeroDocumento ?? '',
+          email: detail.email ?? '',
+          telefono: detail.telefono ?? '',
+          razonSocial: detail.razonSocial ?? '',
+          matriculaProfesional: detail.matriculaProfesional ?? '',
+          especialidad: detail.especialidad ?? '',
+          departamentoId: detail.departamentoId ?? '',
+          ciudadId: detail.ciudadId ?? '',
+          direccion: detail.direccion ?? '',
+          firmaUrl: detail.firmaUrl ?? '',
+        });
         setRoleId(detail.role.id);
-        setRazonSocial(detail.razonSocial ?? '');
-        setMatriculaProfesional(detail.matriculaProfesional ?? '');
-        setEspecialidad(detail.especialidad ?? '');
-        setDepartamentoId(detail.departamentoId ?? '');
-        setCiudadId(detail.ciudadId ?? '');
-        setDireccion(detail.direccion ?? '');
-        setFirmaUrl(detail.firmaUrl ?? '');
         setActivo(detail.activo);
-        setDocTypes(docList);
-        setDepartments(deptList);
       })
       .catch((err) => {
         if (!active) return;
@@ -138,32 +142,21 @@ export function TenantUserDetailModal({
     };
   }, [visible, member, onLoadDetail]);
 
-  useEffect(() => {
-    if (!departamentoId) {
-      setCities([]);
-      return;
-    }
-    let active = true;
-    authApi
-      .listPublicCities(departamentoId)
-      .then((list) => {
-        if (active) setCities(list);
-      })
-      .catch(() => {
-        if (active) setCities([]);
-      });
-    return () => {
-      active = false;
-    };
-  }, [departamentoId]);
+  const handleFieldChange = <K extends keyof UserProfileFormValues>(
+    field: K,
+    value: string
+  ) => {
+    setForm((prev) => ({ ...prev, [field]: value }));
+    if (error) setError(null);
+  };
 
   const handleSave = async () => {
     if (!member || !canEdit || saving) return;
-    if (!primerNombre.trim() || !primerApellido.trim()) {
+    if (!form.primerNombre.trim() || !form.primerApellido.trim()) {
       setError('El primer nombre y el primer apellido son obligatorios.');
       return;
     }
-    if (!tipoDocumento.trim() || !numeroDocumento.trim()) {
+    if (!form.tipoDocumento.trim() || !form.numeroDocumento.trim()) {
       setError('El tipo y número de documento son obligatorios.');
       return;
     }
@@ -172,22 +165,22 @@ export function TenantUserDetailModal({
     setSaving(true);
     try {
       await onSave(member.userId, {
-        primerNombre: primerNombre.trim(),
-        segundoNombre: segundoNombre.trim() || null,
-        primerApellido: primerApellido.trim(),
-        segundoApellido: segundoApellido.trim() || null,
-        tipoDocumento: tipoDocumento.trim(),
-        numeroDocumento: numeroDocumento.trim(),
-        email: email.trim() || null,
-        telefono: telefono.trim() || null,
+        primerNombre: form.primerNombre.trim(),
+        segundoNombre: form.segundoNombre.trim() || null,
+        primerApellido: form.primerApellido.trim(),
+        segundoApellido: form.segundoApellido.trim() || null,
+        tipoDocumento: form.tipoDocumento.trim(),
+        numeroDocumento: form.numeroDocumento.trim(),
+        email: (form.email ?? '').trim() || null,
+        telefono: form.telefono.trim() || null,
         roleId: !isOwner && !isCurrentUser && roleId ? roleId : undefined,
-        razonSocial: razonSocial.trim() || null,
-        matriculaProfesional: matriculaProfesional.trim() || null,
-        especialidad: especialidad.trim() || null,
-        departamentoId: departamentoId.trim() || null,
-        ciudadId: ciudadId.trim() || null,
-        direccion: direccion.trim() || null,
-        firmaUrl: firmaUrl.trim() || null,
+        razonSocial: form.razonSocial.trim() || null,
+        matriculaProfesional: form.matriculaProfesional.trim() || null,
+        especialidad: form.especialidad.trim() || null,
+        departamentoId: form.departamentoId.trim() || null,
+        ciudadId: form.ciudadId.trim() || null,
+        direccion: form.direccion.trim() || null,
+        firmaUrl: form.firmaUrl.trim() || null,
         activo: !isOwner && !isCurrentUser ? activo : undefined,
       });
       onClose();
@@ -267,177 +260,32 @@ export function TenantUserDetailModal({
               contentContainerStyle={styles.bodyContent}
               showsVerticalScrollIndicator={false}
             >
-              <View style={styles.row}>
-                <View style={styles.col}>
-                  <Input
-                    label="Primer nombre"
-                    value={primerNombre}
-                    onChangeText={setPrimerNombre}
-                    editable={canEdit}
-                    required
-                    testID="edit-user-primer-nombre"
-                  />
-                </View>
-                <View style={styles.col}>
-                  <Input
-                    label="Segundo nombre"
-                    value={segundoNombre}
-                    onChangeText={setSegundoNombre}
-                    editable={canEdit}
-                    testID="edit-user-segundo-nombre"
-                  />
-                </View>
-              </View>
-
-              <View style={styles.row}>
-                <View style={styles.col}>
-                  <Input
-                    label="Primer apellido"
-                    value={primerApellido}
-                    onChangeText={setPrimerApellido}
-                    editable={canEdit}
-                    required
-                    testID="edit-user-primer-apellido"
-                  />
-                </View>
-                <View style={styles.col}>
-                  <Input
-                    label="Segundo apellido"
-                    value={segundoApellido}
-                    onChangeText={setSegundoApellido}
-                    editable={canEdit}
-                    testID="edit-user-segundo-apellido"
-                  />
-                </View>
-              </View>
-
-              <SearchableSelect
-                label="Tipo de documento"
-                options={docTypes.map((d) => ({ value: d.code, label: d.name }))}
-                value={tipoDocumento}
-                placeholder="Selecciona tipo de documento"
-                onChange={setTipoDocumento}
-                disabled={!canEdit}
-                testID="edit-user-tipo-documento"
-              />
-
-              <View style={styles.row}>
-                <View style={styles.col}>
-                  <Input
-                    label="Número de documento"
-                    value={numeroDocumento}
-                    onChangeText={setNumeroDocumento}
-                    editable={canEdit}
-                    required
-                    testID="edit-user-numero-documento"
-                  />
-                </View>
-                <View style={styles.col}>
-                  <Input
-                    label="Teléfono / Celular"
-                    value={telefono}
-                    onChangeText={setTelefono}
-                    editable={canEdit}
-                    keyboardType="phone-pad"
-                    testID="edit-user-telefono"
-                  />
-                </View>
-              </View>
-
-              <Input
-                label="Correo electrónico"
-                value={email}
-                onChangeText={setEmail}
+              <UserProfileFields
+                values={form}
+                onChange={handleFieldChange}
+                documentTypes={documentTypes}
+                departments={departments}
+                cities={cities}
+                loadingCities={loadingCities}
                 editable={canEdit}
-                autoCapitalize="none"
-                keyboardType="email-address"
-                placeholder="Opcional"
-                testID="edit-user-email"
-              />
-
-              {!isOwner && (
-                <SearchableSelect
-                  label="Rol en la empresa"
-                  options={assignableRoles.map((r) => ({ value: r.id, label: r.name }))}
-                  value={roleId}
-                  placeholder="Selecciona un rol"
-                  onChange={setRoleId}
-                  disabled={!canEdit || isCurrentUser}
-                  testID="edit-user-role"
-                />
-              )}
-
-              <Input
-                label="Razón social"
-                value={razonSocial}
-                onChangeText={setRazonSocial}
-                editable={canEdit}
-                testID="edit-user-razon-social"
-              />
-
-              <View style={styles.row}>
-                <View style={styles.col}>
-                  <Input
-                    label="Matrícula profesional"
-                    value={matriculaProfesional}
-                    onChangeText={setMatriculaProfesional}
-                    editable={canEdit}
-                    testID="edit-user-matricula"
-                  />
-                </View>
-                <View style={styles.col}>
-                  <Input
-                    label="Especialidad"
-                    value={especialidad}
-                    onChangeText={setEspecialidad}
-                    editable={canEdit}
-                    testID="edit-user-especialidad"
-                  />
-                </View>
-              </View>
-
-              <SearchableSelect
-                label="Departamento"
-                options={departments.map((d) => ({ value: d.id, label: d.name }))}
-                value={departamentoId}
-                placeholder="Selecciona departamento"
-                onChange={(val) => {
-                  setDepartamentoId(val);
-                  setCiudadId('');
-                }}
-                disabled={!canEdit}
-                testID="edit-user-departamento"
-              />
-
-              <SearchableSelect
-                label="Ciudad"
-                options={cities.map((c) => ({ value: c.id, label: c.name }))}
-                value={ciudadId}
-                placeholder={
-                  departamentoId
-                    ? 'Selecciona ciudad'
-                    : 'Selecciona primero un departamento'
+                showEmail
+                isWideOverride
+                testIDPrefix="edit-user"
+                extraIdentificationSlot={
+                  !isOwner ? (
+                    <View style={{ zIndex: 30 }}>
+                      <SearchableSelect
+                        label="Rol en la empresa"
+                        options={assignableRoles.map((r) => ({ value: r.id, label: r.name }))}
+                        value={roleId}
+                        placeholder="Selecciona un rol"
+                        onChange={setRoleId}
+                        disabled={!canEdit || isCurrentUser}
+                        testID="edit-user-role"
+                      />
+                    </View>
+                  ) : null
                 }
-                onChange={setCiudadId}
-                disabled={!canEdit || !departamentoId}
-                testID="edit-user-ciudad"
-              />
-
-              <Input
-                label="Dirección"
-                value={direccion}
-                onChangeText={setDireccion}
-                editable={canEdit}
-                testID="edit-user-direccion"
-              />
-
-              <Input
-                label="URL de firma"
-                value={firmaUrl}
-                onChangeText={setFirmaUrl}
-                editable={canEdit}
-                autoCapitalize="none"
-                testID="edit-user-firma-url"
               />
 
               {!isOwner && !isCurrentUser && (
@@ -458,7 +306,7 @@ export function TenantUserDetailModal({
                 </View>
               )}
 
-              {canEdit && onSendPasswordReset && Boolean(email.trim()) && (
+              {canEdit && onSendPasswordReset && Boolean((form.email ?? '').trim()) && (
                 <Button
                   label="Enviar enlace de restablecimiento"
                   variant="outline"
@@ -522,7 +370,7 @@ const styles = StyleSheet.create({
   },
   sheet: {
     width: '100%',
-    maxWidth: 620,
+    maxWidth: 720,
     maxHeight: '90%',
     backgroundColor: Colors.surface,
     borderRadius: Radii.xl,
@@ -573,14 +421,7 @@ const styles = StyleSheet.create({
   },
   bodyContent: {
     padding: Spacing.lg,
-    gap: Spacing.sm,
-  },
-  row: {
-    flexDirection: 'row',
-    gap: Spacing.sm,
-  },
-  col: {
-    flex: 1,
+    gap: Spacing.md,
   },
   switchRow: {
     flexDirection: 'row',
@@ -592,7 +433,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.surfaceSubtle,
-    marginTop: Spacing.xs,
   },
   switchTexts: {
     flex: 1,

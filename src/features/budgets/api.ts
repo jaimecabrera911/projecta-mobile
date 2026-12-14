@@ -1,0 +1,228 @@
+// src/lib/budget-api.ts
+// Cliente HTTP tipado para el módulo de Presupuestos (/api/v1/budgets).
+import { apiRequest } from '@/services/api-client';
+import type {
+  Budget,
+  BudgetChapter,
+  BudgetItem,
+  BudgetSignature,
+  BudgetStatus,
+} from '@/stores/budget-store';
+import type { TaxScheme } from '@/lib/budget-math';
+
+// El backend persiste capítulos y partidas como JSON y puede devolverlos en camelCase
+// (orderIndex, chapterId, unitCostInternal, marginPercentage) o en snake_case según
+// el origen. Se normalizan ambas variantes al modelo interno del store.
+interface BudgetItemApiDto {
+  id: string;
+  chapter_id?: string;
+  chapterId?: string;
+  catalog_item_id?: string;
+  catalogItemId?: string;
+  code?: string;
+  description: string;
+  category: BudgetItem['category'];
+  unit: string;
+  quantity: number;
+  unit_cost_internal?: number;
+  unitCostInternal?: number;
+  margin_percentage?: number;
+  marginPercentage?: number;
+}
+
+interface BudgetChapterApiDto {
+  id: string;
+  order_index?: number;
+  orderIndex?: number;
+  name: string;
+  items?: BudgetItemApiDto[];
+}
+
+interface BudgetApiDto {
+  id: string;
+  leadId?: string;
+  dealId?: string;
+  clientName: string;
+  title: string;
+  version: number;
+  status: BudgetStatus;
+  taxScheme: TaxScheme;
+  adminPercentage: number;
+  contingencyPercentage: number;
+  utilityPercentage: number;
+  vatPercentage: number;
+  sellerCommissionPercentage: number;
+  sellerName?: string;
+  chapters: (BudgetChapterApiDto | BudgetChapter)[];
+  signature?: BudgetSignature;
+  createdAt: string;
+  updatedAt: string;
+}
+
+function fromItemDto(dto: BudgetItemApiDto | BudgetItem): BudgetItem {
+  const raw = dto as BudgetItemApiDto;
+  return {
+    id: raw.id,
+    chapter_id: raw.chapter_id ?? raw.chapterId ?? '',
+    ...(raw.catalog_item_id ?? raw.catalogItemId
+      ? { catalog_item_id: raw.catalog_item_id ?? raw.catalogItemId }
+      : {}),
+    ...(raw.code ? { code: raw.code } : {}),
+    description: raw.description,
+    category: raw.category,
+    unit: raw.unit,
+    quantity: Number(raw.quantity) || 0,
+    unit_cost_internal: Number(raw.unit_cost_internal ?? raw.unitCostInternal) || 0,
+    margin_percentage: Number(raw.margin_percentage ?? raw.marginPercentage) || 0,
+  };
+}
+
+function fromChapterDto(dto: BudgetChapterApiDto | BudgetChapter): BudgetChapter {
+  const raw = dto as BudgetChapterApiDto;
+  return {
+    id: raw.id,
+    order_index: Number(raw.order_index ?? raw.orderIndex) || 0,
+    name: raw.name,
+    items: (raw.items || []).map(fromItemDto),
+  };
+}
+
+
+interface SaveBudgetApiPayload {
+  id?: string;
+  leadId?: string;
+  clientName: string;
+  title: string;
+  version: number;
+  status: BudgetStatus;
+  taxScheme: TaxScheme;
+  adminPercentage: number;
+  contingencyPercentage: number;
+  utilityPercentage: number;
+  vatPercentage: number;
+  sellerCommissionPercentage: number;
+  sellerName?: string;
+  chapters: {
+    id: string;
+    orderIndex: number;
+    name: string;
+    items: {
+      id: string;
+      chapterId: string;
+      catalogItemId?: string;
+      code?: string;
+      description: string;
+      category: BudgetItem['category'];
+      unit: string;
+      quantity: number;
+      unitCostInternal: number;
+      marginPercentage: number;
+    }[];
+  }[];
+  signature?: BudgetSignature;
+}
+
+function fromDto(dto: BudgetApiDto): Budget {
+  return {
+    id: dto.id,
+    lead_id: dto.leadId ?? dto.dealId,
+    client_name: dto.clientName,
+    title: dto.title,
+    version: dto.version,
+    status: dto.status,
+    tax_scheme: dto.taxScheme,
+    admin_percentage: dto.adminPercentage,
+    contingency_percentage: dto.contingencyPercentage,
+    utility_percentage: dto.utilityPercentage,
+    vat_percentage: dto.vatPercentage,
+    seller_commission_percentage: dto.sellerCommissionPercentage,
+    seller_name: dto.sellerName,
+    chapters: (dto.chapters || []).map(fromChapterDto),
+    created_at: dto.createdAt,
+    updated_at: dto.updatedAt,
+    signature: dto.signature,
+  };
+}
+
+function toPayload(budget: Budget, includeId: boolean): SaveBudgetApiPayload {
+  return {
+    ...(includeId ? { id: budget.id } : {}),
+    ...(budget.lead_id ? { leadId: budget.lead_id } : {}),
+    clientName: budget.client_name,
+    title: budget.title,
+    version: budget.version,
+    status: budget.status,
+    taxScheme: budget.tax_scheme,
+    adminPercentage: budget.admin_percentage,
+    contingencyPercentage: budget.contingency_percentage,
+    utilityPercentage: budget.utility_percentage,
+    vatPercentage: budget.vat_percentage,
+    sellerCommissionPercentage: budget.seller_commission_percentage,
+    ...(budget.seller_name ? { sellerName: budget.seller_name } : {}),
+    chapters: budget.chapters.map((chapter) => ({
+      id: chapter.id,
+      orderIndex: chapter.order_index,
+      name: chapter.name,
+      items: chapter.items.map((item) => ({
+        id: item.id,
+        chapterId: item.chapter_id,
+        ...(item.catalog_item_id ? { catalogItemId: item.catalog_item_id } : {}),
+        ...(item.code ? { code: item.code } : {}),
+        description: item.description,
+        category: item.category,
+        unit: item.unit,
+        quantity: item.quantity,
+        unitCostInternal: item.unit_cost_internal,
+        marginPercentage: item.margin_percentage,
+      })),
+    })),
+    ...(budget.signature ? { signature: budget.signature } : {}),
+  };
+}
+
+export const budgetApi = {
+  async listBudgets(params: { dealId?: string; search?: string } = {}): Promise<{ data: Budget[] }> {
+    const searchParams = new URLSearchParams();
+    if (params.dealId) searchParams.set('dealId', params.dealId);
+    if (params.search?.trim()) searchParams.set('search', params.search.trim());
+    const qs = searchParams.toString();
+    const res = await apiRequest<{ data: BudgetApiDto[] }>(`/budgets${qs ? `?${qs}` : ''}`, {
+      method: 'GET',
+      requiresAuth: true,
+    });
+    return { data: (res.data || []).map(fromDto) };
+  },
+
+  async getBudget(id: string): Promise<Budget> {
+    const dto = await apiRequest<BudgetApiDto>(`/budgets/${id}`, {
+      method: 'GET',
+      requiresAuth: true,
+    });
+    return fromDto(dto);
+  },
+
+  async createBudget(budget: Budget): Promise<Budget> {
+    const dto = await apiRequest<BudgetApiDto>('/budgets', {
+      method: 'POST',
+      requiresAuth: true,
+      body: toPayload(budget, true),
+    });
+    return fromDto(dto);
+  },
+
+  async updateBudget(id: string, budget: Budget): Promise<Budget> {
+    const dto = await apiRequest<BudgetApiDto>(`/budgets/${id}`, {
+      method: 'PUT',
+      requiresAuth: true,
+      body: toPayload(budget, false),
+    });
+    return fromDto(dto);
+  },
+
+  deleteBudget(id: string) {
+    return apiRequest<void>(`/budgets/${id}`, {
+      method: 'DELETE',
+      requiresAuth: true,
+    });
+  },
+};

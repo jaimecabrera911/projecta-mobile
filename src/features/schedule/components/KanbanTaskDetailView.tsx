@@ -1,0 +1,282 @@
+import React, { useState } from 'react';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { Colors, Radii, Spacing, Typography } from '@/theme/tokens';
+import { Button } from '@/components/ui/Button';
+import type { ProjectTask, TaskStatus } from '@/stores/task-schedule-store';
+import { initialsOf, resolveAssigneeName } from './schedule-assignees';
+import { TaskDescriptionEditor } from './TaskDescriptionEditor';
+
+export interface KanbanTaskDetailViewProps {
+  task: ProjectTask;
+  subtasks: ProjectTask[];
+  canWrite: boolean;
+  isSaving: boolean;
+  onClose: () => void;
+  onEdit: (task: ProjectTask) => void;
+  onDelete: (task: ProjectTask) => void;
+  onAddSubtask: () => void;
+  onSaveDescription: (html: string | null) => Promise<void>;
+}
+
+const statusLabels: Record<TaskStatus, string> = {
+  pending: 'Pendiente',
+  in_progress: 'En progreso',
+  completed: 'Completada',
+  delayed: 'Atrasada',
+};
+
+const statusTone: Record<TaskStatus, { bg: string; fg: string; icon: keyof typeof Ionicons.glyphMap }> = {
+  pending: { bg: Colors.surfaceSubtle, fg: Colors.textSecondary, icon: 'play-outline' },
+  in_progress: { bg: Colors.infoLight, fg: Colors.info, icon: 'play' },
+  completed: { bg: Colors.successLight, fg: Colors.successDark, icon: 'checkmark' },
+  delayed: { bg: Colors.dangerLight, fg: Colors.dangerDark, icon: 'alert' },
+};
+
+function StatusPill({ status, testID }: { status: TaskStatus; testID?: string }) {
+  const tone = statusTone[status] ?? statusTone.pending;
+  return (
+    <View testID={testID} style={[styles.pill, { backgroundColor: tone.bg }]}>
+      <Ionicons name={tone.icon} size={14} color={tone.fg} />
+      <Text style={[styles.pillText, { color: tone.fg }]}>{statusLabels[status] ?? status}</Text>
+    </View>
+  );
+}
+
+function Avatar({ name }: { name: string }) {
+  return (
+    <View style={styles.avatar} accessibilityLabel={`Responsable ${name}`}>
+      <Text style={styles.avatarText}>{initialsOf(name)}</Text>
+    </View>
+  );
+}
+
+function FieldLabel({ icon, label }: { icon: keyof typeof Ionicons.glyphMap; label: string }) {
+  return (
+    <View style={styles.fieldLabel}>
+      <Ionicons name={icon} size={18} color={Colors.text} />
+      <Text style={styles.fieldLabelText}>{label}</Text>
+    </View>
+  );
+}
+
+function ProgressBar({ value, tone }: { value: number; tone: string }) {
+  return (
+    <View style={styles.track}>
+      <View style={[styles.fill, { width: `${Math.max(0, Math.min(100, value))}%`, backgroundColor: tone }]} />
+    </View>
+  );
+}
+
+function progressTone(status: TaskStatus) {
+  if (status === 'completed') return Colors.success;
+  if (status === 'delayed') return Colors.danger;
+  if (status === 'in_progress') return Colors.primary;
+  return Colors.borderMedium;
+}
+
+export function KanbanTaskDetailView({ task, subtasks, canWrite, isSaving, onClose, onEdit, onDelete, onAddSubtask, onSaveDescription }: KanbanTaskDetailViewProps) {
+  const assignee = resolveAssigneeName(task.id);
+  const savedHtml = task.description ?? '';
+  // draft === null: sin cambios pendientes. Al guardar se vuelve a null tras confirmar el API.
+  const [draft, setDraft] = useState<string | null>(null);
+  const dirty = draft !== null && draft !== savedHtml;
+
+  const saveDescription = async () => {
+    if (draft === null || !dirty || isSaving) return;
+    await onSaveDescription(draft.trim() === '' ? null : draft);
+    setDraft(null);
+  };
+  return (
+    <ScrollView contentContainerStyle={styles.content} testID="schedule-kanban-detail">
+      <View style={styles.header}>
+        <View style={styles.headerIcon}>
+          <Ionicons name="time-outline" size={34} color={Colors.primary} />
+        </View>
+        <View style={styles.headerText}>
+          <Text style={styles.title} numberOfLines={2}>{task.title}</Text>
+          <Text style={styles.meta}>{task.startDate} al {task.endDate}</Text>
+        </View>
+        <StatusPill status={task.status} testID="schedule-kanban-detail-status" />
+        <TouchableOpacity testID="schedule-kanban-detail-close-icon" accessibilityRole="button" accessibilityLabel="Cerrar detalle" onPress={onClose} style={styles.closeButton}>
+          <Ionicons name="close" size={24} color={Colors.text} />
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.divider} />
+
+      <View style={styles.fieldRow}>
+        <View style={styles.fieldHalf}>
+          <FieldLabel icon="person-outline" label="Responsable" />
+          {assignee ? (
+            <View style={styles.selectBox} testID="schedule-kanban-detail-assignee">
+              <Avatar name={assignee} />
+              <Text style={styles.selectText} numberOfLines={1}>{assignee}</Text>
+              <Ionicons name="chevron-down" size={18} color={Colors.textSecondary} />
+            </View>
+          ) : (
+            <View style={styles.selectBox}>
+              <Text style={styles.placeholderText}>Sin asignar</Text>
+            </View>
+          )}
+        </View>
+        <View style={styles.fieldHalf}>
+          <FieldLabel icon="calendar-outline" label="Fecha inicial - final" />
+          <TouchableOpacity
+            testID="schedule-kanban-detail-dates"
+            accessibilityRole="button"
+            accessibilityLabel="Editar fechas de la tarea"
+            disabled={!canWrite || isSaving}
+            onPress={() => onEdit(task)}
+            style={styles.selectBox}
+          >
+            <Ionicons name="calendar-outline" size={18} color={Colors.text} />
+            <Text style={styles.selectText} numberOfLines={1}>{task.startDate} - {task.endDate}</Text>
+            <Ionicons name="chevron-down" size={18} color={Colors.textSecondary} />
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      <FieldLabel icon="document-text-outline" label="Descripción (opcional)" />
+      <TaskDescriptionEditor
+        key={task.id}
+        testID="schedule-kanban-detail-description"
+        initialHtml={savedHtml}
+        readOnly={!canWrite || isSaving}
+        onChange={(html) => setDraft(html)}
+      />
+      {canWrite && (
+        <Button
+          testID="schedule-kanban-detail-save-description"
+          label={isSaving ? 'Guardando...' : 'Guardar descripción'}
+          disabled={!dirty || isSaving}
+          loading={isSaving}
+          onPress={() => void saveDescription()}
+        />
+      )}
+
+      <View style={styles.sectionHead}>
+        <View style={styles.sectionTitleRow}>
+          <Ionicons name="layers-outline" size={22} color={Colors.text} />
+          <Text style={styles.sectionTitle}>Subtareas ({subtasks.length})</Text>
+        </View>
+        {canWrite && (
+          <TouchableOpacity
+            testID="schedule-kanban-detail-add-subtask"
+            accessibilityRole="button"
+            accessibilityLabel="Agregar subtarea"
+            disabled={isSaving}
+            onPress={onAddSubtask}
+            style={[styles.addButton, isSaving && styles.disabled]}
+          >
+            <Ionicons name="add" size={18} color={Colors.primary} />
+            <Text style={styles.addButtonText}>Agregar subtarea</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
+      {subtasks.length === 0 && <Text style={styles.emptyText}>Sin subtareas. Agrega una para desglosar el trabajo de esta tarea.</Text>}
+      {subtasks.map((child) => {
+        const childAssignee = resolveAssigneeName(child.id);
+        return (
+          <View style={styles.subtaskCard} key={child.id} testID={`schedule-kanban-subtask-${child.id}`}>
+            <View style={styles.subtaskTop}>
+              <View style={styles.subtaskBody}>
+                <Text style={styles.subtaskTitle} numberOfLines={2}>{child.title}</Text>
+                <View style={styles.subtaskMetaRow}>
+                  <Ionicons name="calendar-outline" size={14} color={Colors.textSecondary} />
+                  <Text style={styles.subtaskMeta}>{child.startDate} al {child.endDate}</Text>
+                  <Text style={[styles.subtaskMeta, { color: Colors.primary, fontWeight: '700' }]}>{child.progressPct}%</Text>
+                </View>
+                {childAssignee && (
+                  <View style={styles.subtaskAssignee} testID={`schedule-kanban-subtask-assignee-${child.id}`}>
+                    <Avatar name={childAssignee} />
+                    <Text style={styles.subtaskAssigneeName} numberOfLines={1}>{childAssignee}</Text>
+                  </View>
+                )}
+              </View>
+              <StatusPill status={child.status} />
+              {canWrite && (
+                <View style={styles.subtaskActions}>
+                  <TouchableOpacity
+                    testID={`schedule-kanban-subtask-edit-${child.id}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Editar subtarea ${child.title}`}
+                    onPress={() => onEdit(child)}
+                    style={styles.iconButton}
+                  >
+                    <Ionicons name="calendar-outline" size={20} color={Colors.text} />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    testID={`schedule-kanban-subtask-delete-${child.id}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Eliminar subtarea ${child.title}`}
+                    onPress={() => onDelete(child)}
+                    style={styles.iconButton}
+                  >
+                    <Ionicons name="trash-outline" size={20} color={Colors.dangerDark} />
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
+            <ProgressBar value={child.progressPct} tone={progressTone(child.status)} />
+          </View>
+        );
+      })}
+
+      <View style={styles.footer}>
+        {canWrite && (
+          <Button
+            testID="schedule-kanban-detail-delete"
+            label="Eliminar tarea"
+            variant="danger"
+            disabled={isSaving}
+            onPress={() => onDelete(task)}
+          />
+        )}
+      </View>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: { padding: Spacing.lg, gap: Spacing.sm },
+  header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.sm },
+  headerIcon: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.primaryLight },
+  headerText: { flex: 1, minWidth: 140, gap: 2 },
+  title: { ...Typography.headline, color: Colors.text },
+  meta: { ...Typography.body, color: Colors.textSecondary },
+  closeButton: { minHeight: 48, minWidth: 48, alignItems: 'center', justifyContent: 'center' },
+  divider: { height: 1, backgroundColor: Colors.border, marginVertical: Spacing.xs },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: Spacing.sm, paddingVertical: 4, borderRadius: Radii.full },
+  pillText: { fontSize: 12, fontWeight: '800' },
+  fieldRow: { flexDirection: 'row', gap: Spacing.md },
+  fieldHalf: { flex: 1, minWidth: 0, gap: Spacing.xs },
+  fieldLabel: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
+  fieldLabelText: { ...Typography.bodyBold, color: Colors.text },
+  selectBox: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingHorizontal: Spacing.md, borderWidth: 1.5, borderColor: Colors.border, borderRadius: Radii.lg, backgroundColor: Colors.surface },
+  selectText: { ...Typography.body, color: Colors.text, flex: 1, minWidth: 0 },
+  placeholderText: { ...Typography.body, color: Colors.textMuted, flex: 1 },
+  avatar: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.infoLight },
+  avatarText: { fontSize: 11, fontWeight: '800', color: Colors.info },
+  sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.sm, marginTop: Spacing.md, flexWrap: 'wrap' },
+  sectionTitleRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
+  sectionTitle: { ...Typography.title, color: Colors.text },
+  addButton: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: Spacing.md, borderRadius: Radii.full, backgroundColor: Colors.primaryLight },
+  addButtonText: { ...Typography.bodyBold, color: Colors.primaryHover },
+  disabled: { opacity: 0.5 },
+  emptyText: { ...Typography.body, color: Colors.textSecondary },
+  subtaskCard: { padding: Spacing.md, borderWidth: 1, borderColor: Colors.border, borderRadius: Radii.lg, backgroundColor: Colors.surface, gap: Spacing.sm },
+  subtaskTop: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm, flexWrap: 'wrap' },
+  subtaskBody: { flex: 1, minWidth: 140, gap: 4 },
+  subtaskTitle: { ...Typography.bodyBold, color: Colors.text },
+  subtaskMetaRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, flexWrap: 'wrap' },
+  subtaskMeta: { ...Typography.caption, color: Colors.textSecondary },
+  subtaskAssignee: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, marginTop: 2 },
+  subtaskAssigneeName: { ...Typography.caption, color: Colors.textSecondary, flexShrink: 1 },
+  subtaskActions: { flexDirection: 'row', gap: Spacing.xs },
+  iconButton: { minHeight: 48, minWidth: 48, alignItems: 'center', justifyContent: 'center' },
+  track: { height: 6, borderRadius: Radii.full, backgroundColor: Colors.surfaceSubtle, overflow: 'hidden' },
+  fill: { height: '100%', borderRadius: Radii.full },
+  footer: { gap: Spacing.xs, marginTop: Spacing.lg },
+});

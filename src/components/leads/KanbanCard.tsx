@@ -1,19 +1,13 @@
 // src/components/leads/KanbanCard.tsx
-// Tarjeta de prospecto comercial diseñada con alta fidelidad visual y ergonomía de obra (Operate Mode).
-// Soporta Drag & Drop nativo en web, Zeego ContextMenu y 5 botones de acción rápida táctiles (>=48dp).
-
+// Tarjeta de prospecto CRM alineada visualmente al Kanban del Cronograma, conservando el menú de 3 puntos.
 import React from 'react';
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  Platform,
-} from 'react-native';
+import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { type Lead } from '@/stores/lead-store';
-import { formatMoney } from '@/lib/budget-math';
 import * as ContextMenu from 'zeego/context-menu';
+import { Badge } from '@/components/ui/Badge';
+import { formatMoney } from '@/lib/budget-math';
+import { type Lead } from '@/stores/lead-store';
+import { Colors, Radii, Spacing, Typography } from '@/theme/tokens';
 
 export interface KanbanCardProps {
   lead: Lead;
@@ -32,9 +26,6 @@ export interface KanbanCardProps {
   onDragEnd?: () => void;
 }
 
-/**
- * Genera iniciales limpias a partir del nombre del cliente (ej. "Arq. Mariana Silva" -> "MS").
- */
 function getClientInitials(fullName: string): string {
   if (!fullName) return 'LD';
   const clean = fullName.replace(/^(dr|dra|ing|arq|lic|sr|sra)\.?\s+/i, '').trim();
@@ -44,17 +35,11 @@ function getClientInitials(fullName: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-/**
- * Formatea la antigüedad del prospecto de forma concisa ("Hace 2d", "Hoy", "Ayer").
- */
 function getRelativeTimeLabel(dateStr?: string): string | null {
   if (!dateStr) return null;
   const d = new Date(dateStr);
   if (isNaN(d.getTime())) return null;
-
-  const now = new Date();
-  const diffHours = Math.floor((now.getTime() - d.getTime()) / (1000 * 60 * 60));
-
+  const diffHours = Math.floor((Date.now() - d.getTime()) / (1000 * 60 * 60));
   if (diffHours < 1) return 'Reciente';
   if (diffHours < 24) return 'Hoy';
   const diffDays = Math.floor(diffHours / 24);
@@ -65,7 +50,6 @@ function getRelativeTimeLabel(dateStr?: string): string | null {
 
 export function KanbanCard({
   lead,
-  isKanbanCard = false,
   isDragging = false,
   onCall,
   onWhatsApp,
@@ -79,512 +63,216 @@ export function KanbanCard({
   onDragStart,
   onDragEnd,
 }: KanbanCardProps) {
-  const photos = lead.visit_photos || [];
-  const photosCount = Math.max(photos.length, lead.visit_photos_count || 0);
+  const photosCount = Math.max((lead.visit_photos || []).length, lead.visit_photos_count || 0);
   const initials = getClientInitials(lead.name);
-  const timeLabel = getRelativeTimeLabel(lead.created_at) || 'Hace 2d';
+  const timeLabel = getRelativeTimeLabel(lead.created_at) || 'Hoy';
+  const dateLabel = lead.visit_date || (lead.created_at ? lead.created_at.split('T')[0] : 'Por agendar');
 
   const cardInner = (
     <View
-      style={[
-        styles.cardContainer,
-        isKanbanCard && styles.kanbanContainer,
-        isDragging && styles.cardContainerDragging,
-      ]}
+      style={[styles.card, isDragging && styles.cardDragging]}
       testID={`lead-card-${lead.id}`}
     >
-      {/* 1. Fila Superior: Pill de Tipo de Proyecto + Antigüedad y Menú de Opciones */}
-      <View style={styles.topHeaderRow}>
-        <View style={styles.projectTypePill}>
-          <Text style={styles.projectTypePillText}>
-            {lead.project_type.toUpperCase()}
-          </Text>
-        </View>
-
-        <View style={styles.topHeaderRight}>
-          <Text style={styles.timeLabelText}>{timeLabel}</Text>
-          <TouchableOpacity
-            onPress={() => (onOpenMenu ? onOpenMenu(lead) : onEdit(lead))}
-            style={styles.moreOptionsBtn}
-            accessibilityRole="button"
-            accessibilityLabel="Opciones del prospecto"
-            testID={`lead-options-btn-${lead.id}`}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <Ionicons name="ellipsis-vertical" size={18} color="#475569" />
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {/* 2. Identidad del Cliente: Avatar Circular + Nombre y Ubicación */}
-      <TouchableOpacity
-        activeOpacity={0.85}
-        onPress={() => onEdit(lead)}
-        onLongPress={() => onOpenMenu?.(lead)}
-        delayLongPress={350}
-        accessibilityRole="button"
-        accessibilityLabel={`Prospecto ${lead.name}`}
-        style={styles.clientIdentityRow}
-      >
-        <View style={styles.avatarCircle}>
-          <Text style={styles.avatarInitials}>{initials}</Text>
-        </View>
-
-        <View style={styles.clientInfoBlock}>
-          <Text style={styles.clientName} numberOfLines={1}>
-            {lead.name}
-          </Text>
-          <View style={styles.addressRow}>
-            <Ionicons name="location-outline" size={15} color="#64748B" style={styles.locationPinIcon} />
-            <Text style={styles.addressText} numberOfLines={1}>
-              {lead.address}
-            </Text>
+      <View style={styles.body}>
+        <View style={styles.topRow}>
+          <Badge label={lead.project_type} variant="primary" size="sm" />
+          <View style={styles.topRight}>
+            <Text style={styles.timeText}>{timeLabel}</Text>
+            <TouchableOpacity
+              onPress={() => (onOpenMenu ? onOpenMenu(lead) : onEdit(lead))}
+              style={styles.moreBtn}
+              accessibilityRole="button"
+              accessibilityLabel={`Opciones de ${lead.name}`}
+              testID={`lead-options-btn-${lead.id}`}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Ionicons name="ellipsis-vertical" size={16} color={Colors.textSecondary} />
+            </TouchableOpacity>
           </View>
         </View>
-      </TouchableOpacity>
 
-      {/* 3. Fila de Píldoras Financiera y Fecha */}
-      <View style={styles.metaPillsRow}>
-        <View style={styles.budgetPill}>
-          <Ionicons name="pricetag" size={15} color="#047857" />
-          <Text style={styles.budgetPillText}>
+        <TouchableOpacity
+          activeOpacity={0.8}
+          onPress={() => onEdit(lead)}
+          onLongPress={() => onOpenMenu?.(lead)}
+          delayLongPress={350}
+          accessibilityRole="button"
+          accessibilityLabel={`Prospecto ${lead.name}`}
+          style={styles.contentTouch}
+        >
+          <Text style={styles.title} numberOfLines={2}>
+            {lead.name}
+          </Text>
+          <Text style={styles.meta} numberOfLines={1}>
+            {lead.address} · {dateLabel}
+          </Text>
+          <Text style={styles.budget}>
             {lead.estimated_budget ? formatMoney(lead.estimated_budget) : 'Por cotizar'}
           </Text>
-        </View>
+        </TouchableOpacity>
 
-        <View style={styles.pillDivider} />
-
-        <View style={styles.datePill}>
-          <Ionicons name="calendar-outline" size={16} color="#B45309" />
-          <Text style={styles.datePillText}>
-            {lead.visit_date || (lead.created_at ? lead.created_at.split('T')[0] : 'Por agendar')}
+        <View style={styles.footer}>
+          <View style={styles.assignee}>
+            <View style={styles.avatar}>
+              <Text style={styles.avatarText}>{initials}</Text>
+            </View>
+            <Text style={styles.assigneeName} numberOfLines={1}>
+              {lead.phone || 'Sin teléfono'}
+            </Text>
+          </View>
+          <Text style={styles.photosText}>
+            {photosCount > 0 ? `${photosCount} fotos` : hasDesign ? 'Con diseño' : ''}
           </Text>
         </View>
-      </View>
-
-      {/* 4. Notas y Alcance de la Obra */}
-      {lead.notes ? (
-        <Text style={styles.notesExcerpt} numberOfLines={2}>
-          {lead.notes}
-        </Text>
-      ) : null}
-
-      {/* 5. Barra de Acciones: Botones Táctiles en Fila */}
-      <View style={styles.actionToolbar}>
-        {/* Botón 1: WhatsApp */}
-        <TouchableOpacity
-          activeOpacity={0.75}
-          onPress={() => onWhatsApp(lead.phone, lead.name, lead.project_type, lead.address)}
-          style={[styles.tileBtn, styles.tileBtnWhatsApp]}
-          accessibilityRole="button"
-          accessibilityLabel={`Enviar WhatsApp a ${lead.name}`}
-          testID={`lead-whatsapp-btn-${lead.id}`}
-        >
-          <Ionicons name="logo-whatsapp" size={20} color="#059669" />
-        </TouchableOpacity>
-
-        {/* Botón 2: Llamada */}
-        <TouchableOpacity
-          activeOpacity={0.75}
-          onPress={() => onCall(lead.phone)}
-          style={[styles.tileBtn, styles.tileBtnDefault]}
-          accessibilityRole="button"
-          accessibilityLabel={`Llamar a ${lead.name}`}
-          testID={`lead-call-btn-${lead.id}`}
-        >
-          <Ionicons name="call-outline" size={19} color="#475569" />
-        </TouchableOpacity>
-
-        {/* Botón 3: Cámara / Levantamiento Técnico con Contador */}
-        <TouchableOpacity
-          activeOpacity={0.75}
-          onPress={() => onVisit(lead.id)}
-          style={[styles.tileBtn, styles.tileBtnDefault]}
-          accessibilityRole="button"
-          accessibilityLabel={`Visita técnica de ${lead.name}`}
-          testID={`lead-visit-btn-${lead.id}`}
-        >
-          <Ionicons name="camera-outline" size={20} color="#334155" />
-          {photosCount > 0 && (
-            <View style={styles.cameraBadge}>
-              <Text style={styles.cameraBadgeText}>{photosCount}</Text>
-            </View>
-          )}
-        </TouchableOpacity>
-
-        {/* Botón 4: Nuevo / Ver Proyecto de Diseño */}
-        {onOpenDesign ? (
-          <TouchableOpacity
-            activeOpacity={0.75}
-            onPress={() => onOpenDesign(lead)}
-            style={[
-              styles.tileBtn,
-              hasDesign ? styles.tileBtnDesignActive : styles.tileBtnDesign,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel={
-              hasDesign
-                ? `Ver proyecto de diseño de ${lead.name}`
-                : `Nuevo proyecto de diseño para ${lead.name}`
-            }
-            testID={`lead-design-btn-${lead.id}`}
-          >
-            <Ionicons
-              name="shapes-outline"
-              size={19}
-              color={hasDesign ? '#1D4ED8' : '#EA580C'}
-            />
-            {hasDesign && <View style={styles.designActiveDot} />}
-          </TouchableOpacity>
-        ) : null}
-
-        {/* Botón 5: Editar */}
-        <TouchableOpacity
-          activeOpacity={0.75}
-          onPress={() => onEdit(lead)}
-          style={[styles.tileBtn, styles.tileBtnDefault]}
-          accessibilityRole="button"
-          accessibilityLabel={`Editar datos de ${lead.name}`}
-          testID={`lead-edit-btn-${lead.id}`}
-        >
-          <Ionicons name="create-outline" size={19} color="#475569" />
-        </TouchableOpacity>
-
-        {/* Botón 6: Eliminar */}
-        <TouchableOpacity
-          activeOpacity={0.75}
-          onPress={() => onDelete?.(lead)}
-          style={[styles.tileBtn, styles.tileBtnDefault, styles.tileBtnDelete]}
-          accessibilityRole="button"
-          accessibilityLabel={`Eliminar prospecto ${lead.name}`}
-          testID={`lead-delete-btn-${lead.id}`}
-        >
-          <Ionicons name="trash-outline" size={19} color="#EF4444" />
-        </TouchableOpacity>
       </View>
     </View>
   );
 
-  const wrappedWithContextMenu = (
-    <ContextMenu.Root key={lead.id}>
-      <ContextMenu.Trigger>
-        {cardInner}
-      </ContextMenu.Trigger>
+  const webDraggable =
+    Platform.OS === 'web'
+      ? React.createElement(
+          'div',
+          {
+            draggable: true,
+            onDragStart: (e: any) => {
+              e.dataTransfer?.setData('text/plain', lead.id);
+              if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+              onDragStart?.(lead.id);
+            },
+            onDragEnd,
+            style: { cursor: 'grab', userSelect: 'none', WebkitUserDrag: 'element' },
+          },
+          cardInner
+        )
+      : cardInner;
+
+  return (
+    <ContextMenu.Root>
+      <ContextMenu.Trigger>{webDraggable}</ContextMenu.Trigger>
       <ContextMenu.Content>
-        <ContextMenu.Item
-          key="edit"
-          onSelect={() => onEdit(lead)}
-        >
-          <ContextMenu.ItemTitle>Editar Prospecto</ContextMenu.ItemTitle>
-          <ContextMenu.ItemIcon ios={{ name: 'pencil' }} />
-        </ContextMenu.Item>
-        <ContextMenu.Item
-          key="whatsapp"
-          onSelect={() => onWhatsApp(lead.phone, lead.name, lead.project_type, lead.address)}
-        >
+        <ContextMenu.Item key="whatsapp" onSelect={() => onWhatsApp(lead.phone, lead.name, lead.project_type, lead.address)}>
           <ContextMenu.ItemTitle>Enviar WhatsApp</ContextMenu.ItemTitle>
-          <ContextMenu.ItemIcon ios={{ name: 'message' }} />
         </ContextMenu.Item>
-        <ContextMenu.Item
-          key="call"
-          onSelect={() => onCall(lead.phone)}
-        >
-          <ContextMenu.ItemTitle>Llamar al Cliente</ContextMenu.ItemTitle>
-          <ContextMenu.ItemIcon ios={{ name: 'phone' }} />
+        <ContextMenu.Item key="call" onSelect={() => onCall(lead.phone)}>
+          <ContextMenu.ItemTitle>Llamar</ContextMenu.ItemTitle>
         </ContextMenu.Item>
-        <ContextMenu.Item
-          key="visit"
-          onSelect={() => onVisit(lead.id)}
-        >
-          <ContextMenu.ItemTitle>Visita Técnica y Fotos</ContextMenu.ItemTitle>
-          <ContextMenu.ItemIcon ios={{ name: 'camera' }} />
+        <ContextMenu.Item key="visit" onSelect={() => onVisit(lead.id)}>
+          <ContextMenu.ItemTitle>Visita Técnica</ContextMenu.ItemTitle>
         </ContextMenu.Item>
         {onOpenDesign && (
-          <ContextMenu.Item
-            key="design"
-            onSelect={() => onOpenDesign(lead)}
-          >
-            <ContextMenu.ItemTitle>
-              {hasDesign ? 'Ver Proyecto de Diseño' : 'Nuevo Proyecto de Diseño'}
-            </ContextMenu.ItemTitle>
-            <ContextMenu.ItemIcon ios={{ name: 'ruler' }} />
+          <ContextMenu.Item key="design" onSelect={() => onOpenDesign(lead)}>
+            <ContextMenu.ItemTitle>{hasDesign ? 'Abrir Diseño' : 'Crear Diseño'}</ContextMenu.ItemTitle>
           </ContextMenu.Item>
         )}
         {onCreateBudget && (
-          <ContextMenu.Item
-            key="budget"
-            onSelect={() => onCreateBudget(lead)}
-          >
+          <ContextMenu.Item key="budget" onSelect={() => onCreateBudget(lead)}>
             <ContextMenu.ItemTitle>Crear Presupuesto</ContextMenu.ItemTitle>
-            <ContextMenu.ItemIcon ios={{ name: 'function' }} />
           </ContextMenu.Item>
         )}
+        <ContextMenu.Item key="edit" onSelect={() => onEdit(lead)}>
+          <ContextMenu.ItemTitle>Editar Prospecto</ContextMenu.ItemTitle>
+        </ContextMenu.Item>
         {onDelete && (
-          <ContextMenu.Item
-            key="delete"
-            destructive
-            onSelect={() => onDelete(lead)}
-          >
-            <ContextMenu.ItemTitle>Eliminar Prospecto</ContextMenu.ItemTitle>
-            <ContextMenu.ItemIcon ios={{ name: 'trash' }} />
+          <ContextMenu.Item key="delete" destructive onSelect={() => onDelete(lead)}>
+            <ContextMenu.ItemTitle>Descartar</ContextMenu.ItemTitle>
           </ContextMenu.Item>
         )}
       </ContextMenu.Content>
     </ContextMenu.Root>
   );
-
-  if (Platform.OS === 'web') {
-    return React.createElement(
-      'div',
-      {
-        draggable: true,
-        onDragStart: (e: any) => {
-          if (e?.dataTransfer) {
-            e.dataTransfer.setData('text/plain', lead.id);
-            e.dataTransfer.setData(
-              'application/json',
-              JSON.stringify({ leadId: lead.id, currentStage: lead.stage })
-            );
-            e.dataTransfer.effectAllowed = 'move';
-          }
-          onDragStart?.(lead.id);
-        },
-        onDragEnd: () => {
-          onDragEnd?.();
-        },
-        'data-testid': `draggable-lead-${lead.id}`,
-        style: {
-          cursor: isDragging ? 'grabbing' : 'grab',
-          userSelect: 'none',
-          WebkitUserDrag: 'element',
-          marginBottom: 12,
-          transition: 'transform 0.12s ease, opacity 0.12s ease',
-          opacity: isDragging ? 0.35 : 1,
-          transform: isDragging ? 'scale(0.97)' : 'scale(1)',
-        },
-      },
-      wrappedWithContextMenu
-    );
-  }
-
-  return wrappedWithContextMenu;
 }
 
 const styles = StyleSheet.create({
-  cardContainer: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 22,
-    padding: 16,
+  card: {
+    backgroundColor: Colors.surface,
+    borderRadius: Radii.lg,
     borderWidth: 1,
-    borderColor: '#F1F5F9',
-    marginBottom: 12,
-    ...Platform.select({
-      web: {
-        boxShadow: '0 4px 20px -2px rgba(15, 23, 42, 0.06), 0 2px 6px -1px rgba(15, 23, 42, 0.03)',
-      },
-      default: {
-        shadowColor: '#0F172A',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.06,
-        shadowRadius: 10,
-        elevation: 3,
-      },
-    }),
+    borderColor: Colors.border,
+    marginBottom: Spacing.sm,
+    overflow: 'hidden',
   },
-  kanbanContainer: {
-    width: '100%',
+  cardDragging: {
+    opacity: 0.72,
+    borderColor: Colors.primary,
   },
-  cardContainerDragging: {
-    opacity: 0.35,
-    borderColor: '#F97316',
-    borderStyle: 'dashed',
-    borderWidth: 1.5,
-    transform: [{ scale: 0.98 }],
+  body: {
+    padding: Spacing.md,
+    gap: Spacing.xs,
   },
-  topHeaderRow: {
+  topRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    gap: Spacing.sm,
   },
-  projectTypePill: {
-    backgroundColor: '#DCFCE7', // Suave verde menta
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 9999,
-  },
-  projectTypePillText: {
-    fontSize: 11.5,
-    fontWeight: '800',
-    color: '#047857',
-    letterSpacing: 0.4,
-    textTransform: 'uppercase',
-  },
-  topHeaderRight: {
+  topRight: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 4,
   },
-  timeLabelText: {
-    fontSize: 13.5,
-    color: '#64748B',
-    fontWeight: '500',
+  timeText: {
+    ...Typography.caption,
+    color: Colors.textMuted,
+    fontSize: 11,
   },
-  moreOptionsBtn: {
-    padding: 4,
+  moreBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: Radii.sm,
+    alignItems: 'center',
     justifyContent: 'center',
-    alignItems: 'center',
   },
-  clientIdentityRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginBottom: 12,
+  contentTouch: {
+    gap: 2,
   },
-  avatarCircle: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#FFEDD5', // Durazno cálido
-    justifyContent: 'center',
-    alignItems: 'center',
+  title: {
+    ...Typography.bodyBold,
+    color: Colors.text,
+    marginTop: Spacing.xs,
   },
-  avatarInitials: {
-    fontSize: 18,
+  meta: {
+    ...Typography.caption,
+    color: Colors.textMuted,
+  },
+  budget: {
+    ...Typography.caption,
+    color: Colors.successDark,
     fontWeight: '700',
-    color: '#EA580C', // Naranja vibrante
+    marginTop: 2,
   },
-  clientInfoBlock: {
-    flex: 1,
+  footer: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    marginTop: Spacing.xs,
+  },
+  assignee: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    flexShrink: 1,
+  },
+  avatar: {
+    width: 24,
+    height: 24,
+    borderRadius: Radii.full,
+    backgroundColor: Colors.primarySubtle,
+    alignItems: 'center',
     justifyContent: 'center',
   },
-  clientName: {
-    fontSize: 18,
+  avatarText: {
+    fontSize: 10,
     fontWeight: '700',
-    color: '#0F172A', // Slate 900
-    letterSpacing: -0.2,
-    lineHeight: 22,
-    marginBottom: 2,
+    color: Colors.primaryHover,
   },
-  addressRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  assigneeName: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    flexShrink: 1,
   },
-  locationPinIcon: {
-    marginRight: 4,
-  },
-  addressText: {
-    fontSize: 13,
-    color: '#64748B',
-    flex: 1,
-  },
-  metaPillsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 10,
-    flexWrap: 'wrap',
-  },
-  budgetPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#DCFCE7',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 10,
-  },
-  budgetPillText: {
-    fontSize: 14.5,
-    fontWeight: '700',
-    color: '#047857',
-  },
-  pillDivider: {
-    width: 1,
-    height: 18,
-    backgroundColor: '#CBD5E1',
-    marginHorizontal: 2,
-  },
-  datePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#FFEDD5',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 10,
-  },
-  datePillText: {
-    fontSize: 13.5,
-    fontWeight: '600',
-    color: '#9A3412',
-  },
-  notesExcerpt: {
-    fontSize: 13.5,
-    lineHeight: 19,
-    color: '#334155',
-    marginBottom: 12,
-  },
-  actionToolbar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  tileBtn: {
-    flex: 1,
-    minWidth: 36,
-    height: 48,
-    borderRadius: 14,
-    borderWidth: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    position: 'relative',
-  },
-  tileBtnWhatsApp: {
-    backgroundColor: '#ECFDF5',
-    borderColor: '#D1FAE5',
-  },
-  tileBtnDefault: {
-    backgroundColor: '#FFFFFF',
-    borderColor: '#E2E8F0',
-  },
-  tileBtnDesign: {
-    backgroundColor: '#FFF7ED',
-    borderColor: '#FED7AA',
-  },
-  tileBtnDesignActive: {
-    backgroundColor: '#EFF6FF',
-    borderColor: '#BFDBFE',
-  },
-  tileBtnDelete: {
-    borderColor: '#FEE2E2',
-    backgroundColor: '#FEF2F2',
-  },
-  designActiveDot: {
-    position: 'absolute',
-    top: 6,
-    right: 6,
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: '#2563EB',
-  },
-  cameraBadge: {
-    position: 'absolute',
-    top: -5,
-    right: -4,
-    backgroundColor: '#EA580C',
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 4,
-  },
-  cameraBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 10.5,
-    fontWeight: '700',
-    lineHeight: 12,
+  photosText: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
   },
 });

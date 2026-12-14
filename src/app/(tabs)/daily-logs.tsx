@@ -1,15 +1,7 @@
 // src/app/(tabs)/daily-logs.tsx
 // Tab 4: Bitácora Diaria de Obra (Daily Logs) con Fotos y Privacidad.
-import React, { useEffect, useMemo, useState } from 'react';
-import {
-  View,
-  Text,
-  ScrollView,
-  TouchableOpacity,
-  StyleSheet,
-  Modal,
-  ActivityIndicator,
-} from 'react-native';
+import React from 'react';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Modal, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography, Shadows } from '@/theme/tokens';
 import { Card } from '@/components/ui/Card';
@@ -17,11 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { SelectChip } from '@/components/ui/SelectChip';
 import { AuthenticatedImage } from '@/components/ui/AuthenticatedImage';
-import { useDailyLogStore, type DailyLogEntry, type WeatherType } from '@/stores/daily-log-store';
-import { useProjectStore } from '@/stores/project-store';
-import { useAuthStore } from '@/stores/auth-store';
-import { captureOrPickPhoto } from '@/lib/image-utils';
-import { buildProjectSelector } from '@/lib/project-selector';
+import { useDailyLogsScreen, type WeatherType } from '@/features/daily-logs';
 
 const WEATHER_OPTIONS = [
   { value: 'sunny', label: 'Soleado' },
@@ -29,172 +17,8 @@ const WEATHER_OPTIONS = [
   { value: 'cloudy', label: 'Nublado' },
 ];
 
-interface PendingPhoto {
-  id: string;
-  uri: string;
-  caption: string;
-}
-
 export default function DailyLogsScreen() {
-  const {
-    logs,
-    isLoading,
-    isSaving,
-    error,
-    fetchDailyLogs,
-    createLogRemote,
-    updateLogRemote,
-    setLogVisibilityRemote,
-    deleteLogRemote,
-  } = useDailyLogStore();
-  const { activeProjectId, projects, isLoading: projectsLoading, error: projectsError, setActiveProjectId, fetchProjects } = useProjectStore();
-  const user = useAuthStore((s) => s.user);
-  const activeTenant = useAuthStore((s) => s.activeTenant);
-  const hasPermission = useAuthStore((s) => s.hasPermission);
-  const canViewProjects = hasPermission('projects.view');
-  const canViewDailyLogs = hasPermission('dailylogs.view');
-  const canCreate = canViewDailyLogs;
-  const canDelete = hasPermission('dailylogs.manage');
-
-  const activeProject = projects.find((p) => p.id === activeProjectId);
-  const [projectSearch, setProjectSearch] = useState('');
-  const [projectDropdownVisible, setProjectDropdownVisible] = useState(false);
-  const dropdownProjects = useMemo(() => buildProjectSelector(projects, projectSearch).dropdown, [projects, projectSearch]);
-
-  const [formVisible, setFormVisible] = useState(false);
-  const [editingLog, setEditingLog] = useState<DailyLogEntry | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<DailyLogEntry | null>(null);
-  const [selectedPhoto, setSelectedPhoto] = useState<string | null>(null);
-
-  // Estados del Formulario
-  const [weather, setWeather] = useState<WeatherType>('sunny');
-  const [officials, setOfficials] = useState('3');
-  const [helpers, setHelpers] = useState('2');
-  const [downtimeHours, setDowntimeHours] = useState('0');
-  const [downtimeReason, setDowntimeReason] = useState('');
-  const [notes, setNotes] = useState('');
-  const [visibleToClient, setVisibleToClient] = useState(true);
-  const [pendingPhotos, setPendingPhotos] = useState<PendingPhoto[]>([]);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [isCapturing, setIsCapturing] = useState(false);
-
-  useEffect(() => {
-    if (canViewProjects) {
-      void fetchProjects();
-    }
-  }, [canViewProjects, fetchProjects]);
-
-  useEffect(() => {
-    if (!activeProjectId || !canViewDailyLogs) return;
-    void fetchDailyLogs(activeProjectId);
-  }, [activeProjectId, canViewDailyLogs, fetchDailyLogs]);
-
-  const resetForm = () => {
-    setWeather('sunny');
-    setOfficials('3');
-    setHelpers('2');
-    setDowntimeHours('0');
-    setDowntimeReason('');
-    setNotes('');
-    setVisibleToClient(true);
-    setPendingPhotos([]);
-    setFormError(null);
-  };
-
-  const openCreateForm = () => {
-    setEditingLog(null);
-    resetForm();
-    setFormVisible(true);
-  };
-
-  const openEditForm = (log: DailyLogEntry) => {
-    setEditingLog(log);
-    setWeather(log.weather);
-    setOfficials(String(log.officials_count));
-    setHelpers(String(log.helpers_count));
-    setDowntimeHours(String(log.downtime_hours));
-    setDowntimeReason(log.downtime_reason);
-    setNotes(log.notes);
-    setVisibleToClient(log.visible_to_client);
-    setPendingPhotos([]);
-    setFormError(null);
-    setFormVisible(true);
-  };
-
-  const closeForm = () => {
-    setFormVisible(false);
-    setEditingLog(null);
-    resetForm();
-  };
-
-  const handleAddPhoto = async (source: 'camera' | 'library') => {
-    setIsCapturing(true);
-    const uri = await captureOrPickPhoto({ source, maxDimension: 1200, quality: 0.7 });
-    setIsCapturing(false);
-    if (uri) {
-      setPendingPhotos((prev) => [
-        ...prev,
-        { id: `photo_${Date.now()}_${prev.length}`, uri, caption: 'Foto de avance diario' },
-      ]);
-    }
-  };
-
-  const handleSaveLog = async () => {
-    if (!notes.trim()) {
-      setFormError('Describe las actividades y avances de la jornada antes de guardar.');
-      return;
-    }
-    if (!activeProjectId) {
-      setFormError('Selecciona una obra activa para registrar la bitácora.');
-      return;
-    }
-
-    const offCount = parseInt(officials, 10) || 0;
-    const helpCount = parseInt(helpers, 10) || 0;
-    const downtime = parseFloat(downtimeHours) || 0;
-    const input = {
-      date: new Date().toISOString().split('T')[0],
-      weather,
-      officialsCount: offCount,
-      helpersCount: helpCount,
-      downtimeHours: weather === 'rainy' ? downtime : 0,
-      downtimeReason: weather === 'rainy' ? downtimeReason.trim() : '',
-      notes: notes.trim(),
-      visibleToClient,
-      authorName: user?.name || 'Usuario',
-      authorRole: activeTenant?.role || 'Miembro',
-    };
-
-    setFormError(null);
-    try {
-      if (editingLog) {
-        await updateLogRemote(activeProjectId, editingLog.id, { ...input, date: editingLog.date }, pendingPhotos);
-      } else {
-        await createLogRemote(activeProjectId, input, pendingPhotos);
-      }
-      closeForm();
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'No se pudo guardar la bitácora.');
-    }
-  };
-
-  const handleConfirmDelete = async () => {
-    if (!deleteTarget || !activeProjectId) return;
-    try {
-      await deleteLogRemote(activeProjectId, deleteTarget.id);
-      setDeleteTarget(null);
-    } catch {
-      // El store ya expone el mensaje de error en el banner superior.
-      setDeleteTarget(null);
-    }
-  };
-
-  const handleRefresh = () => {
-    if (activeProjectId) void fetchDailyLogs(activeProjectId);
-  };
-
-  const isEditing = Boolean(editingLog);
-
+  const { logs, isLoading, isSaving, error, activeProjectId, activeProject, projectsLoading, projectsError, setActiveProjectId, fetchProjects, setLogVisibilityRemote, canViewDailyLogs, canCreate, canDelete, projectSearch, setProjectSearch, projectDropdownVisible, setProjectDropdownVisible, dropdownProjects, formVisible, editingLog, isEditing, deleteTarget, setDeleteTarget, selectedPhoto, setSelectedPhoto, weather, setWeather, officials, setOfficials, helpers, setHelpers, downtimeHours, setDowntimeHours, downtimeReason, setDowntimeReason, notes, setNotes, visibleToClient, setVisibleToClient, pendingPhotos, setPendingPhotos, formError, isCapturing, openCreateForm, openEditForm, closeForm, handleAddPhoto, handleSaveLog, handleConfirmDelete, handleRefresh } = useDailyLogsScreen();
   return (
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" onScrollBeginDrag={() => setProjectDropdownVisible(false)}>

@@ -1,6 +1,6 @@
 // src/components/auth/AcceptInvitationView.tsx
 // Vista pública para aceptar invitaciones por token (/invitaciones y /invitaciones/[token]) vía POST /invitations/accept.
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -16,14 +16,33 @@ import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { Toast } from '@/components/ui/Toast';
+import {
+  UserProfileFields,
+  type UserProfileFormValues,
+} from '@/components/users/UserProfileFields';
+import { useLocationCatalogs } from '@/hooks/use-location-catalogs';
 import { ApiError } from '@/lib/api-client';
 import { authApi, type AcceptedExistingTenantResponse } from '@/lib/auth-api';
 import { useAuthStore } from '@/stores/auth-store';
 import { Colors, Radii, Shadows, Spacing, Typography } from '@/theme/tokens';
 
-type AccountMode = 'new' | 'existing';
+const EMPTY_INVITATION_FORM: UserProfileFormValues = {
+  primerNombre: '',
+  segundoNombre: '',
+  primerApellido: '',
+  segundoApellido: '',
+  tipoDocumento: 'CC',
+  numeroDocumento: '',
+  telefono: '',
+  razonSocial: '',
+  matriculaProfesional: '',
+  especialidad: '',
+  departamentoId: '',
+  ciudadId: '',
+  direccion: '',
+  firmaUrl: '',
+};
 
 export interface AcceptInvitationViewProps {
   initialToken?: string;
@@ -59,156 +78,77 @@ export function AcceptInvitationView({
   );
 
   const [tokenInput, setTokenInput] = useState(normalizedInitialToken);
-  const mode: AccountMode = 'new';
-  const [primerNombre, setPrimerNombre] = useState('');
-  const [segundoNombre, setSegundoNombre] = useState('');
-  const [primerApellido, setPrimerApellido] = useState('');
-  const [segundoApellido, setSegundoApellido] = useState('');
-  const [tipoDocumento, setTipoDocumento] = useState('CC');
-  const [numeroDocumento, setNumeroDocumento] = useState('');
-  const [telefono, setTelefono] = useState('');
-  const [razonSocial, setRazonSocial] = useState('');
-  const [matriculaProfesional, setMatriculaProfesional] = useState('');
-  const [especialidad, setEspecialidad] = useState('');
-  const [departamentoId, setDepartamentoId] = useState('');
-  const [ciudadId, setCiudadId] = useState('');
-  const [direccion, setDireccion] = useState('');
-  const [firmaUrl, setFirmaUrl] = useState('');
+  const [form, setForm] = useState<UserProfileFormValues>(EMPTY_INVITATION_FORM);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
-  const [documentTypes, setDocumentTypes] = useState<Array<{ value: string; label: string }>>([
-    { value: 'CC', label: 'Cédula de Ciudadanía (CC)' },
-    { value: 'CE', label: 'Cédula de Extranjería (CE)' },
-    { value: 'NIT', label: 'NIT' },
-    { value: 'PASAPORTE', label: 'Pasaporte' },
-    { value: 'TI', label: 'Tarjeta de Identidad (TI)' },
-  ]);
-  const [departments, setDepartments] = useState<Array<{ value: string; label: string }>>([]);
-  const [cities, setCities] = useState<Array<{ value: string; label: string }>>([]);
-  const [loadingCities, setLoadingCities] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    void authApi
-      .listPublicDocumentTypes()
-      .then((res) => {
-        if (!cancelled && res.length > 0) {
-          setDocumentTypes(res.map((dt) => ({ value: dt.code, label: `${dt.name} (${dt.code})` })));
-        }
-      })
-      .catch(() => {});
-    void authApi
-      .listPublicDepartments()
-      .then((res) => {
-        if (!cancelled) {
-          setDepartments(res.map((d) => ({ value: d.id, label: d.name })));
-        }
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    setCiudadId('');
-    if (!departamentoId) {
-      setCities([]);
-      return;
-    }
-    let cancelled = false;
-    setLoadingCities(true);
-    void authApi
-      .listPublicCities(departamentoId)
-      .then((res) => {
-        if (!cancelled) {
-          setCities(res.map((c) => ({ value: c.id, label: c.name })));
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setCities([]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingCities(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [departamentoId]);
+  const { documentTypes, departments, cities, loadingCities } = useLocationCatalogs({
+    departamentoId: form.departamentoId,
+  });
 
   const [loading, setLoading] = useState(false);
   const [switchingTenant, setSwitchingTenant] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [infoNotice, setInfoNotice] = useState<string | null>(null);
   const [acceptedTenant, setAcceptedTenant] = useState<AcceptedExistingTenantResponse | null>(null);
 
-  // Avisos flotantes (nunca embebidos en el formulario/scroll)
-  const noticeText = errorMsg ?? infoNotice;
-  const noticeType: 'success' | 'info' | 'warning' | 'danger' = errorMsg ? 'danger' : 'info';
-  const clearNotice = () => {
-    setErrorMsg(null);
-    setInfoNotice(null);
+  const handleFieldChange = <K extends keyof UserProfileFormValues>(
+    field: K,
+    value: string
+  ) => {
+    setForm((prev) => ({ ...prev, [field]: value }));
+    if (errorMsg) setErrorMsg(null);
   };
 
   const effectiveToken = extractInvitationToken(tokenInput);
 
   const handleSubmit = async () => {
     setErrorMsg(null);
-    setInfoNotice(null);
 
     if (!effectiveToken || effectiveToken.length > 200) {
       setErrorMsg('Ingresa o pega un enlace o código de invitación válido.');
       return;
     }
-
-    if (mode === 'new') {
-      if (primerNombre.trim().length < 2) {
-        setErrorMsg('Ingresa tu primer nombre (mínimo 2 caracteres).');
-        return;
-      }
-      if (primerApellido.trim().length < 2) {
-        setErrorMsg('Ingresa tu primer apellido (mínimo 2 caracteres).');
-        return;
-      }
-      if (numeroDocumento.trim().length < 4) {
-        setErrorMsg('Ingresa tu número de documento (mínimo 4 caracteres).');
-        return;
-      }
-      if (password.length < 12 || password.length > 128) {
-        setErrorMsg('La contraseña debe tener entre 12 y 128 caracteres.');
-        return;
-      }
-      if (password !== confirmPassword) {
-        setErrorMsg('Las contraseñas no coinciden.');
-        return;
-      }
+    if (form.primerNombre.trim().length < 2) {
+      setErrorMsg('Ingresa tu primer nombre (mínimo 2 caracteres).');
+      return;
+    }
+    if (form.primerApellido.trim().length < 2) {
+      setErrorMsg('Ingresa tu primer apellido (mínimo 2 caracteres).');
+      return;
+    }
+    if (form.numeroDocumento.trim().length < 4) {
+      setErrorMsg('Ingresa tu número de documento (mínimo 4 caracteres).');
+      return;
+    }
+    if (password.length < 12 || password.length > 128) {
+      setErrorMsg('La contraseña debe tener entre 12 y 128 caracteres.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setErrorMsg('Las contraseñas no coinciden.');
+      return;
     }
 
     setLoading(true);
     try {
       const result = await authApi.acceptInvitation({
         token: effectiveToken,
-        ...(mode === 'new'
-          ? {
-              primerNombre: primerNombre.trim(),
-              segundoNombre: segundoNombre.trim() || null,
-              primerApellido: primerApellido.trim(),
-              segundoApellido: segundoApellido.trim() || null,
-              tipoDocumento,
-              numeroDocumento: numeroDocumento.trim(),
-              telefono: telefono.trim() || null,
-              razonSocial: razonSocial.trim() || null,
-              matriculaProfesional: matriculaProfesional.trim() || null,
-              especialidad: especialidad.trim() || null,
-              departamentoId: departamentoId || null,
-              ciudadId: ciudadId || null,
-              direccion: direccion.trim() || null,
-              firmaUrl: firmaUrl.trim() || null,
-              password,
-            }
-          : {}),
+        primerNombre: form.primerNombre.trim(),
+        segundoNombre: form.segundoNombre.trim() || null,
+        primerApellido: form.primerApellido.trim(),
+        segundoApellido: form.segundoApellido.trim() || null,
+        tipoDocumento: form.tipoDocumento,
+        numeroDocumento: form.numeroDocumento.trim(),
+        telefono: form.telefono.trim() || null,
+        razonSocial: form.razonSocial.trim() || null,
+        matriculaProfesional: form.matriculaProfesional.trim() || null,
+        especialidad: form.especialidad.trim() || null,
+        departamentoId: form.departamentoId || null,
+        ciudadId: form.ciudadId || null,
+        direccion: form.direccion.trim() || null,
+        firmaUrl: form.firmaUrl.trim() || null,
+        password,
       });
 
       if (result.status === 'created') {
@@ -250,7 +190,7 @@ export function AcceptInvitationView({
       await switchTenant(acceptedTenant.tenantId);
       router.replace('/(tabs)');
     } catch {
-      setErrorMsg('No se pudo cambiar automáticamente a la empresa. Intenta desde el selector.');
+      setErrorMsg('Invitación aceptada, pero no se pudo cambiar automáticamente de empresa.');
     } finally {
       setSwitchingTenant(false);
     }
@@ -258,14 +198,13 @@ export function AcceptInvitationView({
 
   return (
     <SafeAreaView style={styles.safeRoot} edges={['top', 'bottom']} testID={testID}>
-      {/* Avisos flotantes (superior, centrados) */}
       <Toast
-        visible={!!noticeText}
-        message={noticeText ?? ''}
-        type={noticeType}
+        visible={!!errorMsg}
+        message={errorMsg ?? ''}
+        type="danger"
         duration={4200}
         topOffset={Spacing.sm}
-        onDismiss={clearNotice}
+        onDismiss={() => setErrorMsg(null)}
         testID={`${testID}-notice`}
       />
 
@@ -306,7 +245,7 @@ export function AcceptInvitationView({
               </View>
               <Text style={styles.title}>Aceptar Invitación</Text>
               <Text style={styles.subtitle}>
-                Vincula tu cuenta a la empresa constructora que te invitó a colaborar en ObraFlow.
+                Completa tus datos para unirte a la empresa constructora que te invitó en ObraFlow.
               </Text>
             </View>
 
@@ -383,256 +322,75 @@ export function AcceptInvitationView({
                   />
                 )}
 
-                {mode === 'new' ? (
-                  <View style={styles.sectionsWrap}>
-                    <View style={styles.sectionBlock}>
-                      <Text style={styles.sectionTitle}>Datos personales</Text>
-                      <View style={[styles.gridRow, isWide && styles.gridRowWide]}>
-                        <View style={styles.gridCol}>
-                          <Input
-                            label="Primer nombre"
-                            required
-                            value={primerNombre}
-                            onChangeText={(text) => {
-                              setPrimerNombre(text);
-                              if (errorMsg) setErrorMsg(null);
-                            }}
-                            placeholder="Ej. Carlos"
-                            autoCapitalize="words"
-                            leftAccessory={
-                              <Ionicons name="person-outline" size={18} color={Colors.textMuted} />
-                            }
-                            testID={`${testID}-name-input`}
-                          />
-                        </View>
-                        <View style={styles.gridCol}>
-                          <Input
-                            label="Segundo nombre"
-                            value={segundoNombre}
-                            onChangeText={setSegundoNombre}
-                            placeholder="Opcional"
-                            autoCapitalize="words"
-                          />
-                        </View>
-                      </View>
+                <UserProfileFields
+                  values={form}
+                  onChange={handleFieldChange}
+                  documentTypes={documentTypes}
+                  departments={departments}
+                  cities={cities}
+                  loadingCities={loadingCities}
+                  isWideOverride={isWide}
+                  testIDPrefix={testID}
+                />
 
-                      <View style={[styles.gridRow, isWide && styles.gridRowWide]}>
-                        <View style={styles.gridCol}>
-                          <Input
-                            label="Primer apellido"
-                            required
-                            value={primerApellido}
-                            onChangeText={(text) => {
-                              setPrimerApellido(text);
-                              if (errorMsg) setErrorMsg(null);
-                            }}
-                            placeholder="Ej. Mendoza"
-                            autoCapitalize="words"
-                          />
-                        </View>
-                        <View style={styles.gridCol}>
-                          <Input
-                            label="Segundo apellido"
-                            value={segundoApellido}
-                            onChangeText={setSegundoApellido}
-                            placeholder="Opcional"
-                            autoCapitalize="words"
-                          />
-                        </View>
-                      </View>
+                <View style={styles.sectionBlock}>
+                  <Text style={styles.sectionTitle}>Seguridad</Text>
+                  <View style={[styles.gridRow, isWide && styles.gridRowWide]}>
+                    <View style={styles.gridCol}>
+                      <Input
+                        label="Crea tu contraseña"
+                        required
+                        value={password}
+                        onChangeText={(text) => {
+                          setPassword(text);
+                          if (errorMsg) setErrorMsg(null);
+                        }}
+                        placeholder="Mínimo 12 caracteres"
+                        secureTextEntry={!showPassword}
+                        autoCapitalize="none"
+                        helper="Entre 12 y 128 caracteres."
+                        leftAccessory={
+                          <Ionicons name="lock-closed-outline" size={18} color={Colors.textMuted} />
+                        }
+                        rightAccessory={
+                          <TouchableOpacity
+                            onPress={() => setShowPassword((prev) => !prev)}
+                            style={styles.eyeBtn}
+                            accessibilityRole="button"
+                            accessibilityLabel={
+                              showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'
+                            }
+                            testID={`${testID}-toggle-password-btn`}
+                          >
+                            <Ionicons
+                              name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                              size={20}
+                              color={Colors.textMuted}
+                            />
+                          </TouchableOpacity>
+                        }
+                        testID={`${testID}-password-input`}
+                      />
                     </View>
-
-                    <View style={[styles.sectionBlock, { zIndex: 40 }]}>
-                      <Text style={styles.sectionTitle}>Identificación y contacto</Text>
-                      <View style={[styles.gridRow, isWide && styles.gridRowWide, { zIndex: 40 }]}>
-                        <View style={[styles.gridCol, { zIndex: 40 }]}>
-                          <SearchableSelect
-                            label="Tipo de documento"
-                            options={documentTypes}
-                            value={tipoDocumento}
-                            placeholder="Selecciona tipo de documento"
-                            onChange={setTipoDocumento}
-                            testID={`${testID}-doc-type`}
-                          />
-                        </View>
-                        <View style={styles.gridCol}>
-                          <Input
-                            label="Número de documento"
-                            required
-                            value={numeroDocumento}
-                            onChangeText={(text) => {
-                              setNumeroDocumento(text);
-                              if (errorMsg) setErrorMsg(null);
-                            }}
-                            placeholder="10203040"
-                          />
-                        </View>
-                      </View>
-
-                      <View style={[styles.gridRow, isWide && styles.gridRowWide]}>
-                        <View style={styles.gridCol}>
-                          <Input
-                            label="Teléfono / Celular"
-                            value={telefono}
-                            onChangeText={setTelefono}
-                            placeholder="3001234567"
-                            keyboardType="phone-pad"
-                          />
-                        </View>
-                        <View style={styles.gridCol}>
-                          <Input
-                            label="Razón social"
-                            value={razonSocial}
-                            onChangeText={setRazonSocial}
-                            placeholder="Opcional"
-                          />
-                        </View>
-                      </View>
-                    </View>
-
-                    <View style={[styles.sectionBlock, { zIndex: 20 }]}>
-                      <Text style={styles.sectionTitle}>Información profesional y ubicación</Text>
-                      <View style={[styles.gridRow, isWide && styles.gridRowWide]}>
-                        <View style={styles.gridCol}>
-                          <Input
-                            label="Matrícula profesional"
-                            value={matriculaProfesional}
-                            onChangeText={setMatriculaProfesional}
-                            placeholder="Opcional"
-                          />
-                        </View>
-                        <View style={styles.gridCol}>
-                          <Input
-                            label="Especialidad"
-                            value={especialidad}
-                            onChangeText={setEspecialidad}
-                            placeholder="Ej. Residente de obra"
-                          />
-                        </View>
-                      </View>
-
-                      <View style={[styles.gridRow, isWide && styles.gridRowWide, { zIndex: 20 }]}>
-                        <View style={[styles.gridCol, { zIndex: 25 }]}>
-                          <SearchableSelect
-                            label="Departamento"
-                            options={departments}
-                            value={departamentoId}
-                            placeholder="Selecciona departamento"
-                            onChange={(val) => {
-                              setDepartamentoId(val);
-                              setCiudadId('');
-                            }}
-                            testID={`${testID}-department`}
-                          />
-                        </View>
-                        <View style={[styles.gridCol, { zIndex: 20 }]}>
-                          <SearchableSelect
-                            label="Ciudad"
-                            options={cities}
-                            value={ciudadId}
-                            disabled={!departamentoId || loadingCities}
-                            placeholder={
-                              !departamentoId
-                                ? 'Selecciona primero un departamento'
-                                : loadingCities
-                                  ? 'Cargando ciudades...'
-                                  : 'Selecciona ciudad'
-                            }
-                            onChange={setCiudadId}
-                            testID={`${testID}-city`}
-                          />
-                        </View>
-                      </View>
-
-                      <View style={[styles.gridRow, isWide && styles.gridRowWide]}>
-                        <View style={styles.gridCol}>
-                          <Input
-                            label="Dirección"
-                            value={direccion}
-                            onChangeText={setDireccion}
-                            placeholder="Opcional"
-                          />
-                        </View>
-                        <View style={styles.gridCol}>
-                          <Input
-                            label="URL de firma"
-                            value={firmaUrl}
-                            onChangeText={setFirmaUrl}
-                            placeholder="https://..."
-                            autoCapitalize="none"
-                          />
-                        </View>
-                      </View>
-                    </View>
-
-                    <View style={styles.sectionBlock}>
-                      <Text style={styles.sectionTitle}>Seguridad</Text>
-                      <View style={[styles.gridRow, isWide && styles.gridRowWide]}>
-                        <View style={styles.gridCol}>
-                          <Input
-                            label="Crea tu contraseña"
-                            required
-                            value={password}
-                            onChangeText={(text) => {
-                              setPassword(text);
-                              if (errorMsg) setErrorMsg(null);
-                            }}
-                            placeholder="Mínimo 12 caracteres"
-                            secureTextEntry={!showPassword}
-                            autoCapitalize="none"
-                            helper="Entre 12 y 128 caracteres."
-                            leftAccessory={
-                              <Ionicons name="lock-closed-outline" size={18} color={Colors.textMuted} />
-                            }
-                            rightAccessory={
-                              <TouchableOpacity
-                                onPress={() => setShowPassword((prev) => !prev)}
-                                style={styles.eyeBtn}
-                                accessibilityRole="button"
-                                accessibilityLabel={
-                                  showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'
-                                }
-                                testID={`${testID}-toggle-password-btn`}
-                              >
-                                <Ionicons
-                                  name={showPassword ? 'eye-off-outline' : 'eye-outline'}
-                                  size={20}
-                                  color={Colors.textMuted}
-                                />
-                              </TouchableOpacity>
-                            }
-                            testID={`${testID}-password-input`}
-                          />
-                        </View>
-                        <View style={styles.gridCol}>
-                          <Input
-                            label="Confirmar contraseña"
-                            required
-                            value={confirmPassword}
-                            onChangeText={(text) => {
-                              setConfirmPassword(text);
-                              if (errorMsg) setErrorMsg(null);
-                            }}
-                            placeholder="Repite la contraseña"
-                            secureTextEntry={!showPassword}
-                            autoCapitalize="none"
-                          />
-                        </View>
-                      </View>
+                    <View style={styles.gridCol}>
+                      <Input
+                        label="Confirmar contraseña"
+                        required
+                        value={confirmPassword}
+                        onChangeText={(text) => {
+                          setConfirmPassword(text);
+                          if (errorMsg) setErrorMsg(null);
+                        }}
+                        placeholder="Repite la contraseña"
+                        secureTextEntry={!showPassword}
+                        autoCapitalize="none"
+                      />
                     </View>
                   </View>
-                ) : (
-                  <View style={styles.existingHintBox}>
-                    <Ionicons name="shield-checkmark-outline" size={18} color={Colors.infoHover} />
-                    <Text style={styles.existingHintText}>
-                      Vincularemos la invitación a tu usuario existente sin pedir una nueva
-                      contraseña.
-                    </Text>
-                  </View>
-                )}
+                </View>
 
                 <Button
-                  label={mode === 'new' ? 'Crear Cuenta y Unirme' : 'Aceptar Invitación'}
+                  label="Crear Cuenta y Unirme"
                   variant="primary"
                   size="lg"
                   loading={loading}
@@ -714,32 +472,6 @@ const styles = StyleSheet.create({
   cardWide: {
     maxWidth: 760,
   },
-  sectionsWrap: {
-    gap: Spacing.lg,
-  },
-  sectionBlock: {
-    gap: Spacing.sm,
-    paddingTop: Spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
-  },
-  sectionTitle: {
-    ...Typography.bodyBold,
-    color: Colors.secondary,
-    fontSize: 13.5,
-  },
-  gridRow: {
-    flexDirection: 'column',
-    gap: Spacing.sm,
-  },
-  gridRowWide: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: Spacing.md,
-  },
-  gridCol: {
-    flex: 1,
-  },
   headerBlock: {
     alignItems: 'center',
     marginBottom: Spacing.lg,
@@ -766,7 +498,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   formBody: {
-    gap: Spacing.xs,
+    gap: Spacing.md,
   },
   detectedTokenBox: {
     flexDirection: 'row',
@@ -777,7 +509,6 @@ const styles = StyleSheet.create({
     borderColor: '#A7F3D0',
     borderRadius: Radii.md,
     padding: Spacing.md,
-    marginBottom: Spacing.sm,
   },
   detectedTokenTexts: {
     flex: 1,
@@ -792,66 +523,34 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.successDark,
   },
-  modeLabel: {
+  sectionBlock: {
+    gap: Spacing.sm,
+    paddingTop: Spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
+  sectionTitle: {
     ...Typography.bodyBold,
-    fontSize: 13,
     color: Colors.secondary,
-    marginBottom: Spacing.xs,
+    fontSize: 13.5,
   },
-  modeBar: {
+  gridRow: {
+    flexDirection: 'column',
+    gap: Spacing.sm,
+  },
+  gridRowWide: {
     flexDirection: 'row',
-    backgroundColor: Colors.surfaceSubtle,
-    borderRadius: Radii.lg,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    padding: 4,
-    gap: 6,
-    marginBottom: Spacing.md,
+    alignItems: 'flex-start',
+    gap: Spacing.md,
   },
-  modeBtn: {
+  gridCol: {
     flex: 1,
-    minHeight: 48,
-    borderRadius: Radii.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: Spacing.sm,
-  },
-  modeBtnActive: {
-    backgroundColor: Colors.surface,
-    ...Shadows.card,
-  },
-  modeBtnText: {
-    ...Typography.caption,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-  },
-  modeBtnTextActive: {
-    color: Colors.primaryHover,
   },
   eyeBtn: {
     width: 44,
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  existingHintBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    backgroundColor: Colors.infoLight,
-    borderRadius: Radii.md,
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-    padding: Spacing.md,
-    marginBottom: Spacing.md,
-  },
-  existingHintText: {
-    ...Typography.caption,
-    color: Colors.infoHover,
-    flex: 1,
-    lineHeight: 18,
   },
   successBox: {
     backgroundColor: Colors.successLight,
