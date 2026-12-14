@@ -13,31 +13,13 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { YStack, XStack } from 'tamagui';
 import { useAuthStore } from '@/features/auth';
 import { ForgotPasswordModal } from '@/components/auth/ForgotPasswordModal';
+import { LoginBrandPanel } from '@/components/auth/LoginBrandPanel';
 import { LoginForm } from '@/components/auth/LoginForm';
 import { RegisterTenantModal } from '@/components/auth/RegisterTenantModal';
 import { Toast, type ToastType } from '@/components/ui/Toast';
 import { Colors, Radii, Shadows, Spacing } from '@/theme/tokens';
-
-const PLATFORM_HIGHLIGHTS = [
-  {
-    icon: 'calculator-outline' as const,
-    title: 'Presupuestos IVA y AIU',
-    desc: 'Control de costos directos, márgenes protegidos por rol y firma en pantalla.',
-  },
-  {
-    icon: 'cut-outline' as const,
-    title: 'Despiece y Enchape de Cantos',
-    desc: 'Captura rápida en mm o cm con cálculo automático de metros lineales.',
-  },
-  {
-    icon: 'camera-outline' as const,
-    title: 'Bitácora y Caja Menor en Obra',
-    desc: 'Soporte fotográfico obligatorio en terreno y portal transparente para el cliente.',
-  },
-];
 
 export default function LoginScreen() {
   const { width } = useWindowDimensions();
@@ -88,48 +70,9 @@ export default function LoginScreen() {
         <View style={[styles.shell, isDesktop && styles.shellDesktop]}>
           {/* Columna izquierda en Desktop / Cabecera compacta en Mobile & Tablet */}
           {isDesktop ? (
-            <YStack style={styles.desktopSidebar}>
-              <XStack style={styles.brandRow}>
-                <View style={styles.logoBadge}>
-                  <Ionicons name="construct" size={20} color={Colors.textInverse} />
-                </View>
-                <View>
-                  <Text style={styles.brandName}>ObraFlow</Text>
-                  <Text style={styles.brandTag}>Gestión de Obras & Presupuestos</Text>
-                </View>
-              </XStack>
-
-              <View style={styles.desktopHero}>
-                <View style={styles.accentRule} />
-                <Text style={styles.heroHeadline}>
-                  Control técnico y financiero de cada obra, desde el levantamiento hasta la entrega.
-                </Text>
-                <Text style={styles.heroSubcopy}>
-                  Ingresa con tu cuenta corporativa para acceder al tablero operativo de tu empresa.
-                </Text>
-
-                <View style={styles.highlightsList}>
-                  {PLATFORM_HIGHLIGHTS.map((item) => (
-                    <View key={item.title} style={styles.highlightItem}>
-                      <View style={styles.highlightIconBox}>
-                        <Ionicons name={item.icon} size={18} color={Colors.primary} />
-                      </View>
-                      <View style={styles.highlightTexts}>
-                        <Text style={styles.highlightTitle}>{item.title}</Text>
-                        <Text style={styles.highlightDesc}>{item.desc}</Text>
-                      </View>
-                    </View>
-                  ))}
-                </View>
-              </View>
-
-              <View style={styles.securityNote}>
-                <Ionicons name="shield-checkmark-outline" size={16} color={Colors.successBright} />
-                <Text style={styles.securityNoteText}>
-                  Sesión protegida con JWT rotativo y aislamiento por tenant
-                </Text>
-              </View>
-            </YStack>
+            <View style={styles.desktopPanelWrap}>
+              <LoginBrandPanel />
+            </View>
           ) : (
             <View style={[styles.mobileTopBar, isTablet && styles.tabletTopBar]}>
               <View style={[styles.mobileTopInner, isTablet && styles.tabletTopInner]}>
@@ -234,16 +177,10 @@ const styles = StyleSheet.create({
   shellDesktop: {
     flexDirection: 'row',
   },
-  desktopSidebar: {
-    width: '44%',
-    minWidth: 380,
-    maxWidth: 520,
-    backgroundColor: Colors.secondary,
-    justifyContent: 'space-between',
-    paddingVertical: Spacing.xxl,
-    paddingHorizontal: Spacing.xxl,
-    borderRightWidth: 1,
-    borderRightColor: Colors.secondaryLight,
+  desktopPanelWrap: {
+    width: '46%',
+    minWidth: 420,
+    maxWidth: 680,
   },
   mobileTopBar: {
     backgroundColor: Colors.secondary,
@@ -284,19 +221,6 @@ const styles = StyleSheet.create({
   mobileBrandTexts: {
     flex: 1,
   },
-  brandName: {
-    fontSize: 20,
-    fontWeight: '800',
-    lineHeight: 24,
-    color: Colors.textInverse,
-    letterSpacing: -0.4,
-  },
-  brandTag: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '500',
-    color: Colors.textLight,
-  },
   brandNameCompact: {
     fontSize: 18,
     fontWeight: '800',
@@ -324,77 +248,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     color: '#E2E8F0',
-  },
-  desktopHero: {
-    gap: Spacing.md,
-    marginVertical: Spacing.lg,
-  },
-  accentRule: {
-    width: 44,
-    height: 4,
-    borderRadius: Radii.full,
-    backgroundColor: Colors.primary,
-  },
-  heroHeadline: {
-    fontSize: 26,
-    fontWeight: '800',
-    lineHeight: 34,
-    letterSpacing: -0.5,
-    color: Colors.textInverse,
-  },
-  heroSubcopy: {
-    fontSize: 14,
-    lineHeight: 21,
-    color: '#CBD5E1',
-  },
-  highlightsList: {
-    gap: Spacing.md,
-    marginTop: Spacing.sm,
-  },
-  highlightItem: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: Spacing.md,
-    paddingTop: Spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: Colors.secondaryLight,
-  },
-  highlightIconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: Radii.md,
-    backgroundColor: 'rgba(249, 115, 22, 0.14)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  highlightTexts: {
-    flex: 1,
-    gap: 2,
-  },
-  highlightTitle: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: '700',
-    color: Colors.textInverse,
-  },
-  highlightDesc: {
-    fontSize: 12.5,
-    lineHeight: 18,
-    color: '#94A3B8',
-  },
-  securityNote: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    paddingTop: Spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: Colors.secondaryLight,
-  },
-  securityNoteText: {
-    fontSize: 12,
-    lineHeight: 17,
-    fontWeight: '600',
-    color: '#CBD5E1',
   },
   scrollArea: {
     flex: 1,
