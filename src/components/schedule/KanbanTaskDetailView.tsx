@@ -22,6 +22,57 @@ export interface KanbanTaskDetailViewProps {
   onSaveDescription: (html: string | null) => Promise<void>;
   assigneeOptions?: SearchableSelectOption[];
   onChangeAssignee?: (assigneeId: string | null) => Promise<void> | void;
+  /** Guarda el avance de una tarea o subtarea (solo se llama cuando no tiene subtareas). */
+  onChangeProgress?: (task: ProjectTask, progressPct: number) => Promise<void> | void;
+}
+
+const PROGRESS_STEP = 10;
+
+/** Control −/+ de avance con áreas táctiles de 48 dp. `testIdBase` identifica el control en pruebas. */
+function ProgressStepper({
+  testIdBase,
+  value,
+  disabled,
+  label,
+  onChange,
+}: {
+  testIdBase: string;
+  value: number;
+  disabled: boolean;
+  label?: string;
+  onChange: (next: number) => void;
+}) {
+  const current = Math.max(0, Math.min(100, Math.round(value)));
+  const canDecrease = !disabled && current > 0;
+  const canIncrease = !disabled && current < 100;
+  return (
+    <View style={styles.stepper} testID={testIdBase}>
+      {label ? <Text style={styles.stepperLabel}>{label}</Text> : <View style={styles.stepperSpacer} />}
+      <TouchableOpacity
+        testID={`${testIdBase}-dec`}
+        accessibilityRole="button"
+        accessibilityLabel="Reducir avance"
+        accessibilityState={{ disabled: !canDecrease }}
+        disabled={!canDecrease}
+        onPress={() => onChange(Math.max(0, current - PROGRESS_STEP))}
+        style={[styles.stepperBtn, !canDecrease && styles.disabled]}
+      >
+        <Ionicons name="remove" size={20} color={Colors.text} />
+      </TouchableOpacity>
+      <Text style={styles.stepperValue} accessibilityLiveRegion="polite">{current}%</Text>
+      <TouchableOpacity
+        testID={`${testIdBase}-inc`}
+        accessibilityRole="button"
+        accessibilityLabel="Aumentar avance"
+        accessibilityState={{ disabled: !canIncrease }}
+        disabled={!canIncrease}
+        onPress={() => onChange(Math.min(100, current + PROGRESS_STEP))}
+        style={[styles.stepperBtn, !canIncrease && styles.disabled]}
+      >
+        <Ionicons name="add" size={20} color={Colors.text} />
+      </TouchableOpacity>
+    </View>
+  );
 }
 
 const statusLabels: Record<TaskStatus, string> = {
@@ -79,7 +130,9 @@ function progressTone(status: TaskStatus) {
   return Colors.borderMedium;
 }
 
-export function KanbanTaskDetailView({ task, subtasks, canWrite, isSaving, onClose, onEdit, onDelete, onAddSubtask, onSelectSubtask, onBackToParent, onSaveDescription, assigneeOptions, onChangeAssignee }: KanbanTaskDetailViewProps) {
+export function KanbanTaskDetailView({ task, subtasks, canWrite, isSaving, onClose, onEdit, onDelete, onAddSubtask, onSelectSubtask, onBackToParent, onSaveDescription, assigneeOptions, onChangeAssignee, onChangeProgress }: KanbanTaskDetailViewProps) {
+  const hasChildren = subtasks.length > 0;
+  const canEditProgress = canWrite && Boolean(onChangeProgress) && !hasChildren;
   const assignee = task.assignee?.name ?? null;
   const savedHtml = task.description ?? '';
   // draft === null: sin cambios pendientes. Al guardar se vuelve a null tras confirmar el API.
@@ -114,6 +167,24 @@ export function KanbanTaskDetailView({ task, subtasks, canWrite, isSaving, onClo
       </View>
 
       <View style={styles.divider} />
+
+      <View style={styles.progressBlock} testID="schedule-kanban-detail-progress">
+        <FieldLabel
+          icon="stats-chart-outline"
+          label={hasChildren ? 'Avance (promedio de subtareas)' : 'Avance'}
+        />
+        {canEditProgress && onChangeProgress ? (
+          <ProgressStepper
+            testIdBase="schedule-kanban-detail-progress-stepper"
+            value={task.progressPct}
+            disabled={isSaving}
+            onChange={(next) => { void onChangeProgress(task, next); }}
+          />
+        ) : (
+          <Text style={styles.progressValue}>{Math.round(task.progressPct)}%</Text>
+        )}
+        <ProgressBar value={task.progressPct} tone={progressTone(task.status)} />
+      </View>
 
       <View style={styles.fieldRow}>
         <View style={styles.fieldHalf}>
@@ -238,6 +309,15 @@ export function KanbanTaskDetailView({ task, subtasks, canWrite, isSaving, onClo
                 </View>
               )}
             </View>
+            {canWrite && onChangeProgress ? (
+              <ProgressStepper
+                testIdBase={`schedule-kanban-subtask-progress-${child.id}`}
+                label="Avance"
+                value={child.progressPct}
+                disabled={isSaving}
+                onChange={(next) => { void onChangeProgress(child, next); }}
+              />
+            ) : null}
             <ProgressBar value={child.progressPct} tone={progressTone(child.status)} />
           </View>
         );
@@ -290,6 +370,13 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.5 },
   emptyText: { ...Typography.body, color: Colors.textSecondary },
   subtaskCard: { padding: Spacing.md, borderWidth: 1, borderColor: Colors.border, borderRadius: Radii.lg, backgroundColor: Colors.surface, gap: Spacing.sm },
+  progressBlock: { gap: Spacing.sm },
+  progressValue: { ...Typography.headline, color: Colors.primary },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  stepperLabel: { ...Typography.caption, color: Colors.textSecondary, fontWeight: '700', flex: 1 },
+  stepperSpacer: { flex: 1 },
+  stepperBtn: { width: 48, height: 48, borderRadius: Radii.md, borderWidth: 1, borderColor: Colors.borderMedium, backgroundColor: Colors.surfaceSubtle, alignItems: 'center', justifyContent: 'center' },
+  stepperValue: { ...Typography.bodyBold, color: Colors.primary, minWidth: 56, textAlign: 'center' },
   subtaskTop: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm, flexWrap: 'wrap' },
   subtaskBody: { flex: 1, minWidth: 140, gap: 4 },
   subtaskTitle: { ...Typography.bodyBold, color: Colors.text },
