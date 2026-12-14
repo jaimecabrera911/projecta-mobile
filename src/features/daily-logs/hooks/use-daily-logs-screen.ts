@@ -61,6 +61,7 @@ export function useDailyLogsScreen() {
   const [editingLog, setEditingLog] = useState<DailyLogEntry | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DailyLogEntry | null>(null);
   const [selectedPhoto, setSelectedPhoto] = useState<string | null>(null);
+  const [detailLog, setDetailLog] = useState<DailyLogEntry | null>(null);
 
   const [weather, setWeather] = useState<WeatherType>('sunny');
   const [officials, setOfficials] = useState('3');
@@ -220,6 +221,8 @@ export function useDailyLogsScreen() {
     setDeleteTarget,
     selectedPhoto,
     setSelectedPhoto,
+    detailLog,
+    setDetailLog,
     weather,
     setWeather,
     officials,

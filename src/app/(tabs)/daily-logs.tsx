@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { SelectChip } from '@/components/ui/SelectChip';
 import { AuthenticatedImage } from '@/components/ui/AuthenticatedImage';
-import { DailyLogsDataTable, useDailyLogsScreen, type WeatherType } from '@/features/daily-logs';
+import { DailyLogDetailModal, DailyLogsDataTable, useDailyLogsScreen, type WeatherType } from '@/features/daily-logs';
 
 const WEATHER_OPTIONS = [
   { value: 'sunny', label: 'Soleado' },
@@ -18,7 +18,7 @@ const WEATHER_OPTIONS = [
 ];
 
 export default function DailyLogsScreen() {
-  const { logs, isLoading, isSaving, error, activeProjectId, activeProject, projectsLoading, projectsError, setActiveProjectId, fetchProjects, setLogVisibilityRemote, canViewDailyLogs, canCreate, canDelete, projectSearch, setProjectSearch, projectDropdownVisible, setProjectDropdownVisible, dropdownProjects, formVisible, editingLog, isEditing, deleteTarget, setDeleteTarget, selectedPhoto, setSelectedPhoto, weather, setWeather, officials, setOfficials, helpers, setHelpers, downtimeHours, setDowntimeHours, downtimeReason, setDowntimeReason, notes, setNotes, visibleToClient, setVisibleToClient, pendingPhotos, setPendingPhotos, formError, isCapturing, openCreateForm, openEditForm, closeForm, handleAddPhoto, handleSaveLog, handleConfirmDelete, handleRefresh, page, setPage, limit, setLimit } = useDailyLogsScreen();
+  const { logs, isLoading, isSaving, error, activeProjectId, activeProject, projectsLoading, projectsError, setActiveProjectId, fetchProjects, setLogVisibilityRemote, canViewDailyLogs, canCreate, canDelete, projectSearch, setProjectSearch, projectDropdownVisible, setProjectDropdownVisible, dropdownProjects, formVisible, editingLog, isEditing, deleteTarget, setDeleteTarget, selectedPhoto, setSelectedPhoto, detailLog, setDetailLog, weather, setWeather, officials, setOfficials, helpers, setHelpers, downtimeHours, setDowntimeHours, downtimeReason, setDowntimeReason, notes, setNotes, visibleToClient, setVisibleToClient, pendingPhotos, setPendingPhotos, formError, isCapturing, openCreateForm, openEditForm, closeForm, handleAddPhoto, handleSaveLog, handleConfirmDelete, handleRefresh, page, setPage, limit, setLimit } = useDailyLogsScreen();
   return (
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" onScrollBeginDrag={() => setProjectDropdownVisible(false)}>
@@ -123,12 +123,33 @@ export default function DailyLogsScreen() {
             onToggleVisibility={(log) =>
               setLogVisibilityRemote(activeProjectId, log.id, !log.visible_to_client)
             }
+            onSelectLog={setDetailLog}
             onSelectPhoto={setSelectedPhoto}
             onEdit={openEditForm}
             onDelete={setDeleteTarget}
           />
         )}
       </ScrollView>
+
+      {/* Modal Detalle Completo de Bitácora */}
+      <DailyLogDetailModal
+        visible={Boolean(detailLog)}
+        log={detailLog}
+        canEdit={canCreate}
+        onClose={() => setDetailLog(null)}
+        onEdit={openEditForm}
+        onToggleVisibility={(log) => {
+          if (activeProjectId) {
+            void setLogVisibilityRemote(activeProjectId, log.id, !log.visible_to_client);
+            setDetailLog((prev) =>
+              prev && prev.id === log.id
+                ? { ...prev, visible_to_client: !prev.visible_to_client }
+                : prev
+            );
+          }
+        }}
+        onSelectPhoto={(url) => setSelectedPhoto(url)}
+      />
 
       {/* Modal Formulario: Nueva / Editar Bitácora */}
       <Modal

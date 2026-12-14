@@ -17,6 +17,7 @@ export interface DailyLogsDataTableProps {
   onPageChange: (nextPage: number) => void;
   onLimitChange: (nextLimit: number) => void;
   onToggleVisibility: (log: DailyLogEntry) => void;
+  onSelectLog: (log: DailyLogEntry) => void;
   onSelectPhoto: (url: string) => void;
   onEdit: (log: DailyLogEntry) => void;
   onDelete: (log: DailyLogEntry) => void;
@@ -31,6 +32,7 @@ export function DailyLogsDataTable({
   onPageChange,
   onLimitChange,
   onToggleVisibility,
+  onSelectLog,
   onSelectPhoto,
   onEdit,
   onDelete,
@@ -60,8 +62,10 @@ export function DailyLogsDataTable({
           </View>
 
           {pagedLogs.map((log, index) => (
-            <View
+            <TouchableOpacity
               key={log.id}
+              activeOpacity={0.8}
+              onPress={() => onSelectLog(log)}
               style={[styles.row, index % 2 === 1 && styles.rowAlt]}
               testID={`daily-log-card-${log.id}`}
             >
@@ -106,7 +110,10 @@ export function DailyLogsDataTable({
                     {log.photos.slice(0, 2).map((photo) => (
                       <TouchableOpacity
                         key={photo.id}
-                        onPress={() => onSelectPhoto(photo.url)}
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          onSelectPhoto(photo.url);
+                        }}
                         style={styles.photoThumbBtn}
                         testID={`daily-log-photo-${photo.id}`}
                       >
@@ -129,7 +136,10 @@ export function DailyLogsDataTable({
 
               <View style={styles.colVisibility}>
                 <TouchableOpacity
-                  onPress={() => onToggleVisibility(log)}
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    onToggleVisibility(log);
+                  }}
                   style={[
                     styles.visPill,
                     log.visible_to_client ? styles.visPublic : styles.visPrivate,
@@ -161,7 +171,10 @@ export function DailyLogsDataTable({
                 <View style={styles.colActions}>
                   {canCreate && (
                     <TouchableOpacity
-                      onPress={() => onEdit(log)}
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        onEdit(log);
+                      }}
                       style={styles.actionBtn}
                       testID={`daily-log-edit-${log.id}`}
                       accessibilityLabel="Editar entrada de bitácora"
@@ -171,7 +184,10 @@ export function DailyLogsDataTable({
                   )}
                   {canDelete && (
                     <TouchableOpacity
-                      onPress={() => onDelete(log)}
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        onDelete(log);
+                      }}
                       style={[styles.actionBtn, styles.actionBtnDanger]}
                       testID={`daily-log-delete-${log.id}`}
                       accessibilityLabel="Eliminar entrada de bitácora"
@@ -181,7 +197,7 @@ export function DailyLogsDataTable({
                   )}
                 </View>
               )}
-            </View>
+            </TouchableOpacity>
           ))}
         </View>
       </ScrollView>
