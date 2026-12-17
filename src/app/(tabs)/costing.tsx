@@ -1,5 +1,6 @@
 // src/app/(tabs)/costing.tsx
 // Tab 3: Control Financiero de Obras (Job Costing) y Órdenes de Cambio.
+import { useState } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -7,6 +8,8 @@ import { Input } from '@/components/ui/Input';
 import { SelectChip } from '@/components/ui/SelectChip';
 import { AuthenticatedImage } from '@/components/ui/AuthenticatedImage';
 import { CostingModals, useCostingScreen, type ExpenseCategory } from '@/features/costing';
+import { ProjectTeamModal } from '@/features/costing/components/ProjectTeamModal';
+import { useAuthStore } from '@/stores/auth-store';
 import { costingStyles as styles } from '@/features/costing/components/costing-styles';
 import { formatMoney } from '@/lib/budget-math';
 import { Colors, Radii, Shadows, Spacing, Typography } from '@/theme/tokens';
@@ -29,6 +32,8 @@ const isProtectedReceiptPath = (uri: string) =>
 
 export default function CostingScreen() {
   const costing = useCostingScreen();
+  const [teamVisible, setTeamVisible] = useState(false);
+  const canManageTeam = useAuthStore((st) => st.hasPermission('projects.manage'));
   const { router, projects, activeProjectId, setActiveProjectId, fetchProjects, activeProject, projectsLoading, projectsError, chapters, expenses, changeOrders, fetchProjectCosting, approveChangeOrderRemote, costingLoading, costingError, budgets, linkedBudgetIds, canViewCosting, canManageCosting, canViewMargins, selectedReceipt, setSelectedReceipt, projectSelectorVisible, projectSearch, setProjectSearch, collapsedChapterIds, setCollapsedChapterIds, createProjectVisible, setCreateProjectVisible, createChapterVisible, setCreateChapterVisible, selectedExpense, setSelectedExpense, editingExpense, setEditingExpense, expenseToDelete, setExpenseToDelete, editConcept, setEditConcept, editAmount, setEditAmount, editVendor, setEditVendor, editCategory, setEditCategory, editChapterId, setEditChapterId, editNotes, setEditNotes, editReceiptPhoto, isPickingEditReceipt, editExpenseError, deleteExpenseError, isSavingExpense, isDeletingExpense, newProjectName, setNewProjectName, newProjectAddress, setNewProjectAddress, newProjectClient, setNewProjectClient, newProjectBudgetId, setNewProjectBudgetId, newProjectInitialBudget, setNewProjectInitialBudget, createProjectError, isSavingProject, newChapterName, setNewChapterName, newChapterBaseCost, setNewChapterBaseCost, createChapterError, setCreateChapterError, isSavingChapter, openCreateProjectModal, handleCreateProject, handleCreateChapter, summary, chapterNameById, filteredProjects, openProjectSelector, closeProjectSelector, chapterOptions, openExpenseDetail, openExpenseEdit, handleReplaceEditReceipt, requestDeleteExpense, handleSaveExpenseEdit, handleConfirmDeleteExpense } = costing;
 
   const getStatusColor = (status: 'normal' | 'warning' | 'danger') => {
@@ -63,6 +68,19 @@ export default function CostingScreen() {
             </View>
             <Ionicons name="chevron-down" size={20} color={Colors.secondary} />
           </TouchableOpacity>
+
+          {canManageTeam && Boolean(activeProjectId) && (
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => setTeamVisible(true)}
+              style={styles.addProjectBtn}
+              testID="costing-team-btn"
+              accessibilityLabel="Asignar equipo de la obra"
+            >
+              <Ionicons name="people-outline" size={18} color={Colors.textInverse} />
+              <Text style={styles.addProjectBtnText}>Equipo</Text>
+            </TouchableOpacity>
+          )}
 
           {canManageCosting && (
             <TouchableOpacity
@@ -507,6 +525,12 @@ export default function CostingScreen() {
       </ScrollView>
 
       <CostingModals costing={costing} />
+      <ProjectTeamModal
+        visible={teamVisible}
+        projectId={activeProjectId || null}
+        projectName={activeProject?.name ?? ''}
+        onClose={() => setTeamVisible(false)}
+      />
     </View>
   );
 }
