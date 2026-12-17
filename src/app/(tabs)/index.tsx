@@ -18,8 +18,8 @@ import { KanbanCard } from '@/features/crm/components/KanbanCard';
 import { LeadsDataTable } from '@/features/crm/components/LeadsDataTable';
 import { LeadActionMenuModal } from '@/features/crm/components/LeadActionMenuModal';
 import { LeadDeleteConfirmModal } from '@/features/crm/components/LeadDeleteConfirmModal';
-import { CreateBudgetModal } from '@/components/budgets/CreateBudgetModal';
-import { CreateDesignProjectModal } from '@/components/designs/CreateDesignProjectModal';
+import { CreateBudgetModal } from '@/features/budgets/components/CreateBudgetModal';
+import { CreateDesignProjectModal } from '@/features/designs/components/CreateDesignProjectModal';
 import { useCrmScreen } from '@/features/crm';
 import { crmStyles as styles } from '@/features/crm/components/crm-styles';
 

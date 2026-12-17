@@ -38,6 +38,7 @@ export function useLocationCatalogs({
 
   useEffect(() => {
     if (!enabled || !departamentoId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reinicia/carga estado al cambiar la entrada del efecto
       setCities([]);
       return;
     }

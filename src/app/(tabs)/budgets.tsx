@@ -10,20 +10,20 @@ import { Button } from '@/components/ui/Button';
 import { Toast } from '@/components/ui/Toast';
 import { SelectChip } from '@/components/ui/SelectChip';
 import { DataTablePaginationFooter } from '@/components/ui/DataTablePaginationFooter';
-import { CatalogItemModal } from '@/components/catalog/CatalogItemModal';
-import { CatalogDeleteConfirmModal } from '@/components/catalog/CatalogDeleteConfirmModal';
-import { CreateBudgetModal } from '@/components/budgets/CreateBudgetModal';
-import { CreateTemplateModal } from '@/components/budgets/CreateTemplateModal';
-import { BudgetActionMenuModal } from '@/components/budgets/BudgetActionMenuModal';
-import { BudgetDeleteConfirmModal } from '@/components/budgets/BudgetDeleteConfirmModal';
-import { BudgetCard } from '@/components/budgets/BudgetCard';
-import { BudgetsDataTable } from '@/components/budgets/BudgetsDataTable';
+import { CatalogItemModal } from '@/features/catalog/components/CatalogItemModal';
+import { CatalogDeleteConfirmModal } from '@/features/catalog/components/CatalogDeleteConfirmModal';
+import { CreateBudgetModal } from '@/features/budgets/components/CreateBudgetModal';
+import { CreateTemplateModal } from '@/features/budgets/components/CreateTemplateModal';
+import { BudgetActionMenuModal } from '@/features/budgets/components/BudgetActionMenuModal';
+import { BudgetDeleteConfirmModal } from '@/features/budgets/components/BudgetDeleteConfirmModal';
+import { BudgetCard } from '@/features/budgets/components/BudgetCard';
+import { BudgetsDataTable } from '@/features/budgets/components/BudgetsDataTable';
 import { useBudgetsScreen } from '@/features/budgets';
 import { budgetsStyles as styles } from '@/features/budgets/components/budgets-styles';
 import { formatMoney } from '@/lib/budget-math';
 
 export default function BudgetsScreen() {
-  const { router, budgets, templates, getTemplateTotals, catalogItems, seedCatalogDefaults, canViewQuotes, canManageQuotes, canViewMargins, canEditBudgets, mainView, setMainView, budgetSearch, setBudgetSearch, budgetViewMode, setBudgetViewMode, budgetPage, setBudgetPage, budgetLimit, setBudgetLimit, catalogFilter, setCatalogFilter, catalogSearch, setCatalogSearch, catalogLimit, setCatalogLimit, totalCatalogPages, safeCatalogPage, setCatalogPage, pagedCatalog, createBudgetModalVisible, setCreateBudgetModalVisible, prefillTemplateId, setPrefillTemplateId, createTemplateModalVisible, setCreateTemplateModalVisible, templateSearch, setTemplateSearch, templateFilter, setTemplateFilter, itemModalVisible, setItemModalVisible, selectedCatalogItem, setSelectedCatalogItem, deleteConfirmItem, setDeleteConfirmItem, detailCatalogItem, setDetailCatalogItem, actionMenuBudget, setActionMenuBudget, deleteConfirmBudget, setDeleteConfirmBudget, toastVisible, setToastVisible, toastMessage, toastType, showToast, handleOpenNewBudget, handleBudgetCreated, handleTemplateCreated, handleSaveBudgetAsTemplate, handleConfirmDeleteBudget, handleDeleteTemplate, handleOpenCreate, handleOpenEdit, handleOpenDelete, handleSaveItem, handleConfirmDelete, catalogCategories, templateCategories, filteredCatalog, filteredBudgets, totalBudgetPages, safeBudgetPage, pagedBudgets, filteredTemplates } = useBudgetsScreen();
+  const { router, budgets, templates, getTemplateTotals, catalogItems, seedCatalogDefaults, canViewQuotes, canManageQuotes, canViewMargins, canEditBudgets, canManageCatalog, mainView, setMainView, budgetSearch, setBudgetSearch, budgetViewMode, setBudgetViewMode, budgetPage, setBudgetPage, budgetLimit, setBudgetLimit, catalogFilter, setCatalogFilter, catalogSearch, setCatalogSearch, catalogLimit, setCatalogLimit, totalCatalogPages, safeCatalogPage, setCatalogPage, pagedCatalog, createBudgetModalVisible, setCreateBudgetModalVisible, prefillTemplateId, setPrefillTemplateId, createTemplateModalVisible, setCreateTemplateModalVisible, templateSearch, setTemplateSearch, templateFilter, setTemplateFilter, itemModalVisible, setItemModalVisible, selectedCatalogItem, setSelectedCatalogItem, deleteConfirmItem, setDeleteConfirmItem, detailCatalogItem, setDetailCatalogItem, actionMenuBudget, setActionMenuBudget, deleteConfirmBudget, setDeleteConfirmBudget, toastVisible, setToastVisible, toastMessage, toastType, showToast, handleOpenNewBudget, handleBudgetCreated, handleTemplateCreated, handleSaveBudgetAsTemplate, handleConfirmDeleteBudget, handleDeleteTemplate, handleOpenCreate, handleOpenEdit, handleOpenDelete, handleSaveItem, handleConfirmDelete, catalogCategories, templateCategories, filteredCatalog, filteredBudgets, totalBudgetPages, safeBudgetPage, pagedBudgets, filteredTemplates } = useBudgetsScreen();
   return (
     <View style={styles.container}>
        {/* Selector Superior: Presupuestos vs Plantillas */}
@@ -453,7 +453,7 @@ export default function BudgetsScreen() {
                 </Text>
               </View>
 
-              {canEditBudgets && (
+              {canManageCatalog && (
                 <Button
                   label="Nuevo Insumo"
                   variant="primary"
@@ -512,14 +512,14 @@ export default function BudgetsScreen() {
                   />
                 ) : canEditBudgets ? (
                   <View style={{ flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.sm, flexWrap: 'wrap', justifyContent: 'center' }}>
-                    <Button
+                    {canManageCatalog && <Button
                       label="Crear Primer Insumo"
                       variant="primary"
                       size="sm"
                       icon={<Ionicons name="add" size={16} color={Colors.textInverse} />}
                       onPress={handleOpenCreate}
                       testID="catalog-empty-add-btn"
-                    />
+                    />}
                     <Button
                       label="Cargar Catálogo Base"
                       variant="outline"
@@ -578,7 +578,7 @@ export default function BudgetsScreen() {
                          {canViewMargins ? (
                            <Text style={[styles.catalogTableText, styles.catalogCostColumn]}>{formatMoney(item.unit_cost)}</Text>
                          ) : null}
-                         {canEditBudgets ? (
+                         {canManageCatalog ? (
                            <View style={[styles.catalogActionsColumn, styles.catalogTableActions]}>
                              <TouchableOpacity onPress={(event) => { event.stopPropagation(); handleOpenEdit(item); }} style={styles.catalogTableAction} testID={`catalog-edit-${item.id}`}>
                                <Ionicons name="create-outline" size={18} color={Colors.secondary} />

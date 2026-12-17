@@ -10,7 +10,6 @@ import {
   TouchableOpacity,
   StyleSheet,
   TextInput,
-  Alert,
   Switch,
   Platform,
   Share,
@@ -20,6 +19,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/tokens';
 import { useDesignStore } from '@/stores/design-store';
 import { safeBack } from '@/lib/navigation';
+import { notify } from '@/lib/notify';
 
 export default function DesignApprovalScreen() {
   const { id: projectId } = useLocalSearchParams<{ id: string }>();
@@ -49,15 +49,15 @@ export default function DesignApprovalScreen() {
 
   const handleApprove = () => {
     if (!termsAccepted) {
-      Alert.alert('Aceptación de términos', 'Debes marcar la casilla de aceptación del alcance técnico.');
+      notify('Aceptación de términos: Debes marcar la casilla de aceptación del alcance técnico.', 'warning');
       return;
     }
     if (!signerName.trim()) {
-      Alert.alert('Nombre requerido', 'Ingresa el nombre completo de quien aprueba el diseño.');
+      notify('Nombre requerido: Ingresa el nombre completo de quien aprueba el diseño.', 'warning');
       return;
     }
     if (!hasDrawnSignature) {
-      Alert.alert('Firma requerida', 'Toca el lienzo para registrar la firma digital del cliente.');
+      notify('Firma requerida: Toca el lienzo para registrar la firma digital del cliente.', 'warning');
       return;
     }
 
@@ -67,10 +67,7 @@ export default function DesignApprovalScreen() {
       clientObservations: observations.trim(),
     });
 
-    Alert.alert(
-      '¡Diseño Aprobado!',
-      `La versión v${activeVersion.versionNumber.toFixed(1)} ha sido firmada y congelada exitosamente.`
-    );
+    notify(`¡Diseño Aprobado!: La versión v${activeVersion.versionNumber.toFixed(1)} ha sido firmada y congelada exitosamente.`, 'success');
   };
 
   const handleShareDossier = async () => {
@@ -89,7 +86,7 @@ export default function DesignApprovalScreen() {
         title: `Dossier Diseño - ${project.projectName}`,
       });
     } catch {
-      Alert.alert('Compartir', 'No se pudo abrir el menú para compartir.');
+      notify('Compartir: No se pudo abrir el menú para compartir.', 'danger');
     }
   };
 

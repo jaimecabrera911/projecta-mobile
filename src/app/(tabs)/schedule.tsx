@@ -90,6 +90,7 @@ export default function ScheduleScreen() {
   const assigneeOptions = useMemo(() => [{ value: '', label: 'Sin responsable' }, ...members.filter((m) => m.activo !== false).map((m) => ({ value: m.userId, label: m.name && m.email ? `${m.name} (${m.email})` : (m.name || m.email || m.userId) }))], [members]);
   const canLoadMembers = Boolean(activeTenant?.id) && hasPermission('schedule.manage') && hasPermission('members.view');
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reinicia/carga estado al cambiar la entrada del efecto
     if (!canLoadMembers) { setMembers([]); return; }
     let cancelled = false;
     void platformApi.listMembers({ limit: 100 }).then((res) => { if (!cancelled) setMembers(res.data); }).catch(() => { if (!cancelled) setMembers([]); });

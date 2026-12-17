@@ -7,7 +7,7 @@ import {
   ScrollView,
   TouchableOpacity,
   StyleSheet,
-  Alert,
+    Image,
 } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -26,6 +26,9 @@ import { Toast } from '@/components/ui/Toast';
 import { downloadAccountStatementPdf } from '@/features/documents/api';
 import { usePdfDownload } from '@/features/documents/use-pdf-download';
 import { safeBack } from '@/lib/navigation';
+import { notify } from '@/lib/notify';
+import { projectPaymentsApi, type ProjectPayment } from '@/lib/project-payments-api';
+import { UUID_REGEX } from '@/lib/uuid';
 
 export default function ClientPortalScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -37,10 +40,20 @@ export default function ClientPortalScreen() {
   const project = projects.find((p) => p.id === id) || projects[0];
 
   const [activeTab, setActiveTab] = useState<'finances' | 'documents' | 'progress'>('finances');
-  const [payments, setPayments] = useState([
-    { id: 'pay_1', date: '2026-11-15', amount: 5000000, method: 'Transferencia Bancolombia' },
-    { id: 'pay_2', date: '2026-11-20', amount: 3500000, method: 'Consignación Efectivo' },
-  ]);
+  const [payments, setPayments] = useState<ProjectPayment[]>([]);
+  const [savingPayment, setSavingPayment] = useState(false);
+  const projectId = project?.id;
+  useEffect(() => {
+    if (!projectId || !UUID_REGEX.test(projectId)) return;
+    let alive = true;
+    projectPaymentsApi
+      .list(projectId)
+      .then((items) => alive && setPayments(items))
+      .catch((e) => alive && notify(e instanceof Error ? e.message : 'No se pudieron cargar los abonos', 'danger'));
+    return () => {
+      alive = false;
+    };
+  }, [projectId]);
   const [modalPaymentVisible, setModalPaymentVisible] = useState(false);
   const [newPayAmount, setNewPayAmount] = useState('');
   const [newPayMethod, setNewPayMethod] = useState('Transferencia Bancolombia');
@@ -64,31 +77,32 @@ export default function ClientPortalScreen() {
 
   const pendingChangeOrders = changeOrders.filter((c) => c.status === 'pending_signature');
 
-  const handleAddPayment = () => {
+  const handleAddPayment = async () => {
     const clean = parseInt(newPayAmount.replace(/[^0-9]/g, ''), 10);
     if (!clean || clean <= 0) {
-      Alert.alert('Monto inválido', 'Ingresa un valor válido de abono.');
+      notify('Monto inválido: Ingresa un valor válido de abono.', 'warning');
       return;
     }
-    setPayments((prev) => [
-      ...prev,
-      {
-        id: `pay_${Date.now()}`,
-        date: new Date().toISOString().split('T')[0],
-        amount: clean,
-        method: newPayMethod,
-      },
-    ]);
-    setNewPayAmount('');
-    setModalPaymentVisible(false);
-    Alert.alert('Abono registrado', 'El saldo pendiente se ha actualizado automáticamente.');
+    if (savingPayment) return;
+    setSavingPayment(true);
+    try {
+      const created = await projectPaymentsApi.add(project.id, { amount: clean, method: newPayMethod });
+      setPayments((prev) => [...prev, created]);
+      setNewPayAmount('');
+      setModalPaymentVisible(false);
+      notify('Abono registrado: El saldo pendiente se ha actualizado automáticamente.', 'success');
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'No se pudo registrar el abono', 'danger');
+    } finally {
+      setSavingPayment(false);
+    }
   };
 
   const handleExportPdf = () =>
     pdf.run(() =>
       downloadAccountStatementPdf({
         projectName: project.name,
-        projectCode: project.id.toUpperCase(),
+        projectCode: '',
         address: project.address ?? '',
         clientName: project.client_name,
         contractValue: project.total_contract_value,
@@ -263,7 +277,7 @@ export default function ClientPortalScreen() {
                       icon={<Ionicons name="checkmark" size={14} color={Colors.textInverse} />}
                       onPress={() => {
                         approveChangeOrder(co.id, 'Firma Cliente Verificada');
-                        Alert.alert('Adicional aprobado', 'Se ha registrado la aprobación formal del trabajo.');
+                        notify('Adicional aprobado: Se ha registrado la aprobación formal del trabajo.', 'success');
                       }}
                     />
                   )}
@@ -331,6 +345,7 @@ export default function ClientPortalScreen() {
               <Button
                 label="Guardar Abono"
                 variant="primary"
+                loading={savingPayment}
                 onPress={handleAddPayment}
                 style={{ flex: 1 }}
               />

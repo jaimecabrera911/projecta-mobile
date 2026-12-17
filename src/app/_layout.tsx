@@ -7,6 +7,7 @@ import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { AppHeader } from '@/components/AppHeader';
 import { NavigationSidebar } from '@/components/NavigationSidebar';
 import { AuthLoadingView, useAuthStore } from '@/features/auth';
+import { GlobalNotifier } from '@/components/ui/GlobalNotifier';
 import { AppProviders } from '@/providers';
 import { Colors } from '@/theme/tokens';
 
@@ -25,6 +26,7 @@ export default function RootLayout() {
   return (
     <AppProviders>
       <StatusBar style={isHydrated && !isAuthenticated ? 'light' : 'dark'} />
+      <GlobalNotifier />
       {!isHydrated ? (
         <AuthLoadingView message="Iniciando ObraFlow..." testID="root-hydration-loading" />
       ) : (

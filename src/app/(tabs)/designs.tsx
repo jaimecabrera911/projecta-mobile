@@ -19,9 +19,9 @@ import { Colors } from '@/theme/tokens';
 import { useDesignStore, type DesignProject } from '@/stores/design-store';
 import { useLeadStore } from '@/stores/lead-store';
 import { useAuthStore } from '@/stores/auth-store';
-import { CreateDesignProjectModal } from '@/components/designs/CreateDesignProjectModal';
-import { EditDesignProjectModal } from '@/components/designs/EditDesignProjectModal';
-import { DeleteDesignConfirmModal } from '@/components/designs/DeleteDesignConfirmModal';
+import { CreateDesignProjectModal } from '@/features/designs/components/CreateDesignProjectModal';
+import { EditDesignProjectModal } from '@/features/designs/components/EditDesignProjectModal';
+import { DeleteDesignConfirmModal } from '@/features/designs/components/DeleteDesignConfirmModal';
 import { Toast } from '@/components/ui/Toast';
 
 export default function TabDesignsScreen() {
@@ -29,6 +29,7 @@ export default function TabDesignsScreen() {
   const { projects, fetchDesigns, createProject, updateProject, deleteProject } = useDesignStore();
   const { leads } = useLeadStore();
   const canViewDeals = useAuthStore((s) => s.hasPermission('designs.view'));
+  const canManageDesigns = useAuthStore((s) => s.hasPermission('designs.manage'));
 
   useFocusEffect(
     useCallback(() => {
@@ -343,6 +344,7 @@ export default function TabDesignsScreen() {
                     <Ionicons name="chevron-forward" size={14} color={Colors.primary} />
                   </TouchableOpacity>
 
+                  {canManageDesigns && (
                   <View style={styles.cardActionsRow}>
                     <TouchableOpacity
                       onPress={() => handleOpenEdit(project)}
@@ -364,6 +366,7 @@ export default function TabDesignsScreen() {
                       <Ionicons name="trash-outline" size={16} color="#EF4444" />
                     </TouchableOpacity>
                   </View>
+                  )}
                 </View>
               </View>
             );
@@ -372,15 +375,17 @@ export default function TabDesignsScreen() {
       </ScrollView>
 
       {/* FAB: Botón Flotante para Crear Proyecto de Diseño (Operate Mode >= 48dp) */}
-      <TouchableOpacity
-        activeOpacity={0.85}
-        onPress={() => setCreateModalVisible(true)}
-        style={styles.fab}
-        accessibilityRole="button"
-        accessibilityLabel="Crear nuevo proyecto de diseño"
-      >
-        <Ionicons name="add" size={28} color="#FFFFFF" />
-      </TouchableOpacity>
+      {canManageDesigns && (
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={() => setCreateModalVisible(true)}
+          style={styles.fab}
+          accessibilityRole="button"
+          accessibilityLabel="Crear nuevo proyecto de diseño"
+        >
+          <Ionicons name="add" size={28} color="#FFFFFF" />
+        </TouchableOpacity>
+      )}
 
       {/* Modal para Crear Proyecto de Diseño */}
       <CreateDesignProjectModal

@@ -15,7 +15,6 @@ import {
   StyleSheet,
   TextInput,
   Modal,
-  Alert,
   Platform,
   KeyboardAvoidingView,
 } from 'react-native';
@@ -29,10 +28,10 @@ import {
 } from '@/stores/design-store';
 import { useDesignCatalogStore } from '@/stores/design-catalog-store';
 import { safeBack } from '@/lib/navigation';
-import { EditSpaceModal } from '@/components/designs/EditSpaceModal';
-import { DeleteSpaceConfirmModal } from '@/components/designs/DeleteSpaceConfirmModal';
-import { CuttingListTable } from '@/components/designs/CuttingListTable';
-import { QuickCreateFinishForm } from '@/components/designs/QuickCreateFinishForm';
+import { EditSpaceModal } from '@/features/designs/components/EditSpaceModal';
+import { DeleteSpaceConfirmModal } from '@/features/designs/components/DeleteSpaceConfirmModal';
+import { CuttingListTable } from '@/features/designs/components/CuttingListTable';
+import { QuickCreateFinishForm } from '@/features/designs/components/QuickCreateFinishForm';
 import { AuthenticatedImage } from '@/components/ui';
 import { Toast } from '@/components/ui/Toast';
 import { downloadSpaceSheetPdf } from '@/features/documents/api';
@@ -44,6 +43,7 @@ import {
   openSpaceFile,
   pickSpaceFile,
 } from '@/features/designs';
+import { notify } from '@/lib/notify';
 
 export default function SpaceDetailScreen() {
   const { id: projectId, spaceId } = useLocalSearchParams<{ id: string; spaceId: string }>();
@@ -880,7 +880,7 @@ function NewModuleModal({ visible, onClose, onSave }: NewModuleModalProps) {
 
   const handleSave = () => {
     if (!name.trim()) {
-      Alert.alert('Nombre requerido', 'Ingresa la descripción del módulo (ej. Mueble Bajo Fregadero).');
+      notify('Nombre requerido: Ingresa la descripción del módulo (ej. Mueble Bajo Fregadero).', 'warning');
       return;
     }
     onSave({

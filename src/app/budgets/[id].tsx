@@ -2,13 +2,13 @@
 // Editor de Presupuestos de ObraFlow: Capítulos, Partidas del Catálogo y Motor IVA / AIU.
 // Layout responsive: en pantallas anchas (tablet / web) se divide en dos columnas
 // (esquema fiscal + capítulos a la izquierda, resumen financiero a la derecha).
-import { AddPartidaModal } from '@/components/budgets/AddPartidaModal';
-import { BudgetChaptersAccordion } from '@/components/budgets/BudgetChaptersAccordion';
-import { BudgetCostDistribution } from '@/components/budgets/BudgetCostDistribution';
-import { BudgetFinancialSummary } from '@/components/budgets/BudgetFinancialSummary';
-import { BudgetFiscalSchemeCard } from '@/components/budgets/BudgetFiscalSchemeCard';
-import { EditPartidaModal } from '@/components/budgets/EditPartidaModal';
-import { GlobalMarginModal } from '@/components/budgets/GlobalMarginModal';
+import { AddPartidaModal } from '@/features/budgets/components/AddPartidaModal';
+import { BudgetChaptersAccordion } from '@/features/budgets/components/BudgetChaptersAccordion';
+import { BudgetCostDistribution } from '@/features/budgets/components/BudgetCostDistribution';
+import { BudgetFinancialSummary } from '@/features/budgets/components/BudgetFinancialSummary';
+import { BudgetFiscalSchemeCard } from '@/features/budgets/components/BudgetFiscalSchemeCard';
+import { EditPartidaModal } from '@/features/budgets/components/EditPartidaModal';
+import { GlobalMarginModal } from '@/features/budgets/components/GlobalMarginModal';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';

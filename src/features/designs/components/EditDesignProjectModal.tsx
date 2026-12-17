@@ -11,11 +11,11 @@ import {
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
-  Alert,
-} from 'react-native';
+  } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography } from '@/theme/tokens';
 import type { DesignProject } from '@/stores/design-store';
+import { notify } from '@/lib/notify';
 
 export interface EditDesignProjectModalProps {
   visible: boolean;
@@ -75,7 +75,7 @@ function InnerEditDesignProjectForm({
 
   const handleSave = () => {
     if (!projectName.trim() || !clientName.trim()) {
-      Alert.alert('Datos requeridos', 'Por favor ingresa al menos el nombre del proyecto y del cliente.');
+      notify('Datos requeridos: Por favor ingresa al menos el nombre del proyecto y del cliente.', 'warning');
       return;
     }
 

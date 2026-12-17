@@ -9,7 +9,6 @@ import {
   ScrollView,
   TouchableOpacity,
   StyleSheet,
-  Alert,
   Modal,
   TextInput,
   Platform,
@@ -20,11 +19,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/tokens';
 import { useDesignStore, type SpaceType, type DesignSpace } from '@/stores/design-store';
 import { safeBack } from '@/lib/navigation';
-import { EditDesignProjectModal } from '@/components/designs/EditDesignProjectModal';
-import { DeleteDesignConfirmModal } from '@/components/designs/DeleteDesignConfirmModal';
-import { EditSpaceModal } from '@/components/designs/EditSpaceModal';
-import { DeleteSpaceConfirmModal } from '@/components/designs/DeleteSpaceConfirmModal';
+import { EditDesignProjectModal } from '@/features/designs/components/EditDesignProjectModal';
+import { DeleteDesignConfirmModal } from '@/features/designs/components/DeleteDesignConfirmModal';
+import { EditSpaceModal } from '@/features/designs/components/EditSpaceModal';
+import { DeleteSpaceConfirmModal } from '@/features/designs/components/DeleteSpaceConfirmModal';
 import { Toast } from '@/components/ui/Toast';
+import { notify } from '@/lib/notify';
 
 export default function DesignProjectDetailScreen() {
   const router = useRouter();
@@ -163,7 +163,7 @@ export default function DesignProjectDetailScreen() {
   const handleConvertToBudget = () => {
     const budget = convertDesignToBudget(project.id);
     if (!budget) {
-      Alert.alert('Sin espacios', 'Agrega al menos un espacio con módulos antes de generar el presupuesto.');
+      notify('Sin espacios: Agrega al menos un espacio con módulos antes de generar el presupuesto.', 'warning');
       return;
     }
     showToast('Presupuesto actualizado con el diseño');
@@ -548,7 +548,7 @@ function NewVersionModal({ visible, onClose, onConfirm }: NewVersionModalProps) 
 
   const handleConfirm = () => {
     if (!changeLog.trim()) {
-      Alert.alert('Nota requerida', 'Indica brevemente el motivo o cambios de esta nueva versión.');
+      notify('Nota requerida: Indica brevemente el motivo o cambios de esta nueva versión.', 'warning');
       return;
     }
     onConfirm(changeLog.trim());
@@ -641,7 +641,7 @@ function NewSpaceModal({ visible, onClose, onSave }: NewSpaceModalProps) {
 
   const handleSave = () => {
     if (!name.trim()) {
-      Alert.alert('Nombre requerido', 'Ingresa el nombre del ambiente (ej. Cocina, Baño Principal).');
+      notify('Nombre requerido: Ingresa el nombre del ambiente (ej. Cocina, Baño Principal).', 'warning');
       return;
     }
     onSave({

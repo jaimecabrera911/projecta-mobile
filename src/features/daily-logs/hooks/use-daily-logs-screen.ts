@@ -81,6 +81,7 @@ export function useDailyLogsScreen() {
   }, [canViewProjects, fetchProjects]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reinicia/carga estado al cambiar la entrada del efecto
     setPage(1);
     if (!activeProjectId || !canViewDailyLogs) return;
     void fetchDailyLogs(activeProjectId);

@@ -7,8 +7,7 @@ import {
   ScrollView,
   TouchableOpacity,
   StyleSheet,
-  Alert,
-} from 'react-native';
+  } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography } from '@/theme/tokens';
@@ -30,6 +29,7 @@ import { downloadProposalPdf } from '@/features/documents/api';
 import { usePdfDownload } from '@/features/documents/use-pdf-download';
 import { resolveCompanyIdentity } from '@/lib/company-config';
 import { safeBack } from '@/lib/navigation';
+import { notify } from '@/lib/notify';
 
 export default function ProposalViewScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -91,15 +91,15 @@ export default function ProposalViewScreen() {
 
   const handleSignProposal = () => {
     if (!termsAccepted) {
-      Alert.alert('Aceptación de términos', 'Debes aceptar las condiciones y alcance técnico de la propuesta.');
+      notify('Aceptación de términos: Debes aceptar las condiciones y alcance técnico de la propuesta.', 'warning');
       return;
     }
     if (!signerName.trim() || !signerId.trim()) {
-      Alert.alert('Datos requeridos', 'Ingresa el nombre y cédula/documento de quien firma.');
+      notify('Datos requeridos: Ingresa el nombre y cédula/documento de quien firma.', 'warning');
       return;
     }
     if (!signatureUri) {
-      Alert.alert('Firma requerida', 'Dibuja la firma en el recuadro o adjunta una imagen de la firma.');
+      notify('Firma requerida: Dibuja la firma en el recuadro o adjunta una imagen de la firma.', 'warning');
       return;
     }
 
@@ -153,10 +153,7 @@ export default function ProposalViewScreen() {
       });
     }
 
-    Alert.alert(
-      '¡Propuesta Firmada!',
-      'El presupuesto se ha congelado como Línea Base Contractual y se ha creado la obra activa en Job Costing.'
-    );
+    notify('¡Propuesta Firmada!: El presupuesto se ha congelado como Línea Base Contractual y se ha creado la obra activa en Job Costing.', 'success');
     safeBack('/(tabs)/budgets');
   };
 

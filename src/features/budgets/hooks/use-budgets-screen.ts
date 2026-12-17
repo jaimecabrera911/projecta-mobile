@@ -32,6 +32,8 @@ export function useBudgetsScreen() {
   const canManageQuotes = hasPermission('budgets.manage');
   const canViewMargins = hasPermission('budgets.margins.view');
   const canEditBudgets = canManageQuotes;
+  // El catálogo tiene su propio permiso en el backend (catalog.manage), distinto de budgets.manage.
+  const canManageCatalog = hasPermission('catalog.manage');
 
   useFocusEffect(
     useCallback(() => {
@@ -237,6 +239,7 @@ export function useBudgetsScreen() {
     canManageQuotes,
     canViewMargins,
     canEditBudgets,
+    canManageCatalog,
     mainView,
     setMainView,
     budgetSearch,

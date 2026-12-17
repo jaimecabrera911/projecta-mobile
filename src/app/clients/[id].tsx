@@ -27,8 +27,8 @@ import { useAuthStore } from '@/stores/auth-store';
 import { BACKEND_TO_LEAD_STAGE, LEAD_STAGES_CONFIG } from '@/stores/lead-store';
 import { Colors, Radii, Spacing, Typography } from '@/theme/tokens';
 import { Badge, Button, Card, Toast, XStack } from '@/components/ui';
-import { ClientFormModal } from '@/components/clients/ClientFormModal';
-import { AddContactModal } from '@/components/clients/AddContactModal';
+import { ClientFormModal } from '@/features/clients/components/ClientFormModal';
+import { AddContactModal } from '@/features/clients/components/AddContactModal';
 import { safeBack } from '@/lib/navigation';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

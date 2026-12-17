@@ -2,6 +2,7 @@
 // Captura y compresión automática de fotografías para obras (RN-006: < 800 KB).
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
+import { notify } from '@/lib/notify';
 
 export interface PickPhotoOptions {
   source?: 'camera' | 'library';
@@ -20,7 +21,7 @@ export async function captureOrPickPhoto(
     if (source === 'camera') {
       const { status } = await ImagePicker.requestCameraPermissionsAsync();
       if (status !== 'granted') {
-        alert('Se requiere permiso para acceder a la cámara en obra.');
+        notify('Se requiere permiso para acceder a la cámara en obra.', 'warning');
         return null;
       }
       result = await ImagePicker.launchCameraAsync({
@@ -30,7 +31,7 @@ export async function captureOrPickPhoto(
     } else {
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== 'granted') {
-        alert('Se requiere permiso para acceder a la galería de fotos.');
+        notify('Se requiere permiso para acceder a la galería de fotos.', 'warning');
         return null;
       }
       result = await ImagePicker.launchImageLibraryAsync({

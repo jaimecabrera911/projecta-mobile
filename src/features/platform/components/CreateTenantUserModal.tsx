@@ -92,6 +92,7 @@ export function CreateTenantUserModal({
 
   useEffect(() => {
     if (!visible) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reinicia/carga estado al cambiar la entrada del efecto
     setRoleId((prev) => prev || defaultRoleId);
   }, [visible, defaultRoleId]);
 

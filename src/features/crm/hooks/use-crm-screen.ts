@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Linking } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import type { CreateDesignProjectInput } from '@/components/designs/CreateDesignProjectModal';
+import type { CreateDesignProjectInput } from '@/features/designs/components/CreateDesignProjectModal';
 import { isPlatformSuperAdminContext, useAuthStore } from '@/stores/auth-store';
 import type { Budget } from '@/stores/budget-store';
 import { getCrmErrorMessage, useCrmStore } from '@/stores/crm-store';

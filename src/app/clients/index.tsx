@@ -24,8 +24,8 @@ import { useCrmStore, getCrmErrorMessage } from '@/stores/crm-store';
 import { useAuthStore } from '@/stores/auth-store';
 import { Colors, Radii, Shadows, Spacing, Typography } from '@/theme/tokens';
 import { Button, SelectChip, Toast, XStack } from '@/components/ui';
-import { ClientsDataTable } from '@/components/clients/ClientsDataTable';
-import { ClientFormModal } from '@/components/clients/ClientFormModal';
+import { ClientsDataTable } from '@/features/clients/components/ClientsDataTable';
+import { ClientFormModal } from '@/features/clients/components/ClientFormModal';
 import { safeBack } from '@/lib/navigation';
 
 export default function ClientsDirectoryScreen() {

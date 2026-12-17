@@ -39,6 +39,7 @@ export function TenantDetailModal({
   useEffect(() => {
     if (!visible || !tenantId) return;
     let cancelled = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reinicia/carga estado al cambiar la entrada del efecto
     setLoading(true);
     setError(null);
     void loadOverview(tenantId)

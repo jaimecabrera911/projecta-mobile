@@ -21,7 +21,7 @@ import {
   type CatalogCategory,
   type CatalogMaterialPreset,
 } from '@/stores/design-catalog-store';
-import { QuickCreateFinishForm } from '@/components/designs/QuickCreateFinishForm';
+import { QuickCreateFinishForm } from '@/features/designs/components/QuickCreateFinishForm';
 import { DataTablePaginationFooter } from '@/components/ui/DataTablePaginationFooter';
 import { Toast } from '@/components/ui/Toast';
 import { safeBack } from '@/lib/navigation';

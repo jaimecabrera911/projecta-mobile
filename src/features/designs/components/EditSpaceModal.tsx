@@ -11,11 +11,11 @@ import {
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
-  Alert,
-} from 'react-native';
+  } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography } from '@/theme/tokens';
 import type { DesignSpace, SpaceType } from '@/stores/design-store';
+import { notify } from '@/lib/notify';
 
 export interface EditSpaceModalProps {
   visible: boolean;
@@ -78,7 +78,7 @@ function InnerEditSpaceForm({
 
   const handleSave = () => {
     if (!name.trim()) {
-      Alert.alert('Nombre requerido', 'Ingresa el nombre del ambiente (ej. Cocina, Baño Principal).');
+      notify('Nombre requerido: Ingresa el nombre del ambiente (ej. Cocina, Baño Principal).', 'warning');
       return;
     }
 
