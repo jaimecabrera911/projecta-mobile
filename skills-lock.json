@@ -1,0 +1,19 @@
+{
+  "skills": {
+    "design-mobile-apps": {
+      "commit": "f47b51b1bccec1eb6394709edd0230db0c32863f",
+      "computedHash": "ef64eb13dcd896f2c264aced259581b42d67b907860f18e714ae0a6fb695aac9",
+      "skillPath": "skills/design-mobile-apps/SKILL.md",
+      "source": "designed-by-ai/skills",
+      "sourceType": "github"
+    },
+    "grill-me": {
+      "commit": "61703f8f71d668e40369940cc95e0d758d02e67b",
+      "computedHash": "ab1acb9fbd9eaee03da254abb8a8de228d1e7a07475fe959da4a5eefa34ea4b9",
+      "skillPath": "skills/productivity/grill-me/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

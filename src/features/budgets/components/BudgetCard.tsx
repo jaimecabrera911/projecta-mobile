@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ContextMenu from 'zeego/context-menu';
-import { useBudgetStore, type Budget } from '@/stores/budget-store';
+import { isBudgetLocked, useBudgetStore, type Budget } from '@/stores/budget-store';
 import { useAuthStore } from '@/stores/auth-store';
 import { ActionTooltip } from '@/components/ui';
 import { formatMoney } from '@/lib/budget-math';
@@ -257,7 +257,7 @@ export function BudgetCard({
           ) : null}
 
           {/* 4. Botón Eliminar Presupuesto */}
-          {canEditBudgets && onDelete ? (
+          {canEditBudgets && onDelete && !isBudgetLocked(budget) ? (
             <ActionTooltip label="Eliminar presupuesto" align="right">
               <TouchableOpacity
                 activeOpacity={0.75}
@@ -331,7 +331,7 @@ export function BudgetCard({
             <ContextMenu.ItemIcon ios={{ name: 'doc.on.doc' }} />
           </ContextMenu.Item>
         )}
-        {onDelete && canEditBudgets && (
+        {onDelete && canEditBudgets && !isBudgetLocked(budget) && (
           <ContextMenu.Item
             key="delete"
             destructive

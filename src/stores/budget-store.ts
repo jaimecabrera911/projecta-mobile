@@ -5,6 +5,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { calcTotals, calcTax, type TaxScheme } from '@/lib/budget-math';
 import { budgetApi } from '@/lib/budget-api';
+import { notify } from '@/lib/notify';
 import { UUID_REGEX, generateUuidV4 } from '@/lib/uuid';
 
 export type BudgetCategory = 'material' | 'labor' | 'subcontract' | 'equipment';
@@ -426,6 +427,18 @@ interface BudgetState {
   resetBudgets: () => void;
 }
 
+const LOCKED_MESSAGE = 'El presupuesto está aprobado y firmado; los cambios requieren una orden de cambio';
+
+/** RN-004: aprobado/congelado = inmutable. */
+export const isBudgetLocked = (b?: { status?: string } | null) => b?.status === 'approved' || b?.status === 'frozen';
+
+/** true (y avisa) si el presupuesto está bloqueado; las plantillas nunca lo están. */
+function blockedBudget(get: () => BudgetState, id: string): boolean {
+  if (!isBudgetLocked(get().budgets.find((b) => b.id === id))) return false;
+  notify(LOCKED_MESSAGE, 'warning');
+  return true;
+}
+
 const pendingCreates = new Map<string, Promise<unknown>>();
 
 function moveInArray<T>(list: T[], index: number, direction: 'up' | 'down'): T[] {
@@ -518,6 +531,7 @@ export const useBudgetStore = create<BudgetState>()(
       },
 
       updateBudget: (id, updates) => {
+        if (blockedBudget(get, id)) return;
         const isTemplate = get().templates.some((t) => t.id === id);
         set((state) => {
           if (isTemplate) {
@@ -552,6 +566,7 @@ export const useBudgetStore = create<BudgetState>()(
       },
 
       deleteBudget: (id) => {
+        if (blockedBudget(get, id)) return;
         set((state) => ({
           budgets: state.budgets.filter((b) => b.id !== id),
         }));
@@ -566,6 +581,7 @@ export const useBudgetStore = create<BudgetState>()(
       },
 
       addItemToChapter: (budgetId, chapterId, itemData) => {
+        if (blockedBudget(get, budgetId)) return;
         const isTemplate = get().templates.some((t) => t.id === budgetId);
         set((state) => {
           if (isTemplate) {
@@ -623,6 +639,7 @@ export const useBudgetStore = create<BudgetState>()(
       },
 
       updateItem: (budgetId, chapterId, itemId, updates) => {
+        if (blockedBudget(get, budgetId)) return;
         const isTemplate = get().templates.some((t) => t.id === budgetId);
         set((state) => {
           if (isTemplate) {
@@ -670,6 +687,7 @@ export const useBudgetStore = create<BudgetState>()(
       },
 
       setGlobalMargin: (budgetId, marginPercentage) => {
+        if (blockedBudget(get, budgetId)) return;
         const isTemplate = get().templates.some((t) => t.id === budgetId);
         set((state) => {
           if (isTemplate) {
@@ -713,6 +731,7 @@ export const useBudgetStore = create<BudgetState>()(
       },
 
       removeItem: (budgetId, chapterId, itemId) => {
+        if (blockedBudget(get, budgetId)) return;
         const isTemplate = get().templates.some((t) => t.id === budgetId);
         set((state) => {
           if (isTemplate) {
@@ -756,6 +775,7 @@ export const useBudgetStore = create<BudgetState>()(
       },
 
       addChapterToBudget: (budgetId, name) => {
+        if (blockedBudget(get, budgetId)) return;
         const isTemplate = get().templates.some((t) => t.id === budgetId);
         set((state) => {
           if (isTemplate) {
@@ -796,6 +816,7 @@ export const useBudgetStore = create<BudgetState>()(
       },
 
       removeChapterFromBudget: (budgetId, chapterId) => {
+        if (blockedBudget(get, budgetId)) return;
         mapBudgetOrTemplateChapters(set, get, budgetId, (chapters) =>
           chapters
             .filter((ch) => ch.id !== chapterId)
@@ -804,6 +825,7 @@ export const useBudgetStore = create<BudgetState>()(
       },
 
       renameChapter: (budgetId, chapterId, name) => {
+        if (blockedBudget(get, budgetId)) return;
         const clean = name.trim();
         if (!clean) return;
         mapBudgetOrTemplateChapters(set, get, budgetId, (chapters) =>
@@ -812,6 +834,7 @@ export const useBudgetStore = create<BudgetState>()(
       },
 
       moveChapter: (budgetId, chapterId, direction) => {
+        if (blockedBudget(get, budgetId)) return;
         mapBudgetOrTemplateChapters(set, get, budgetId, (chapters) => {
           const idx = chapters.findIndex((ch) => ch.id === chapterId);
           return moveInArray(chapters, idx, direction).map((ch, i) => ({
@@ -822,6 +845,7 @@ export const useBudgetStore = create<BudgetState>()(
       },
 
       moveItem: (budgetId, chapterId, itemId, direction) => {
+        if (blockedBudget(get, budgetId)) return;
         mapBudgetOrTemplateChapters(set, get, budgetId, (chapters) =>
           chapters.map((ch) => {
             if (ch.id !== chapterId) return ch;

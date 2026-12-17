@@ -33,7 +33,11 @@
           "imageWidth": 76
         }
       ],
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-location",
+        { "locationWhenInUsePermission": "ObraFlow usa tu ubicacion al marcar entrada y salida como evidencia de asistencia en obra." }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

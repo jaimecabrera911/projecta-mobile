@@ -13,7 +13,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography, Shadows } from '@/theme/tokens';
 import { Badge } from '@/components/ui/Badge';
-import type { Budget } from '@/stores/budget-store';
+import { isBudgetLocked, type Budget } from '@/stores/budget-store';
 
 export interface BudgetActionMenuModalProps {
   visible: boolean;
@@ -143,6 +143,7 @@ export function BudgetActionMenuModal({
                 </TouchableOpacity>
 
                 {/* 4. Eliminar Presupuesto */}
+                {!isBudgetLocked(budget) && (
                 <TouchableOpacity
                   style={[styles.actionItem, styles.actionItemDelete]}
                   onPress={() => {
@@ -165,6 +166,7 @@ export function BudgetActionMenuModal({
                   </View>
                   <Ionicons name="chevron-forward" size={16} color={Colors.danger} />
                 </TouchableOpacity>
+                )}
               </View>
 
               {/* Botón de Cancelar / Cerrar */}

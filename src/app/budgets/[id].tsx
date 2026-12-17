@@ -17,7 +17,7 @@ import { calcTax, calcTotals, type TaxScheme } from '@/lib/budget-math';
 import { downloadProposalPdf } from '@/features/documents/api';
 import { usePdfDownload } from '@/features/documents/use-pdf-download';
 import { safeBack } from '@/lib/navigation';
-import { useBudgetStore, type BudgetItem } from '@/stores/budget-store';
+import { isBudgetLocked, useBudgetStore, type BudgetItem } from '@/stores/budget-store';
 import { useCatalogStore } from '@/stores/catalog-store';
 import { useAuthStore } from '@/stores/auth-store';
 import { Colors, Radii, Spacing, Typography } from '@/theme/tokens';
@@ -68,6 +68,9 @@ export default function BudgetEditorScreen() {
   const budgetItem = budgets.find((b) => b.id === id);
   const templateItem = templates.find((t) => t.id === id);
   const isTemplate = Boolean(templateItem && !budgetItem);
+  // RN-004: aprobado y firmado = solo lectura (cambios por orden de cambio).
+  const isLocked = isBudgetLocked(budgetItem);
+  const canEditContent = canManageBudgets && !isLocked;
 
   useFocusEffect(
     useCallback(() => {
@@ -326,7 +329,7 @@ export default function BudgetEditorScreen() {
     <BudgetFiscalSchemeCard
       budget={budget}
       taxCalculations={taxCalculations}
-      canEdit={canManageBudgets}
+      canEdit={canEditContent}
       isWide={isWide}
       onSelectScheme={(scheme: TaxScheme) => updateBudget(budget.id, { tax_scheme: scheme })}
       onToggleTaxes={handleToggleTaxes}
@@ -341,10 +344,11 @@ export default function BudgetEditorScreen() {
           <Text style={styles.chaptersSectionTitle}>Capítulos y partidas</Text>
           <Text style={styles.chaptersSectionSubtitle}>
             {budget.chapters.length} secciones · {allItems.length} ítems
+            {isLocked ? ' · Aprobado y firmado: solo lectura' : ''}
           </Text>
         </View>
         <View style={styles.chaptersHeaderActions}>
-          {canViewMargins && canManageBudgets && (
+          {canViewMargins && canEditContent && (
             <TouchableOpacity
               onPress={() => setGlobalMarginModalVisible(true)}
               style={styles.globalMarginHeaderBtn}
@@ -356,7 +360,7 @@ export default function BudgetEditorScreen() {
             </TouchableOpacity>
           )}
 
-          {canManageBudgets && (
+          {canEditContent && (
             <TouchableOpacity
               onPress={openAddChapterModal}
               style={styles.addChapterHeaderBtn}
@@ -373,7 +377,7 @@ export default function BudgetEditorScreen() {
       <BudgetChaptersAccordion
         budget={budget}
         expandedChapterIds={expandedChapterIds ?? (budget.chapters[0] ? [budget.chapters[0].id] : [])}
-        canEdit={canManageBudgets}
+        canEdit={canEditContent}
         canViewFinancials={canViewMargins}
         catalogItems={catalogItems}
         onToggleChapter={toggleChapter}

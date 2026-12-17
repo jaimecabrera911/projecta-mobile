@@ -13,6 +13,7 @@ const navigationItems = [
   { name: 'budgets', label: 'Presupuestos', icon: 'calculator-outline', activeIcon: 'calculator', href: '/(tabs)/budgets' },
   { name: 'schedule', label: 'Cronograma', icon: 'calendar-outline', activeIcon: 'calendar', href: '/(tabs)/schedule' },
   { name: 'daily-logs', label: 'Bitácora', icon: 'camera-outline', activeIcon: 'camera', href: '/(tabs)/daily-logs' },
+  { name: 'timeclock', label: 'Horas', icon: 'time-outline', activeIcon: 'time', href: '/(tabs)/timeclock' },
   { name: 'costing', label: 'Costos', icon: 'business-outline', activeIcon: 'business', href: '/(tabs)/costing' },
   { name: 'platform', label: 'Admin', icon: 'shield-checkmark-outline', activeIcon: 'shield-checkmark', href: '/(tabs)/platform' },
 ] as const;
@@ -43,6 +44,7 @@ function NavigationItems({ onSelect, collapsed = false }: { onSelect?: () => voi
     if (item.name === 'budgets') return canViewBudgets;
     if (item.name === 'schedule') return canViewSchedule;
     if (item.name === 'daily-logs') return canViewDailyLogs;
+    if (item.name === 'timeclock') return hasPermission('timeclock.clock') || hasPermission('timeclock.approve');
     if (item.name === 'costing') return canViewCosting;
     if (item.name === 'platform') return canAccessAdminPanel(user, activeTenant);
     return true;

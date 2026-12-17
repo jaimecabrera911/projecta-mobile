@@ -35,6 +35,17 @@ export function isSvgDataUri(uri: string): boolean {
   return uri.startsWith('data:image/svg+xml');
 }
 
-export function dataUriToSvg(uri: string): string {
-  return atob(uri.slice(uri.indexOf(',') + 1));
+/** SVG de un data URI (base64 o URL-encoded). Devuelve null si el contenido está corrupto. */
+export function dataUriToSvg(uri: string): string | null {
+  const comma = uri.indexOf(',');
+  if (comma < 0) return null;
+  const payload = uri.slice(comma + 1);
+  try {
+    if (!uri.slice(0, comma).includes('base64')) return decodeURIComponent(payload);
+    // Tolera base64 URL-safe, con espacios y sin relleno.
+    const b64 = payload.replace(/\s/g, '').replace(/-/g, '+').replace(/_/g, '/');
+    return atob(b64.padEnd(Math.ceil(b64.length / 4) * 4, '='));
+  } catch {
+    return null;
+  }
 }

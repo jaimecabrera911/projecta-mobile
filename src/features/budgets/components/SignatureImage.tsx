@@ -14,11 +14,12 @@ export interface SignatureImageProps {
 }
 
 export function SignatureImage({ uri, height = 110, style, testID = 'signature-image' }: SignatureImageProps) {
+  const svg = isSvgDataUri(uri) ? dataUriToSvg(uri) : null;
   return (
     <View style={[styles.box, { height }, style]} testID={testID}>
-      {isSvgDataUri(uri) ? (
-        <SvgXml xml={dataUriToSvg(uri)} width="100%" height="100%" />
-      ) : (
+      {svg ? (
+        <SvgXml xml={svg} width="100%" height="100%" />
+      ) : isSvgDataUri(uri) ? null : (
         <Image source={{ uri }} style={styles.img} resizeMode="contain" accessibilityLabel="Firma del cliente" />
       )}
     </View>

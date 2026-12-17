@@ -11,7 +11,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useBudgetStore, type Budget } from '@/stores/budget-store';
+import { isBudgetLocked, useBudgetStore, type Budget } from '@/stores/budget-store';
 import { useAuthStore } from '@/stores/auth-store';
 import { formatMoney } from '@/lib/budget-math';
 import { Colors, Radii, Spacing } from '@/theme/tokens';
@@ -144,7 +144,7 @@ export function BudgetsDataTable({
                     },
                   ]
                 : []),
-              ...(canEdit && onDelete
+              ...(canEdit && onDelete && !isBudgetLocked(budget)
                 ? [
                     {
                       key: 'delete',

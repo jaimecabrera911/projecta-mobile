@@ -21,6 +21,7 @@ export default function TabsLayout() {
           <Tabs.Screen name="costing" options={{ title: 'Costos' }} />
           <Tabs.Screen name="daily-logs" options={{ title: 'Bitácora' }} />
           <Tabs.Screen name="schedule" options={{ title: 'Cronograma' }} />
+          <Tabs.Screen name="timeclock" options={{ title: 'Horas' }} />
           <Tabs.Screen name="platform" options={{ title: 'Admin', href: canSeeAdmin ? undefined : null }} />
     </Tabs>
   );

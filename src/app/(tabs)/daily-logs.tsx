@@ -56,7 +56,7 @@ export default function DailyLogsScreen() {
         {projectDropdownVisible && (
           <View style={styles.projectDropdown} testID="daily-log-project-dropdown">
             {projectsLoading && <View style={styles.dropdownState}><ActivityIndicator color={Colors.primary} /><Text style={styles.dropdownText}>Cargando obras...</Text></View>}
-            {projectsError && <View style={styles.dropdownState}><Text style={styles.errorBannerText}>{projectsError}</Text><Button label="Reintentar" size="sm" variant="outline" onPress={() => void fetchProjects()} /></View>}
+            {Boolean(projectsError) && <View style={styles.dropdownState}><Text style={styles.errorBannerText}>{projectsError}</Text><Button label="Reintentar" size="sm" variant="outline" onPress={() => void fetchProjects()} /></View>}
             {!projectsLoading && !projectsError && dropdownProjects.map((project) => (
               <TouchableOpacity
                 key={project.id}
@@ -77,7 +77,7 @@ export default function DailyLogsScreen() {
           </View>
         )}
 
-        {error && (
+        {Boolean(error) && (
           <View style={styles.errorBanner} testID="daily-log-error-banner">
             <Ionicons name="alert-circle" size={16} color={Colors.danger} />
             <Text style={styles.errorBannerText}>{error}</Text>
@@ -94,14 +94,14 @@ export default function DailyLogsScreen() {
           </Card>
         )}
 
-        {activeProjectId && isLoading && (
+        {Boolean(activeProjectId) && isLoading && (
           <View style={styles.loadingBox} testID="daily-log-loading">
             <ActivityIndicator size="large" color={Colors.primary} />
             <Text style={styles.loadingText}>Cargando bitácora...</Text>
           </View>
         )}
 
-        {activeProjectId && !isLoading && logs.length === 0 && (
+        {Boolean(activeProjectId) && !isLoading && logs.length === 0 && (
           <Card style={styles.emptyCard} testID="daily-log-empty">
             <Ionicons name="camera-outline" size={36} color={Colors.textMuted} />
             <Text style={styles.emptyTitle}>Sin entradas de bitácora</Text>
@@ -111,7 +111,7 @@ export default function DailyLogsScreen() {
           </Card>
         )}
 
-        {activeProjectId && !isLoading && logs.length > 0 && (
+        {Boolean(activeProjectId) && !isLoading && logs.length > 0 && (
           <DailyLogsDataTable
             logs={logs}
             page={page}
