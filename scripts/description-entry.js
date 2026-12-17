@@ -42,6 +42,7 @@ tinymce.init({
   inline: true,
   fixed_toolbar_container: '#description-toolbar',
   toolbar_persist: true,
+  toolbar_mode: 'wrap',
   license_key: 'gpl',
   skin: false,
   content_css: false,

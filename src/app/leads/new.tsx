@@ -4,10 +4,13 @@ import { Button, Input, SearchableSelect, SelectChip, Toast, XStack, YStack } fr
 import { ResponsiveModalSurface } from '@/components/ui/ResponsiveModalSurface';
 import { crmApi, type City, type Department } from '@/lib/crm-api';
 import { safeBack } from '@/lib/navigation';
+import { formatThousands } from '@/lib/format-number';
 import { useAuthStore } from '@/stores/auth-store';
 import { getCrmErrorMessage, useCrmStore } from '@/stores/crm-store';
 import { useLeadStore, type Lead, type LeadOrigin } from '@/stores/lead-store';
 import { Colors, Spacing, Typography } from '@/theme/tokens';
+import { emptyIdentity, identityError, identityName, identityPayload, type IdentityValue } from '@/features/crm/client-identity';
+import { ClientIdentityFields } from '@/features/crm/components/ClientIdentityFields';
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import {
@@ -28,7 +31,7 @@ export default function NewLeadModal() {
   const canManageDeals = hasPermission('crm.deals.manage');
   const canCreateInCrm = canManageClients && canManageDeals;
 
-  const [name, setName] = useState('');
+  const [identity, setIdentity] = useState<IdentityValue>(emptyIdentity);
   const [nameError, setNameError] = useState('');
   const [phone, setPhone] = useState('+57 ');
   const [phoneError, setPhoneError] = useState('');
@@ -77,8 +80,10 @@ export default function NewLeadModal() {
 
   const handleSave = async () => {
     let hasError = false;
-    if (!name.trim()) {
-      setNameError('Ingresa el nombre del prospecto');
+    const nameProblem = identityError(identity);
+    const name = identityName(identity);
+    if (nameProblem) {
+      setNameError(nameProblem);
       hasError = true;
     } else {
       setNameError('');
@@ -116,7 +121,7 @@ export default function NewLeadModal() {
       try {
         const branchId = branches.find((b) => b.isDefault)?.id ?? branches[0]?.id;
         const { deal } = await createLead({
-          name: name.trim(),
+          ...identityPayload(identity),
           phone: phone.trim(),
           email: cleanEmail || null,
            address: address.trim() || 'Por definir en visita',
@@ -209,20 +214,15 @@ export default function NewLeadModal() {
       </XStack>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        {/* Campo 1: Nombre */}
-        <Input
-          testID="new-lead-name-input"
-          label="Nombre del Cliente / Contacto"
-          required
-          autoFocus
-          autoCapitalize="words"
-          value={name}
+        {/* Campo 1: Tipo de cliente y nombre (persona: nombres y apellidos; empresa: razón social) */}
+        <ClientIdentityFields
+          testIDPrefix="new-lead"
+          value={identity}
           error={nameError}
-          onChangeText={(val) => {
-            setName(val);
-            if (nameError) setNameError('');
+          onChange={(next) => {
+            setIdentity(next);
+            if (nameError) setNameError("");
           }}
-          placeholder="Ej: Carolina Restrepo"
         />
 
         {/* Campo 2: Teléfono / WhatsApp */}
@@ -314,8 +314,8 @@ export default function NewLeadModal() {
           label="Presupuesto Estimado del Cliente (Opcional)"
           keyboardType="numeric"
           value={estimatedBudget}
-          onChangeText={setEstimatedBudget}
-          placeholder="Ej: 35000000"
+          onChangeText={(v) => setEstimatedBudget(formatThousands(v))}
+          placeholder="Ej: 35.000.000"
         />
 
         {/* Botón de Guardar Inmediato */}

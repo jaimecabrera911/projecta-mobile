@@ -88,6 +88,7 @@ export function useCrmScreen() {
   const { assignees } = useCrmAssignees();
   const [deleteConfirmLead, setDeleteConfirmLead] = useState<Lead | null>(null);
   const [designModalLead, setDesignModalLead] = useState<Lead | null>(null);
+  const [commentsLead, setCommentsLead] = useState<Lead | null>(null);
 
   const designLeadIds = useMemo(
     () => new Set(designProjects.map((p) => p.leadId).filter(Boolean)),
@@ -380,6 +381,8 @@ export function useCrmScreen() {
     setDeleteConfirmLead,
     designModalLead,
     setDesignModalLead,
+    commentsLead,
+    setCommentsLead,
     designLeadIds,
     toastVisible,
     setToastVisible,

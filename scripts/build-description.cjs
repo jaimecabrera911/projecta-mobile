@@ -18,7 +18,10 @@ async function main() {
   const css = result.outputFiles.find((file) => file.path.endsWith('.css'));
   if (!js || !css) throw new Error('No se generaron los recursos del editor de descripción');
   const output = `export const descriptionScript = ${JSON.stringify(js.text)};\nexport const descriptionCss = ${JSON.stringify(css.text)};\n`;
-  writeFileSync(path.join(root, 'src/components/schedule/description-bundle.ts'), output);
+  // Dos copias del editor conviven (components/schedule y features/schedule): se mantienen idénticas.
+  for (const dir of ['src/components/schedule', 'src/features/schedule/components']) {
+    writeFileSync(path.join(root, dir, 'description-bundle.ts'), output);
+  }
 }
 
 main().catch((error) => {

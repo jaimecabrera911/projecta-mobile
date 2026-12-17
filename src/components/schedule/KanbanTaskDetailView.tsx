@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Radii, Spacing, Typography } from '@/theme/tokens';
 import { Button } from '@/components/ui/Button';
@@ -7,6 +7,7 @@ import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/S
 import type { ProjectTask, TaskStatus } from '@/stores/task-schedule-store';
 import { initialsOf } from './schedule-assignees';
 import { TaskDescriptionEditor } from './TaskDescriptionEditor';
+import { CommentsThread } from '@/features/comments/components/CommentsThread';
 
 export interface KanbanTaskDetailViewProps {
   task: ProjectTask;
@@ -43,6 +44,14 @@ function ProgressStepper({
   onChange: (next: number) => void;
 }) {
   const current = Math.max(0, Math.min(100, Math.round(value)));
+  // null: sin edición en curso; se muestra el valor guardado. Se confirma al salir del campo o con Enter.
+  const [typed, setTyped] = useState<string | null>(null);
+  const commitTyped = () => {
+    if (typed === null) return;
+    const next = Math.max(0, Math.min(100, parseInt(typed, 10)));
+    setTyped(null);
+    if (Number.isFinite(next) && next !== current) onChange(next);
+  };
   const canDecrease = !disabled && current > 0;
   const canIncrease = !disabled && current < 100;
   return (
@@ -59,7 +68,22 @@ function ProgressStepper({
       >
         <Ionicons name="remove" size={20} color={Colors.text} />
       </TouchableOpacity>
-      <Text style={styles.stepperValue} accessibilityLiveRegion="polite">{current}%</Text>
+      <View style={styles.stepperInputWrap}>
+        <TextInput
+          testID={`${testIdBase}-input`}
+          accessibilityLabel="Avance en porcentaje"
+          value={typed ?? String(current)}
+          editable={!disabled}
+          keyboardType="number-pad"
+          maxLength={3}
+          selectTextOnFocus
+          onChangeText={(t) => setTyped(t.replace(/[^0-9]/g, ""))}
+          onBlur={commitTyped}
+          onSubmitEditing={commitTyped}
+          style={styles.stepperInput}
+        />
+        <Text style={styles.stepperValue}>%</Text>
+      </View>
       <TouchableOpacity
         testID={`${testIdBase}-inc`}
         accessibilityRole="button"
@@ -325,6 +349,8 @@ export function KanbanTaskDetailView({ task, subtasks, canWrite, isSaving, onClo
         </>
       )}
 
+      <CommentsThread key={`comments-${task.id}`} testID="schedule-kanban-detail-comments" target={{ kind: 'task', projectId: task.projectId, taskId: task.id }} />
+
       <View style={styles.footer}>
         {canWrite && (
           <Button
@@ -376,7 +402,9 @@ const styles = StyleSheet.create({
   stepperLabel: { ...Typography.caption, color: Colors.textSecondary, fontWeight: '700', flex: 1 },
   stepperSpacer: { flex: 1 },
   stepperBtn: { width: 48, height: 48, borderRadius: Radii.md, borderWidth: 1, borderColor: Colors.borderMedium, backgroundColor: Colors.surfaceSubtle, alignItems: 'center', justifyContent: 'center' },
-  stepperValue: { ...Typography.bodyBold, color: Colors.primary, minWidth: 56, textAlign: 'center' },
+  stepperValue: { ...Typography.bodyBold, color: Colors.primary },
+  stepperInputWrap: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', width: 76, flexGrow: 0, flexShrink: 0, minHeight: 48, paddingHorizontal: Spacing.sm, borderWidth: 1.5, borderColor: Colors.border, borderRadius: Radii.md, backgroundColor: Colors.surface },
+  stepperInput: { ...Typography.bodyBold, color: Colors.primary, width: 40, minHeight: 44, textAlign: 'right', padding: 0 },
   subtaskTop: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm, flexWrap: 'wrap' },
   subtaskBody: { flex: 1, minWidth: 140, gap: 4 },
   subtaskTitle: { ...Typography.bodyBold, color: Colors.text },

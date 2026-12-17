@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { buildDescriptionHtml, parseDescriptionMessage } from './task-description-html';
 import type { TaskDescriptionEditorProps } from './task-description-editor-types';
 
-export function TaskDescriptionEditor({ initialHtml, readOnly, onChange, testID }: TaskDescriptionEditorProps) {
+export function TaskDescriptionEditor({ initialHtml, readOnly, onChange, testID, height }: TaskDescriptionEditorProps) {
   const ref = useRef<HTMLIFrameElement>(null);
   const [srcDoc] = useState(() => buildDescriptionHtml(initialHtml, readOnly));
 
@@ -23,7 +23,7 @@ export function TaskDescriptionEditor({ initialHtml, readOnly, onChange, testID 
       data-testid={testID}
       sandbox="allow-scripts"
       srcDoc={srcDoc}
-      style={{ display: 'block', height: 240, width: '100%', border: '1.5px solid #E2E8F0', borderRadius: 12, background: '#FFFFFF' }}
+      style={{ display: 'block', height: height ?? 240, width: '100%', border: '1.5px solid #E2E8F0', borderRadius: 12, background: '#FFFFFF' }}
     />
   );
 }

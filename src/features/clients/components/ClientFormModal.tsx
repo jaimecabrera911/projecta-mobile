@@ -24,6 +24,8 @@ import { crmApi } from '@/lib/crm-api';
 import { getCrmErrorMessage } from '@/stores/crm-store';
 import { Colors, Radii, Spacing, Typography } from '@/theme/tokens';
 import { Button, Input, SearchableSelect, XStack } from '@/components/ui';
+import { emptyIdentity, identityError, identityFrom, identityName, identityPayload, type IdentityValue } from '@/features/crm/client-identity';
+import { ClientIdentityFields } from '@/features/crm/components/ClientIdentityFields';
 
 export interface ClientFormModalProps {
   visible: boolean;
@@ -48,9 +50,9 @@ function ClientFormContent({
     branches[0]?.id ||
     '';
 
-  const [name, setName] = useState(client?.name || '');
+  const [identity, setIdentity] = useState<IdentityValue>(() => (client ? identityFrom(client) : emptyIdentity));
+  const [nameError, setNameError] = useState('');
   const [branchId, setBranchId] = useState(defaultBranchId);
-  const [taxId, setTaxId] = useState(client?.taxId || '');
   const [phone, setPhone] = useState(client?.phone || '');
   const [email, setEmail] = useState(client?.email || '');
   const [address, setAddress] = useState(client?.address || '');
@@ -81,9 +83,10 @@ function ClientFormContent({
   const [errorMsg, setErrorMsg] = useState('');
 
   const handleSubmit = async () => {
-    const cleanName = name.trim();
-    if (cleanName.length < 2) {
-      setErrorMsg('El nombre del cliente debe tener al menos 2 caracteres.');
+    const cleanName = identityName(identity);
+    const nameProblem = identityError(identity);
+    if (nameProblem) {
+      setNameError(nameProblem);
       return;
     }
 
@@ -94,8 +97,7 @@ function ClientFormContent({
       if (isEditing && client) {
         const payload: UpdateClientRequest = {
           ...(branchId ? { branchId } : {}),
-          name: cleanName,
-          taxId: taxId.trim() || null,
+          ...identityPayload(identity),
           phone: phone.trim() || null,
           email: email.trim() || null,
            address: address.trim() || null,
@@ -130,8 +132,7 @@ function ClientFormContent({
 
         const payload: CreateClientRequest = {
           ...(branchId ? { branchId } : {}),
-          name: cleanName,
-          taxId: taxId.trim() || null,
+          ...identityPayload(identity),
           phone: phone.trim() || null,
           email: email.trim() || null,
            address: address.trim() || null,
@@ -207,13 +208,14 @@ function ClientFormContent({
             </View>
           ) : null}
 
-          <Input
-            label="Nombre o Razón Social"
-            required
-            placeholder="Ej. Constructora Altavista S.A.S."
-            value={name}
-            onChangeText={setName}
-            testID="client-form-name-input"
+          <ClientIdentityFields
+            testIDPrefix="client-form"
+            value={identity}
+            error={nameError}
+            onChange={(next) => {
+              setIdentity(next);
+              if (nameError) setNameError("");
+            }}
           />
 
           {branches.length > 0 && (
@@ -248,15 +250,9 @@ function ClientFormContent({
             </View>
           )}
 
+          <View style={styles.row}>
           <Input
-            label="NIT / RUT / Identificación Fiscal"
-            placeholder="Ej. 900.123.456-7"
-            value={taxId}
-            onChangeText={setTaxId}
-            testID="client-form-taxid-input"
-          />
-
-          <Input
+            containerStyle={styles.col}
             label="Teléfono / WhatsApp"
             placeholder="+57 310 000 0000"
             keyboardType="phone-pad"
@@ -266,6 +262,7 @@ function ClientFormContent({
           />
 
           <Input
+            containerStyle={styles.col}
             label="Correo Electrónico"
             placeholder="contacto@empresa.com"
             keyboardType="email-address"
@@ -274,6 +271,7 @@ function ClientFormContent({
             onChangeText={setEmail}
             testID="client-form-email-input"
           />
+          </View>
 
           <Input
             label="Dirección"
@@ -283,6 +281,8 @@ function ClientFormContent({
             testID="client-form-address-input"
           />
 
+          <View style={styles.row}>
+          <View style={styles.col}>
           <SearchableSelect
             label="Departamento"
             options={departments.map((item) => ({ value: item.id, label: item.name }))}
@@ -295,7 +295,9 @@ function ClientFormContent({
             }}
             testID="client-form-department"
           />
+          </View>
 
+          <View style={styles.col}>
           <SearchableSelect
             label="Ciudad"
             options={cities.map((item) => ({ value: item.id, label: item.name }))}
@@ -305,13 +307,17 @@ function ClientFormContent({
             disabled={!departmentId}
             testID="client-form-city"
           />
+          </View>
+          </View>
  
            {!isEditing && (
             <View style={styles.optionalContactBox}>
               <Text style={styles.optionalContactHeading}>
                 Contacto Principal (opcional)
               </Text>
+              <View style={styles.row}>
               <Input
+                containerStyle={styles.col}
                 label="Nombre de la persona de contacto"
                 placeholder="Si es distinto a la razón social"
                 value={contactName}
@@ -319,12 +325,14 @@ function ClientFormContent({
                 testID="client-form-contact-name-input"
               />
               <Input
+                containerStyle={styles.col}
                 label="Cargo"
                 placeholder="Ej. Directora de Compras"
                 value={contactJobTitle}
                 onChangeText={setContactJobTitle}
                 testID="client-form-contact-job-input"
               />
+              </View>
             </View>
           )}
 
@@ -396,13 +404,15 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.backdrop,
     justifyContent: 'flex-end',
   },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
+  col: { flexGrow: 1, flexBasis: 220 },
   keyboardWrap: {
     maxHeight: '92%',
     width: '100%',
   },
   sheet: {
     width: '100%',
-    maxWidth: 520,
+    maxWidth: 680,
     alignSelf: 'center',
     backgroundColor: Colors.surface,
     borderTopLeftRadius: Radii.xl,

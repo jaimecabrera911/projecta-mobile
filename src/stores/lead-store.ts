@@ -43,6 +43,11 @@ export interface Lead {
   projectId?: string | null;
   assignedUserId?: string | null;
   name: string;
+  clientType?: 'person' | 'company';
+  documentType?: string;
+  taxId?: string;
+  firstName?: string;
+  lastName?: string;
   phone: string;
   email?: string;
   address: string;
@@ -248,6 +253,11 @@ export const useLeadStore = create<LeadState>()(
             projectId: deal.projectId ?? null,
             assignedUserId: deal.assignedUserId ?? null,
             name: client?.name || deal.client?.name || deal.title || 'Trato sin título',
+            clientType: client?.clientType,
+            documentType: client?.documentType ?? undefined,
+            taxId: client?.taxId ?? undefined,
+            firstName: client?.firstName ?? undefined,
+            lastName: client?.lastName ?? undefined,
             phone,
             email,
             address,

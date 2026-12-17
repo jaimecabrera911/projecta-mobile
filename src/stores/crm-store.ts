@@ -110,7 +110,13 @@ export function getCrmErrorMessage(err: unknown, fallback: string): string {
 }
 
 export interface CreateLeadRequest {
+  /** Persona: nombres + apellidos compuestos; empresa: razón social. */
   name: string;
+  clientType?: 'person' | 'company';
+  documentType?: string | null;
+  taxId?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
   phone: string;
   email?: string | null;
   address?: string | null;
@@ -278,6 +284,11 @@ export const useCrmStore = create<CrmState>((set, get) => ({
       client = await crmApi.createClient({
         branchId: payload.branchId,
         name: clientName,
+        clientType: payload.clientType,
+        documentType: payload.documentType ?? null,
+        taxId: payload.taxId ?? null,
+        firstName: payload.firstName ?? null,
+        lastName: payload.lastName ?? null,
         phone,
         email: payload.email ?? null,
          address: payload.address ?? null,

@@ -24,6 +24,7 @@ export interface LeadActionMenuModalProps {
   onWhatsApp: (lead: Lead) => void;
   onCall: (lead: Lead) => void;
   onVisit: (leadId: string) => void;
+  onComments?: (lead: Lead) => void;
   onOpenDesign?: (lead: Lead) => void;
   onAssign?: (lead: Lead) => void;
   onCreateBudget: (lead: Lead) => void;
@@ -39,6 +40,7 @@ export function LeadActionMenuModal({
   onWhatsApp,
   onCall,
   onVisit,
+  onComments,
   onOpenDesign,
   onAssign,
   onCreateBudget,
@@ -202,6 +204,28 @@ export function LeadActionMenuModal({
                   </View>
                   <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
                 </TouchableOpacity>
+
+                {/* Comentarios del equipo sobre la tarjeta */}
+                {onComments && (
+                  <TouchableOpacity
+                    style={styles.actionItem}
+                    onPress={() => {
+                      onClose();
+                      onComments(lead);
+                    }}
+                    testID="lead-action-comments"
+                    accessibilityLabel="Ver y escribir comentarios del prospecto"
+                  >
+                    <View style={[styles.iconContainer, styles.iconContainerEdit]}>
+                      <Ionicons name="chatbubbles-outline" size={18} color={Colors.secondary} />
+                    </View>
+                    <View style={styles.actionTextGroup}>
+                      <Text style={styles.actionTitle}>Comentarios</Text>
+                      <Text style={styles.actionSubtitle}>Notas del equipo sobre este prospecto</Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
+                  </TouchableOpacity>
+                )}
 
                 {/* 5. Módulo de Diseño & Especificaciones Técnicas */}
                 {onOpenDesign && (

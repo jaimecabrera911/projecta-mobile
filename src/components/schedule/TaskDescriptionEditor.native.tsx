@@ -6,10 +6,10 @@ import { buildDescriptionHtml, parseDescriptionMessage } from './task-descriptio
 import type { TaskDescriptionEditorProps } from './task-description-editor-types';
 
 // El HTML inicial se fija al montar: el padre debe usar `key` por tarea para remontar al cambiar de tarea.
-export function TaskDescriptionEditor({ initialHtml, readOnly, onChange, testID }: TaskDescriptionEditorProps) {
+export function TaskDescriptionEditor({ initialHtml, readOnly, onChange, testID, height }: TaskDescriptionEditorProps) {
   const [html] = useState(() => buildDescriptionHtml(initialHtml, readOnly));
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, height ? { height } : null]}>
       <WebView
         testID={testID}
         source={{ html }}

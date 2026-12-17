@@ -92,6 +92,10 @@ export interface CrmClient {
   branchId: string;
   branch: BranchSummary;
   name: string;
+  clientType?: 'person' | 'company';
+  documentType?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
   taxId?: string | null;
   email?: string | null;
   phone?: string | null;
@@ -252,6 +256,10 @@ export interface ConvertDealToProjectResponse {
 export interface CreateClientRequest {
   branchId?: string;
   name: string;
+  clientType?: 'person' | 'company';
+  documentType?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
   taxId?: string | null;
   email?: string | null;
   phone?: string | null;
@@ -272,6 +280,10 @@ export interface CreateClientRequest {
 export interface UpdateClientRequest {
   branchId?: string;
   name?: string;
+  clientType?: 'person' | 'company';
+  documentType?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
   taxId?: string | null;
   email?: string | null;
   phone?: string | null;

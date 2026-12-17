@@ -17,6 +17,7 @@ import { AssigneePickerModal } from '@/features/crm/components/AssigneePickerMod
 import { KanbanCard } from '@/features/crm/components/KanbanCard';
 import { LeadsDataTable } from '@/features/crm/components/LeadsDataTable';
 import { LeadActionMenuModal } from '@/features/crm/components/LeadActionMenuModal';
+import { LeadCommentsModal } from '@/features/comments/components/LeadCommentsModal';
 import { LeadDeleteConfirmModal } from '@/features/crm/components/LeadDeleteConfirmModal';
 import { CreateBudgetModal } from '@/features/budgets/components/CreateBudgetModal';
 import { CreateDesignProjectModal } from '@/features/designs/components/CreateDesignProjectModal';
@@ -24,7 +25,7 @@ import { useCrmScreen } from '@/features/crm';
 import { crmStyles as styles } from '@/features/crm/components/crm-styles';
 
 export default function CRMScreen() {
-  const { assignees, assigneeNameById, assignLead, setAssignLead, handleAssignLead, router, leads, setLocalDealMeta, crmClientsCount, crmLoading, crmRefreshing, crmError, updateDeal, updateClient, moveDealStage, isPlatformContext, canViewDeals, canManageDeals, canViewClients, canManageClients, loadCrm, selectedFilter, setSelectedFilter, viewMode, setViewMode, listSearch, setListSearch, listPage, setListPage, listLimit, setListLimit, draggedLeadId, setDraggedLeadId, hoveredColumnStage, setHoveredColumnStage, quickMoveLead, setQuickMoveLead, publicCaptureModalVisible, setPublicCaptureModalVisible, stageModalLead, setStageModalLead, editingLead, setEditingLead, createBudgetModalVisible, setCreateBudgetModalVisible, budgetLead, setBudgetLead, actionMenuLead, setActionMenuLead, deleteConfirmLead, setDeleteConfirmLead, designModalLead, setDesignModalLead, designLeadIds, toastVisible, setToastVisible, toastMessage, toastType, showToast, handleDeleteLead, handleConfirmDeleteLead, handleOpenCreateBudget, handleOpenDesign, handleCreateDesignProject, handleBudgetCreated, webLeadsCount, filterOptions, filteredLeads, listFilteredLeads, listTotalPages, listSafePage, paginatedListLeads, totalPipelineValue, activeLeadsCount, filteredStageValue, handleCall, handleWhatsApp, handleDropLead, kanbanStages } = useCrmScreen();
+  const { assignees, assigneeNameById, assignLead, setAssignLead, handleAssignLead, router, leads, setLocalDealMeta, crmClientsCount, crmLoading, crmRefreshing, crmError, updateDeal, updateClient, moveDealStage, isPlatformContext, canViewDeals, canManageDeals, canViewClients, canManageClients, loadCrm, selectedFilter, setSelectedFilter, viewMode, setViewMode, listSearch, setListSearch, listPage, setListPage, listLimit, setListLimit, draggedLeadId, setDraggedLeadId, hoveredColumnStage, setHoveredColumnStage, quickMoveLead, setQuickMoveLead, publicCaptureModalVisible, setPublicCaptureModalVisible, stageModalLead, setStageModalLead, editingLead, setEditingLead, createBudgetModalVisible, setCreateBudgetModalVisible, budgetLead, setBudgetLead, actionMenuLead, setActionMenuLead, deleteConfirmLead, setDeleteConfirmLead, designModalLead, setDesignModalLead, commentsLead, setCommentsLead, designLeadIds, toastVisible, setToastVisible, toastMessage, toastType, showToast, handleDeleteLead, handleConfirmDeleteLead, handleOpenCreateBudget, handleOpenDesign, handleCreateDesignProject, handleBudgetCreated, webLeadsCount, filterOptions, filteredLeads, listFilteredLeads, listTotalPages, listSafePage, paginatedListLeads, totalPipelineValue, activeLeadsCount, filteredStageValue, handleCall, handleWhatsApp, handleDropLead, kanbanStages } = useCrmScreen();
   if (isPlatformContext) { return <Redirect href="/(tabs)/platform" />; }
 
   return (
@@ -561,6 +562,11 @@ export default function CRMScreen() {
             }
             if (lead.clientId && canManageClients) {
               const patch: {
+                clientType?: 'person' | 'company';
+                documentType?: string | null;
+                taxId?: string | null;
+                firstName?: string | null;
+                lastName?: string | null;
                 name?: string;
                 phone?: string | null;
                  email?: string | null;
@@ -570,6 +576,13 @@ export default function CRMScreen() {
                  city?: string | null;
                } = {};
               if (updates.name !== undefined) patch.name = updates.name.trim();
+              if (updates.clientType !== undefined) {
+                patch.clientType = updates.clientType;
+                patch.documentType = updates.documentType || null;
+                patch.taxId = updates.taxId || null;
+                patch.firstName = updates.firstName || null;
+                patch.lastName = updates.lastName || null;
+              }
               if (updates.phone !== undefined) patch.phone = updates.phone || null;
               if (updates.email !== undefined) patch.email = updates.email || null;
                if (updates.address !== undefined) patch.address = updates.address || null;
@@ -616,11 +629,19 @@ export default function CRMScreen() {
         onWhatsApp={(l) => handleWhatsApp(l.phone, l.name, l.project_type, l.address)}
         onCall={(l) => handleCall(l.phone)}
         onVisit={(id) => router.push(`/leads/${id}/visit` as any)}
+        onComments={setCommentsLead}
         onOpenDesign={handleOpenDesign}
         onAssign={canManageDeals ? setAssignLead : undefined}
         onCreateBudget={handleOpenCreateBudget}
         onDelete={handleDeleteLead}
         testID="lead-action-menu-modal"
+      />
+
+      <LeadCommentsModal
+        visible={Boolean(commentsLead)}
+        leadId={commentsLead?.id ?? null}
+        leadName={commentsLead?.name ?? ""}
+        onClose={() => setCommentsLead(null)}
       />
 
       <AssigneePickerModal
