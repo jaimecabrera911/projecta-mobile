@@ -18,6 +18,8 @@ export interface KanbanCardProps {
   onVisit: (leadId: string) => void;
   hasDesign?: boolean;
   onOpenDesign?: (lead: Lead) => void;
+  assigneeName?: string | null;
+  onAssign?: (lead: Lead) => void;
   onEdit: (lead: Lead) => void;
   onCreateBudget?: (lead: Lead) => void;
   onDelete?: (lead: Lead) => void;
@@ -56,6 +58,8 @@ export function KanbanCard({
   onVisit,
   hasDesign = false,
   onOpenDesign,
+  assigneeName,
+  onAssign,
   onEdit,
   onCreateBudget,
   onDelete,
@@ -124,6 +128,31 @@ export function KanbanCard({
             {photosCount > 0 ? `${photosCount} fotos` : hasDesign ? 'Con diseño' : ''}
           </Text>
         </View>
+
+        {onAssign && (
+          <TouchableOpacity
+            onPress={() => onAssign(lead)}
+            style={styles.sellerBtn}
+            accessibilityRole="button"
+            accessibilityLabel={
+              assigneeName ? `Vendedor ${assigneeName}, cambiar` : 'Asignar vendedor'
+            }
+            hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+            testID={`lead-assignee-btn-${lead.id}`}
+          >
+            <Ionicons
+              name={assigneeName ? 'person' : 'person-add-outline'}
+              size={14}
+              color={assigneeName ? Colors.infoHover : Colors.textSecondary}
+            />
+            <Text
+              style={[styles.sellerText, !assigneeName && styles.sellerTextEmpty]}
+              numberOfLines={1}
+            >
+              {assigneeName ?? 'Asignar vendedor'}
+            </Text>
+          </TouchableOpacity>
+        )}
       </View>
     </View>
   );
@@ -169,6 +198,11 @@ export function KanbanCard({
             <ContextMenu.ItemTitle>Crear Presupuesto</ContextMenu.ItemTitle>
           </ContextMenu.Item>
         )}
+        {onAssign && (
+          <ContextMenu.Item key="assign" onSelect={() => onAssign(lead)}>
+            <ContextMenu.ItemTitle>Asignar Vendedor</ContextMenu.ItemTitle>
+          </ContextMenu.Item>
+        )}
         <ContextMenu.Item key="edit" onSelect={() => onEdit(lead)}>
           <ContextMenu.ItemTitle>Editar Prospecto</ContextMenu.ItemTitle>
         </ContextMenu.Item>
@@ -183,6 +217,19 @@ export function KanbanCard({
 }
 
 const styles = StyleSheet.create({
+  sellerBtn: {
+    minHeight: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+    paddingHorizontal: Spacing.sm,
+    borderRadius: Radii.full,
+    backgroundColor: Colors.infoLight,
+  },
+  sellerText: { ...Typography.caption, color: Colors.infoHover, fontWeight: '700', flexShrink: 1 },
+  sellerTextEmpty: { color: Colors.textSecondary, fontWeight: '600' },
   card: {
     backgroundColor: Colors.surface,
     borderRadius: Radii.lg,

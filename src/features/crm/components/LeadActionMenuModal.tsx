@@ -25,6 +25,7 @@ export interface LeadActionMenuModalProps {
   onCall: (lead: Lead) => void;
   onVisit: (leadId: string) => void;
   onOpenDesign?: (lead: Lead) => void;
+  onAssign?: (lead: Lead) => void;
   onCreateBudget: (lead: Lead) => void;
   onDelete: (lead: Lead) => void;
   testID?: string;
@@ -39,6 +40,7 @@ export function LeadActionMenuModal({
   onCall,
   onVisit,
   onOpenDesign,
+  onAssign,
   onCreateBudget,
   onDelete,
   testID = 'lead-action-menu-modal',
@@ -109,6 +111,29 @@ export function LeadActionMenuModal({
                   </View>
                   <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
                 </TouchableOpacity>
+
+                {onAssign && (
+                  <TouchableOpacity
+                    style={styles.actionItem}
+                    onPress={() => {
+                      onClose();
+                      onAssign(lead);
+                    }}
+                    testID="lead-action-assign"
+                    accessibilityLabel="Asignar vendedor al prospecto"
+                  >
+                    <View style={[styles.iconContainer, styles.iconContainerEdit]}>
+                      <Ionicons name="person-add-outline" size={18} color={Colors.secondary} />
+                    </View>
+                    <View style={styles.actionTextGroup}>
+                      <Text style={styles.actionTitle}>Asignar Vendedor</Text>
+                      <Text style={styles.actionSubtitle}>
+                        Define el responsable comercial (ventas o administrativa).
+                      </Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
+                  </TouchableOpacity>
+                )}
 
                 {/* 2. Enviar WhatsApp */}
                 <TouchableOpacity

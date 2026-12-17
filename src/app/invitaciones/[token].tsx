@@ -2,7 +2,7 @@
 // Ruta pública de enlace de invitación (/invitaciones/{token}) generado por el backend.
 import React from 'react';
 import { useLocalSearchParams } from 'expo-router';
-import { AcceptInvitationView } from '@/components/auth/AcceptInvitationView';
+import { AcceptInvitationView } from '@/features/auth/components/AcceptInvitationView';
 
 export default function InvitacionTokenScreen() {
   const { token } = useLocalSearchParams<{ token?: string | string[] }>();

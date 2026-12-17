@@ -2,7 +2,7 @@
 // Redirección inicial protegida según estado de autenticación.
 import React from 'react';
 import { Redirect } from 'expo-router';
-import { AuthLoadingView } from '@/components/auth/AuthLoadingView';
+import { AuthLoadingView } from '@/features/auth/components/AuthLoadingView';
 import { useAuthStore } from '@/stores/auth-store';
 
 export default function Index() {

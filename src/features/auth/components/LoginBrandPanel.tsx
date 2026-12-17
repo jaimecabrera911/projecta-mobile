@@ -1,4 +1,4 @@
-// src/components/auth/LoginBrandPanel.tsx
+// src/features/auth/components/LoginBrandPanel.tsx
 // Panel de marca de la pantalla de login en escritorio: propuesta de valor, módulos y garantías de seguridad.
 import React from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';

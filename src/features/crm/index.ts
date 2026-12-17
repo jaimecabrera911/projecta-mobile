@@ -2,6 +2,8 @@ export * from './api';
 export * from './store';
 export * from './lead-store';
 export * from './hooks/use-crm-screen';
+export * from './hooks/use-crm-assignees';
+export * from './components/AssigneePickerModal';
 export * from './components/EditLeadModal';
 export * from './components/KanbanCard';
 export * from './components/LeadActionMenuModal';

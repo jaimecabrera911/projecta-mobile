@@ -184,6 +184,30 @@ export async function apiFetchBlob(endpoint: string): Promise<Blob> {
   return response.blob();
 }
 
+/** Pide un binario (p. ej. PDF) con JWT; admite POST con cuerpo JSON. */
+export async function apiRequestBlob(
+  endpoint: string,
+  options: { method?: 'GET' | 'POST'; body?: unknown; accept?: string } = {},
+): Promise<Blob> {
+  const response = await fetchWithAuthRetry(endpoint, {
+    method: options.method ?? 'GET',
+    body: options.body,
+    requiresAuth: true,
+    headers: { Accept: options.accept ?? 'application/pdf' },
+  });
+
+  if (!response.ok) {
+    const parsedData = await parseResponseBody(response);
+    const apiErr = normalizeApiError(response.status, parsedData);
+    if (response.status === 401 && tokenAccessor) {
+      tokenAccessor.onUnauthorized();
+    }
+    throw apiErr;
+  }
+
+  return response.blob();
+}
+
 // Descarga binarios de rutas públicas (portal del cliente) sin adjuntar el JWT.
 export async function apiFetchPublicBlob(endpoint: string): Promise<Blob> {
   const response = await fetchWithAuthRetry(endpoint, {

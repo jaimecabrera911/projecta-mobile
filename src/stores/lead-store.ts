@@ -41,6 +41,7 @@ export interface Lead {
   dealTitle?: string;
   currency?: string;
   projectId?: string | null;
+  assignedUserId?: string | null;
   name: string;
   phone: string;
   email?: string;
@@ -245,6 +246,7 @@ export const useLeadStore = create<LeadState>()(
             dealTitle: deal.title,
             currency: deal.currency || 'COP',
             projectId: deal.projectId ?? null,
+            assignedUserId: deal.assignedUserId ?? null,
             name: client?.name || deal.client?.name || deal.title || 'Trato sin título',
             phone,
             email,

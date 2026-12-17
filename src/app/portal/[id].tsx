@@ -22,7 +22,9 @@ import { useDailyLogStore } from '@/stores/daily-log-store';
 import { useCostingStore } from '@/stores/costing-store';
 import { useAuthStore } from '@/stores/auth-store';
 import { formatMoney } from '@/lib/budget-math';
-import { exportAccountStatementPdf } from '@/lib/pdf-service';
+import { Toast } from '@/components/ui/Toast';
+import { downloadAccountStatementPdf } from '@/features/documents/api';
+import { usePdfDownload } from '@/features/documents/use-pdf-download';
 import { safeBack } from '@/lib/navigation';
 
 export default function ClientPortalScreen() {
@@ -42,7 +44,7 @@ export default function ClientPortalScreen() {
   const [modalPaymentVisible, setModalPaymentVisible] = useState(false);
   const [newPayAmount, setNewPayAmount] = useState('');
   const [newPayMethod, setNewPayMethod] = useState('Transferencia Bancolombia');
-  const [isExporting, setIsExporting] = useState(false);
+  const pdf = usePdfDownload();
 
   if (!project) {
     return (
@@ -82,11 +84,17 @@ export default function ClientPortalScreen() {
     Alert.alert('Abono registrado', 'El saldo pendiente se ha actualizado automáticamente.');
   };
 
-  const handleExportPdf = async () => {
-    setIsExporting(true);
-    await exportAccountStatementPdf(project, payments, activeTenantName);
-    setIsExporting(false);
-  };
+  const handleExportPdf = () =>
+    pdf.run(() =>
+      downloadAccountStatementPdf({
+        projectName: project.name,
+        projectCode: project.id.toUpperCase(),
+        address: project.address ?? '',
+        clientName: project.client_name,
+        contractValue: project.total_contract_value,
+        payments: payments.map((p) => ({ date: p.date, method: p.method, amount: p.amount })),
+      }),
+    );
 
   return (
     <View style={styles.container}>
@@ -202,7 +210,7 @@ export default function ClientPortalScreen() {
               <Button
                 label="Descargar Estado de Cuenta (PDF)"
                 variant="outline"
-                loading={isExporting}
+                loading={pdf.busy}
                 icon={<Ionicons name="download-outline" size={18} color={Colors.secondary} />}
                 onPress={handleExportPdf}
                 style={{ flex: 1, marginRight: Spacing.xs }}
@@ -330,6 +338,13 @@ export default function ClientPortalScreen() {
           </View>
         </View>
       )}
+      <Toast
+        visible={pdf.toast.visible}
+        message={pdf.toast.message}
+        type={pdf.toast.type}
+        onDismiss={pdf.dismiss}
+        testID="portal-pdf-toast"
+      />
     </View>
   );
 }

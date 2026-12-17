@@ -1,4 +1,4 @@
-// src/components/auth/AcceptInvitationView.tsx
+// src/features/auth/components/AcceptInvitationView.tsx
 // Vista pública para aceptar invitaciones por token (/invitaciones y /invitaciones/[token]) vía POST /invitations/accept.
 import React, { useMemo, useState } from 'react';
 import {

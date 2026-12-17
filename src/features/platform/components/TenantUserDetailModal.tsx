@@ -18,6 +18,8 @@ import {
   UserProfileFields,
   type UserProfileFormValues,
 } from '@/components/users/UserProfileFields';
+import { MemberAreaSelect } from '@/features/users/components/MemberAreaSelect';
+import type { MemberArea } from '@/features/users/member-areas';
 import { useLocationCatalogs } from '@/hooks/use-location-catalogs';
 import { ApiError } from '@/lib/api-client';
 import type {
@@ -82,6 +84,7 @@ export function TenantUserDetailModal({
 
   const [form, setForm] = useState<UserProfileFormValues>(EMPTY_DETAIL_FORM);
   const [roleId, setRoleId] = useState('');
+  const [area, setArea] = useState<MemberArea | ''>('');
   const [activo, setActivo] = useState(true);
 
   const { documentTypes, departments, cities, loadingCities } = useLocationCatalogs({
@@ -123,6 +126,7 @@ export function TenantUserDetailModal({
           firmaUrl: detail.firmaUrl ?? '',
         });
         setRoleId(detail.role.id);
+        setArea(detail.area ?? '');
         setActivo(detail.activo);
       })
       .catch((err) => {
@@ -174,6 +178,7 @@ export function TenantUserDetailModal({
         email: (form.email ?? '').trim() || null,
         telefono: form.telefono.trim() || null,
         roleId: !isOwner && !isCurrentUser && roleId ? roleId : undefined,
+        area: area || null,
         razonSocial: form.razonSocial.trim() || null,
         matriculaProfesional: form.matriculaProfesional.trim() || null,
         especialidad: form.especialidad.trim() || null,
@@ -286,6 +291,13 @@ export function TenantUserDetailModal({
                     </View>
                   ) : null
                 }
+              />
+
+              <MemberAreaSelect
+                value={area}
+                onChange={setArea}
+                disabled={!canEdit}
+                testID="edit-user-area"
               />
 
               {!isOwner && !isCurrentUser && (

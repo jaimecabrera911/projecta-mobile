@@ -1,6 +1,7 @@
 // src/lib/platform-api.ts
 // Servicios API para administración Super Admin (/platform/tenants) y gestión de usuarios/miembros (/members, /roles).
 import { apiRequest } from '@/services/api-client';
+import type { MemberArea } from '@/features/users/member-areas';
 
 export type TenantStatus = 'active' | 'suspended';
 
@@ -135,6 +136,7 @@ export interface TenantMember {
   telefono?: string | null;
   activo?: boolean;
   joinedAt: string;
+  area?: MemberArea | null;
   role: {
     id: string;
     name: string;
@@ -159,6 +161,7 @@ export interface CreateTenantUserRequest {
   email?: string | null;
   telefono?: string | null;
   roleId: string;
+  area?: MemberArea | null;
   matriculaProfesional?: string | null;
   especialidad?: string | null;
   departamentoId?: string | null;
@@ -194,6 +197,7 @@ export interface TenantMemberDetail {
   direccion: string | null;
   firmaUrl: string | null;
   activo: boolean;
+  area: MemberArea | null;
   role: {
     id: string;
     name: string;
@@ -212,6 +216,8 @@ export interface UpdateTenantMemberRequest {
   email?: string | null;
   telefono?: string | null;
   roleId?: string;
+  /** undefined = no cambia; null = limpia el área. */
+  area?: MemberArea | null;
   matriculaProfesional?: string | null;
   especialidad?: string | null;
   departamentoId?: string | null;
@@ -225,6 +231,8 @@ export interface ListMembersParams {
   page?: number;
   limit?: number;
   search?: string;
+  /** Filtra por áreas (OR). Vacío o ausente = todas. */
+  area?: MemberArea[];
 }
 
 export interface ListMembersResponse {
@@ -255,6 +263,13 @@ export interface ListInvitationsResponse {
 export interface InviteMemberRequest {
   email: string;
   roleId: string;
+  area?: MemberArea | null;
+}
+
+export interface AssignableMember {
+  userId: string;
+  name: string;
+  area: MemberArea | null;
 }
 
 export interface InviteMemberResponse {
@@ -362,8 +377,17 @@ export const platformApi = {
       page: params.page ?? 1,
       limit: params.limit ?? 50,
       search: params.search?.trim(),
+      area: params.area?.join(','),
     });
     return apiRequest<ListMembersResponse>(`/members${query}`, {
+      method: 'GET',
+      requiresAuth: true,
+    });
+  },
+
+  /** Responsables posibles de un trato del CRM (ventas y administrativa); solo requiere crm.deals.view. */
+  listCrmAssignees(): Promise<{ data: AssignableMember[] }> {
+    return apiRequest<{ data: AssignableMember[] }>('/members/assignable', {
       method: 'GET',
       requiresAuth: true,
     });
@@ -410,6 +434,7 @@ export const platformApi = {
       body: {
         email: payload.email.trim().toLowerCase(),
         roleId: payload.roleId,
+        area: payload.area ?? null,
       },
     });
   },

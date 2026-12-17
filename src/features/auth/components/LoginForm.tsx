@@ -1,4 +1,4 @@
-// src/components/auth/LoginForm.tsx
+// src/features/auth/components/LoginForm.tsx
 // Formulario de inicio de sesión conectado a POST /auth/login con manejo completo de errores y ergonomía táctil.
 import React, { useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -313,15 +313,18 @@ export function LoginForm({
       <TouchableOpacity
         activeOpacity={0.8}
         onPress={() => router.push('/invitaciones/index')}
-        style={styles.acceptInviteLinkBtn}
+        style={styles.acceptInviteCard}
         accessibilityRole="button"
         accessibilityLabel="Aceptar una invitación con código o enlace"
         testID="login-accept-invitation-btn"
       >
-        <Ionicons name="mail-open-outline" size={16} color={Colors.infoHover} />
-        <Text style={styles.acceptInviteLinkText}>
-          ¿Recibiste una invitación? Ingresar con código
+        <View style={styles.acceptInviteIconBox}>
+          <Ionicons name="mail-outline" size={20} color={Colors.infoHover} />
+        </View>
+        <Text style={styles.acceptInviteText}>
+          ¿Recibiste una invitación? <Text style={styles.acceptInviteStrong}>Ingresar con código</Text>
         </Text>
+        <Ionicons name="chevron-forward" size={18} color={Colors.infoHover} />
       </TouchableOpacity>
     </View>
   );
@@ -430,18 +433,35 @@ const styles = StyleSheet.create({
     color: Colors.textMuted,
     fontWeight: '600',
   },
-  acceptInviteLinkBtn: {
+  acceptInviteCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    minHeight: 48,
-    marginTop: Spacing.sm,
-    paddingHorizontal: Spacing.sm,
+    gap: Spacing.md,
+    minHeight: 60,
+    marginTop: Spacing.md,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderRadius: Radii.lg,
+    backgroundColor: Colors.infoLight,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
   },
-  acceptInviteLinkText: {
-    fontSize: 13,
-    lineHeight: 18,
+  acceptInviteIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: Radii.md,
+    backgroundColor: Colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  acceptInviteText: {
+    flex: 1,
+    fontSize: 13.5,
+    lineHeight: 19,
+    fontWeight: '500',
+    color: Colors.textSecondary,
+  },
+  acceptInviteStrong: {
     fontWeight: '700',
     color: Colors.infoHover,
   },

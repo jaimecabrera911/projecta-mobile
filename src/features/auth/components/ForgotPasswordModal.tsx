@@ -1,4 +1,4 @@
-// src/components/auth/ForgotPasswordModal.tsx
+// src/features/auth/components/ForgotPasswordModal.tsx
 // Modal para solicitar recuperación de contraseña vía POST /auth/forgot-password.
 import React, { useState } from 'react';
 import {

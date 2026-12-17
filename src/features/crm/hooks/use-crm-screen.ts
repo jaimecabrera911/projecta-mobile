@@ -7,6 +7,7 @@ import type { CreateDesignProjectInput } from '@/components/designs/CreateDesign
 import { isPlatformSuperAdminContext, useAuthStore } from '@/stores/auth-store';
 import type { Budget } from '@/stores/budget-store';
 import { getCrmErrorMessage, useCrmStore } from '@/stores/crm-store';
+import { useCrmAssignees } from './use-crm-assignees';
 import { useDesignStore } from '@/stores/design-store';
 import {
   LEAD_STAGES_CONFIG,
@@ -83,6 +84,8 @@ export function useCrmScreen() {
   const [createBudgetModalVisible, setCreateBudgetModalVisible] = useState(false);
   const [budgetLead, setBudgetLead] = useState<Lead | null>(null);
   const [actionMenuLead, setActionMenuLead] = useState<Lead | null>(null);
+  const [assignLead, setAssignLead] = useState<Lead | null>(null);
+  const { assignees } = useCrmAssignees();
   const [deleteConfirmLead, setDeleteConfirmLead] = useState<Lead | null>(null);
   const [designModalLead, setDesignModalLead] = useState<Lead | null>(null);
 
@@ -300,7 +303,35 @@ export function useCrmScreen() {
     'lost',
   ];
 
+  const assigneeNameById = useMemo(
+    () => new Map(assignees.map((m) => [m.userId, m.name])),
+    [assignees],
+  );
+
+  const handleAssignLead = async (lead: Lead, userId: string | null) => {
+    if (!canManageDeals) {
+      showToast('No tienes permiso para modificar tratos del CRM.', 'warning');
+      return;
+    }
+    try {
+      await updateDeal(lead.id, { assignedUserId: userId });
+      showToast(
+        userId
+          ? `Vendedor asignado: ${assigneeNameById.get(userId) ?? 'usuario'}`
+          : 'Vendedor removido del prospecto',
+        'success',
+      );
+    } catch (err) {
+      showToast(getCrmErrorMessage(err, 'No se pudo asignar el vendedor.'), 'danger');
+    }
+  };
+
   return {
+    assignees,
+    assigneeNameById,
+    assignLead,
+    setAssignLead,
+    handleAssignLead,
     router,
     leads,
     setLocalDealMeta,

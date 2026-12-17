@@ -28,6 +28,8 @@ export interface CreateBudgetModalProps {
   prefillTitle?: string;
   prefillLeadId?: string;
   prefillTemplateId?: string;
+  /** Vendedor asignado al prospecto; queda registrado en el presupuesto. */
+  prefillSellerName?: string;
   onClose: () => void;
   onCreated: (newBudget: Budget) => void;
   testID?: string;
@@ -317,6 +319,7 @@ export function CreateBudgetModal({
   prefillTitle = '',
   prefillLeadId,
   prefillTemplateId,
+  prefillSellerName,
   onClose,
   onCreated,
   testID = 'create-budget-modal',
@@ -332,7 +335,7 @@ export function CreateBudgetModal({
     leadId?: string;
     taxScheme: TaxScheme;
   }) => {
-    const newBudget = createBudgetFromTemplate(params);
+    const newBudget = createBudgetFromTemplate({ ...params, sellerName: prefillSellerName });
     onCreated(newBudget);
   };
 

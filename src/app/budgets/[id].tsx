@@ -14,7 +14,8 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Toast } from '@/components/ui/Toast';
 import { calcTax, calcTotals, type TaxScheme } from '@/lib/budget-math';
-import { exportProposalPdf } from '@/lib/pdf-service';
+import { downloadProposalPdf } from '@/features/documents/api';
+import { usePdfDownload } from '@/features/documents/use-pdf-download';
 import { safeBack } from '@/lib/navigation';
 import { useBudgetStore, type BudgetItem } from '@/stores/budget-store';
 import { useCatalogStore } from '@/stores/catalog-store';
@@ -128,6 +129,8 @@ export default function BudgetEditorScreen() {
   // Capítulos desplegados (acordeón). `null` = todavía sin interacción, en cuyo caso
   // se muestra desplegada la primera sección una vez que el presupuesto carga.
   const [expandedChapterIds, setExpandedChapterIds] = useState<string[] | null>(null);
+
+  const pdf = usePdfDownload();
 
   // Toast feedback
   const [toastVisible, setToastVisible] = useState(false);
@@ -410,13 +413,14 @@ export default function BudgetEditorScreen() {
 
       {!isTemplate && budgetItem && (
         <TouchableOpacity
-          onPress={() => exportProposalPdf(budgetItem, activeTenantName)}
+          onPress={() => pdf.run(() => downloadProposalPdf(budgetItem.id, budgetItem.title))}
+          disabled={pdf.busy}
           style={styles.exportPdfBtn}
           testID="budget-export-pdf-btn"
           accessibilityLabel="Exportar presupuesto en PDF"
         >
           <Ionicons name="download-outline" size={16} color={Colors.textInverse} />
-          <Text style={styles.exportPdfText}>Exportar PDF</Text>
+          <Text style={styles.exportPdfText}>{pdf.busy ? 'Generando PDF...' : 'Exportar PDF'}</Text>
         </TouchableOpacity>
       )}
 
@@ -744,6 +748,14 @@ export default function BudgetEditorScreen() {
         onDismiss={() => setToastVisible(false)}
         testID="budget-editor-toast"
       />
+      <Toast
+        visible={pdf.toast.visible}
+        message={pdf.toast.message}
+        type={pdf.toast.type}
+        onDismiss={pdf.dismiss}
+        testID="budget-pdf-toast"
+      />
+
     </View>
   );
 }

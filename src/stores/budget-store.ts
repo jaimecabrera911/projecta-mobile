@@ -414,6 +414,7 @@ interface BudgetState {
     title: string;
     leadId?: string;
     taxScheme?: TaxScheme;
+    sellerName?: string;
   }) => Budget;
   createTemplateFromBudget: (
     budgetId: string,
@@ -919,7 +920,7 @@ export const useBudgetStore = create<BudgetState>()(
         });
       },
 
-      createBudgetFromTemplate: ({ templateId, clientName, title, leadId, taxScheme = 'aiu' }) => {
+      createBudgetFromTemplate: ({ templateId, clientName, title, leadId, taxScheme = 'aiu', sellerName }) => {
         let chapters: BudgetChapter[] = [];
         let chosenTaxScheme: TaxScheme = taxScheme;
         let adminP = 10;
@@ -991,7 +992,7 @@ export const useBudgetStore = create<BudgetState>()(
           utility_percentage: utilP,
           vat_percentage: vatP,
           seller_commission_percentage: commP,
-          seller_name: 'Carlos Mendoza',
+          seller_name: sellerName?.trim() || undefined,
           chapters,
         });
       },

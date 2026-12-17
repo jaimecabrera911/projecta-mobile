@@ -10,4 +10,7 @@ export * from './components/EditSpaceModal';
 export * from './components/QuickCreateFinishForm';
 export * from './components/GlbViewer';
 export * from './components/GlbViewerModal';
-export * from './utils/pick-glb-file';
+export * from './components/SpaceFileCard';
+export * from './utils/space-files';
+export * from './utils/pick-space-file';
+export * from './utils/open-space-file';

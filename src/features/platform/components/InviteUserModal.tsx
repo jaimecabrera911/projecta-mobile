@@ -15,6 +15,8 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { MemberAreaSelect } from '@/features/users/components/MemberAreaSelect';
+import type { MemberArea } from '@/features/users/member-areas';
 import { ApiError } from '@/lib/api-client';
 import type { TenantRole } from '@/lib/platform-api';
 import { usePlatformStore } from '@/stores/platform-store';
@@ -51,6 +53,7 @@ export function InviteUserModal({
 
   const [email, setEmail] = useState('');
   const [selectedRoleId, setSelectedRoleId] = useState<string>('');
+  const [area, setArea] = useState<MemberArea | ''>('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -62,6 +65,7 @@ export function InviteUserModal({
   const handleClose = () => {
     setEmail('');
     setSelectedRoleId('');
+    setArea('');
     setErrorMsg(null);
     onClose();
   };
@@ -80,7 +84,7 @@ export function InviteUserModal({
 
     setLoading(true);
     try {
-      await inviteUser({ email: cleanEmail, roleId: effectiveRoleId });
+      await inviteUser({ email: cleanEmail, roleId: effectiveRoleId, area: area || null });
       onInvited?.(cleanEmail);
       handleClose();
     } catch (err) {
@@ -215,6 +219,8 @@ export function InviteUserModal({
                 })}
               </View>
             )}
+
+            <MemberAreaSelect value={area} onChange={setArea} testID={`${testID}-area`} />
 
             <View style={styles.actionsRow}>
               <Button

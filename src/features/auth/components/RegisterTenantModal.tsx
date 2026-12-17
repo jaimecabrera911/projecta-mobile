@@ -1,4 +1,4 @@
-// src/components/auth/RegisterTenantModal.tsx
+// src/features/auth/components/RegisterTenantModal.tsx
 // Modal de registro de usuario y creación de empresa/tenant vía POST /auth/register.
 import React, { useState } from 'react';
 import {

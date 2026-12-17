@@ -2,7 +2,7 @@
 // Ficha Técnica del Espacio / Ambiente en ObraFlow Mobile (HU-Design).
 // Navegación ergonómica por 4 pestañas:
 // 1. Medidas & Puntos Técnicos (Cotas perimetrales + instalaciones)
-// 2. Fotos de Obra & Planos 2D (con compresión forzada <800KB e inspección táctil a pantalla completa)
+// 2. Planos y archivos (PDF, Excel, Word, imágenes, videos y renders .glb) con un único botón de carga
 // 3. Distribución de Módulos (L x A x P, tipo de apertura, puertas/cajones)
 // 4. Materiales, Herrajes & Acabados (con importación ágil desde el Catálogo Maestro)
 
@@ -28,7 +28,6 @@ import {
   type SpaceType,
 } from '@/stores/design-store';
 import { useDesignCatalogStore } from '@/stores/design-catalog-store';
-import { captureOrPickPhoto } from '@/lib/image-utils';
 import { safeBack } from '@/lib/navigation';
 import { EditSpaceModal } from '@/components/designs/EditSpaceModal';
 import { DeleteSpaceConfirmModal } from '@/components/designs/DeleteSpaceConfirmModal';
@@ -36,7 +35,15 @@ import { CuttingListTable } from '@/components/designs/CuttingListTable';
 import { QuickCreateFinishForm } from '@/components/designs/QuickCreateFinishForm';
 import { AuthenticatedImage } from '@/components/ui';
 import { Toast } from '@/components/ui/Toast';
-import { GlbViewer, GlbViewerModal, pickGlbFile } from '@/features/designs';
+import { downloadSpaceSheetPdf } from '@/features/documents/api';
+import {
+  GlbViewerModal,
+  SPACE_FILE_FORMATS_HINT,
+  SPACE_FILE_PHOTO_TYPE,
+  SpaceFileCard,
+  openSpaceFile,
+  pickSpaceFile,
+} from '@/features/designs';
 
 export default function SpaceDetailScreen() {
   const { id: projectId, spaceId } = useLocalSearchParams<{ id: string; spaceId: string }>();
@@ -77,6 +84,7 @@ export default function SpaceDetailScreen() {
   const [lightboxUri, setLightboxUri] = useState<string | null>(null);
   const [glbPreview, setGlbPreview] = useState<{ uri: string; title: string } | null>(null);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+  const [isGeneratingSheet, setIsGeneratingSheet] = useState(false);
 
   // Modal de Catálogo para agregar material
   const [catalogModalVisible, setCatalogModalVisible] = useState(false);
@@ -114,44 +122,36 @@ export default function SpaceDetailScreen() {
     showToast('Medidas guardadas correctamente');
   };
 
-  // Capturar foto o plano
-  const handleAddPhoto = async (type: 'site_before' | 'plan_2d') => {
-    if (isUploadingPhoto) return;
+  const handleDownloadSheet = async () => {
+    if (isGeneratingSheet) return;
+    setIsGeneratingSheet(true);
     try {
-      const uri = await captureOrPickPhoto({ source: 'library' });
-      if (!uri) return;
-      setIsUploadingPhoto(true);
-      await uploadAndAddPhoto(project.id, space.id, {
-        uri,
-        type,
-        title: type === 'plan_2d' ? 'Plano / Boceto 2D' : 'Foto de Obra',
-      });
-      showToast('Imagen guardada correctamente');
+      await downloadSpaceSheetPdf(project.id, space.id, space.name);
+      showToast('Ficha PDF generada correctamente');
     } catch (err) {
-      const msg = err instanceof Error && err.message ? err.message : 'No se pudo guardar la imagen.';
-      showToast(msg);
+      showToast(err instanceof Error && err.message ? err.message : 'No se pudo generar la ficha PDF.');
     } finally {
-      setIsUploadingPhoto(false);
+      setIsGeneratingSheet(false);
     }
   };
 
-  // Cargar render 3D (.glb)
-  const handleAddGlbRender = async () => {
+  // Subir un archivo (el tipo se detecta por extensión; .glb se renderiza en 3D)
+  const handleUploadFile = async () => {
     if (isUploadingPhoto) return;
     try {
-      const picked = await pickGlbFile();
+      const picked = await pickSpaceFile();
       if (!picked) return;
       setIsUploadingPhoto(true);
       await uploadAndAddPhoto(project.id, space.id, {
         uri: picked.uri,
-        type: 'render_3d',
-        title: picked.fileName.replace(/\.glb$/i, ''),
+        type: SPACE_FILE_PHOTO_TYPE[picked.kind],
+        title: picked.fileName.replace(/\.[^.]+$/, ''),
         fileName: picked.fileName,
         mimeType: picked.mimeType,
       });
-      showToast('Render 3D (.glb) guardado correctamente');
+      showToast(picked.kind === 'model' ? 'Render 3D (.glb) guardado correctamente' : 'Archivo guardado correctamente');
     } catch (err) {
-      const msg = err instanceof Error && err.message ? err.message : 'No se pudo guardar el render 3D.';
+      const msg = err instanceof Error && err.message ? err.message : 'No se pudo guardar el archivo.';
       showToast(msg);
     } finally {
       setIsUploadingPhoto(false);
@@ -345,7 +345,7 @@ export default function SpaceDetailScreen() {
               color={activeTab === 'photos' ? Colors.primary : '#64748B'}
             />
             <Text style={[styles.tabBtnText, activeTab === 'photos' && styles.tabBtnTextActive]}>
-              Fotos ({space.photos.length})
+              Planos ({space.photos.length})
             </Text>
           </TouchableOpacity>
 
@@ -490,131 +490,59 @@ export default function SpaceDetailScreen() {
         {/* ==================== PESTAÑA 2: FOTOS & PLANOS ==================== */}
         {activeTab === 'photos' && (
           <View style={styles.tabContent}>
-            {/* Botones de Captura */}
-            <View style={styles.photosActionRow}>
-              <TouchableOpacity
-                onPress={() => handleAddPhoto('site_before')}
-                disabled={isUploadingPhoto}
-                style={[styles.photoActionBtn, styles.photoActionSite, isUploadingPhoto && { opacity: 0.6 }]}
-              >
-                <Ionicons name="camera" size={18} color="#047857" />
-                <Text style={styles.photoActionSiteText}>
-                  {isUploadingPhoto ? 'Subiendo...' : 'Foto de Obra'}
-                </Text>
-              </TouchableOpacity>
+            {/* Botón único de carga */}
+            <TouchableOpacity
+              onPress={handleUploadFile}
+              disabled={isUploadingPhoto}
+              style={[styles.uploadBtn, isUploadingPhoto && { opacity: 0.6 }]}
+              accessibilityRole="button"
+              accessibilityLabel="Subir archivo"
+              testID="space-upload-file-btn"
+            >
+              <Ionicons name="cloud-upload-outline" size={20} color="#FFFFFF" />
+              <Text style={styles.uploadBtnText}>{isUploadingPhoto ? 'Subiendo...' : 'Subir archivo'}</Text>
+            </TouchableOpacity>
+            <Text style={styles.uploadHint}>{SPACE_FILE_FORMATS_HINT}</Text>
+            <TouchableOpacity
+              onPress={handleDownloadSheet}
+              disabled={isGeneratingSheet}
+              style={[styles.sheetBtn, isGeneratingSheet && { opacity: 0.6 }]}
+              accessibilityRole="button"
+              accessibilityLabel="Descargar ficha PDF del espacio"
+              testID="space-download-sheet-btn"
+            >
+              <Ionicons name="document-text-outline" size={20} color="#EA580C" />
+              <Text style={styles.sheetBtnText}>{isGeneratingSheet ? 'Generando ficha...' : 'Descargar ficha PDF'}</Text>
+            </TouchableOpacity>
 
-              <TouchableOpacity
-                onPress={() => handleAddPhoto('plan_2d')}
-                disabled={isUploadingPhoto}
-                style={[styles.photoActionBtn, styles.photoActionPlan, isUploadingPhoto && { opacity: 0.6 }]}
-              >
-                <Ionicons name="document-attach" size={18} color={Colors.primary} />
-                <Text style={styles.photoActionPlanText}>
-                  {isUploadingPhoto ? 'Subiendo...' : 'Plano / Boceto 2D'}
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                onPress={handleAddGlbRender}
-                disabled={isUploadingPhoto}
-                style={[styles.photoActionBtn, styles.photoActionRender, isUploadingPhoto && { opacity: 0.6 }]}
-                testID="space-add-glb-btn"
-              >
-                <Ionicons name="cube-outline" size={18} color={Colors.infoHover} />
-                <Text style={styles.photoActionRenderText}>
-                  {isUploadingPhoto ? 'Subiendo...' : 'Render 3D (.glb)'}
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            {/* Galería de Fotos */}
             {space.photos.length === 0 ? (
               <View style={styles.emptyCard}>
-                <Ionicons name="images-outline" size={40} color="#94A3B8" />
-                <Text style={styles.emptyCardTitle}>No hay fotos o planos adjuntos</Text>
+                <Ionicons name="documents-outline" size={40} color="#94A3B8" />
+                <Text style={styles.emptyCardTitle}>No hay planos ni archivos adjuntos</Text>
                 <Text style={styles.emptyCardSubtitle}>
-                  Toma fotos del muro actual o adjunta planos 2D para respaldo de la cotización.
+                  Adjunta planos, hojas de cálculo, documentos, videos o renders 3D como respaldo de la cotización.
                 </Text>
               </View>
             ) : (
               <View style={styles.photosGrid}>
-                {space.photos.map((photo) => {
-                  const isRender3D = photo.type === 'render_3d';
-                  return (
-                  <View key={photo.id} style={styles.photoCard}>
-                    <TouchableOpacity
-                      activeOpacity={0.9}
-                      onPress={() => {
-                        if (isRender3D) {
-                          setGlbPreview({ uri: photo.uri, title: photo.title || 'Render 3D (.glb)' });
-                        } else {
-                          setLightboxUri(photo.uri);
-                        }
-                      }}
-                    >
-                      {isRender3D ? (
-                        <View style={styles.renderThumb} pointerEvents="none">
-                          <GlbViewer
-                            uri={photo.uri}
-                            requiresAuth={photo.uri.startsWith('/designs/') || photo.uri.startsWith('/crm/')}
-                            interactive={false}
-                            showControls={false}
-                            testID={`render-preview-${photo.id}`}
-                          />
-                          <View style={styles.renderThumbOverlay}>
-                            <Ionicons name="cube-outline" size={12} color="#FFFFFF" />
-                            <Text style={styles.renderThumbText}>Toca para rotar y ampliar 3D</Text>
-                          </View>
-                        </View>
-                      ) : (
-                        <AuthenticatedImage
-                          uri={photo.uri}
-                          requiresAuth={photo.uri.startsWith('/designs/') || photo.uri.startsWith('/crm/')}
-                          style={styles.photoThumb}
-                        />
-                      )}
-                    </TouchableOpacity>
-
-                    <View style={styles.photoInfo}>
-                      <View style={styles.photoBadgeRow}>
-                        <View
-                          style={[
-                            styles.photoBadge,
-                            isRender3D
-                              ? styles.badgeRender
-                              : photo.type === 'plan_2d'
-                                ? styles.badgePlan
-                                : styles.badgeSite,
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.photoBadgeText,
-                              isRender3D
-                                ? styles.badgeRenderText
-                                : photo.type === 'plan_2d'
-                                  ? styles.badgePlanText
-                                  : styles.badgeSiteText,
-                            ]}
-                          >
-                            {isRender3D ? 'RENDER 3D' : photo.type === 'plan_2d' ? 'PLANO 2D' : 'FOTO OBRA'}
-                          </Text>
-                        </View>
-
-                        <TouchableOpacity
-                          onPress={() => removePhoto(project.id, space.id, photo.id)}
-                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                        >
-                          <Ionicons name="trash-outline" size={16} color="#EF4444" />
-                        </TouchableOpacity>
-                      </View>
-                      <Text style={styles.photoTitle} numberOfLines={1}>
-                        {photo.title || 'Evidencia técnica'}
-                      </Text>
-                    </View>
-                  </View>
-                  );
-                })}
+                {space.photos.map((photo) => (
+                  <SpaceFileCard
+                    key={photo.id}
+                    photo={photo}
+                    onPreviewImage={setLightboxUri}
+                    onPreviewGlb={(uri, title) => setGlbPreview({ uri, title })}
+                    onOpenFile={(p) =>
+                      void openSpaceFile({
+                        uri: p.uri,
+                        fileName: p.fileName || p.title || 'archivo',
+                        mimeType: p.mimeType,
+                      }).catch((err: unknown) =>
+                        showToast(err instanceof Error ? err.message : 'No se pudo abrir el archivo.')
+                      )
+                    }
+                    onRemove={(photoId) => removePhoto(project.id, space.id, photoId)}
+                  />
+                ))}
               </View>
             )}
           </View>
@@ -1279,48 +1207,30 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#FFFFFF',
   },
-  photosActionRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  photoActionBtn: {
-    flex: 1,
+  uploadBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 12,
-    borderRadius: 10,
-    borderWidth: 1,
+    gap: 8,
+    minHeight: 52,
+    borderRadius: 12,
+    backgroundColor: Colors.primary,
+  },
+  uploadBtnText: { fontSize: 15, fontWeight: '800', color: '#FFFFFF' },
+  sheetBtn: {
     minHeight: 48,
-  },
-  photoActionSite: {
-    backgroundColor: '#ECFDF5',
-    borderColor: '#A7F3D0',
-  },
-  photoActionSiteText: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: '#047857',
-  },
-  photoActionPlan: {
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#EA580C',
     backgroundColor: '#FFF7ED',
-    borderColor: '#FED7AA',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
   },
-  photoActionPlanText: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: Colors.primary,
-  },
-  photoActionRender: {
-    backgroundColor: Colors.infoLight,
-    borderColor: '#BFDBFE',
-  },
-  photoActionRenderText: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: Colors.infoHover,
-  },
+  sheetBtnText: { fontSize: 15, fontWeight: '800', color: '#EA580C' },
+  uploadHint: { fontSize: 11.5, color: '#64748B', textAlign: 'center' },
   renderThumb: {
     height: 150,
     backgroundColor: '#0F172A',

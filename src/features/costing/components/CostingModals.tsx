@@ -6,7 +6,9 @@ import { AuthenticatedImage } from '@/components/ui/AuthenticatedImage';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { SelectChip } from '@/components/ui/SelectChip';
+import { useClientOptions } from '../hooks/use-client-options';
 import { formatMoney } from '@/lib/budget-math';
 import { Colors, Spacing } from '@/theme/tokens';
 import type { ExpenseCategory } from '../store';
@@ -24,6 +26,10 @@ const isProtectedReceiptPath = (uri: string) => uri.startsWith('/crm/') || uri.s
 
 export function CostingModals({ costing }: { costing: ReturnType<typeof useCostingScreen> }) {
   const { projects, activeProjectId, setActiveProjectId, fetchProjects, activeProject, projectsLoading, projectsError, budgets, linkedBudgetIds, canManageCosting, canViewMargins, selectedReceipt, setSelectedReceipt, projectSelectorVisible, projectSearch, setProjectSearch, createProjectVisible, setCreateProjectVisible, createChapterVisible, setCreateChapterVisible, selectedExpense, setSelectedExpense, editingExpense, setEditingExpense, expenseToDelete, setExpenseToDelete, editConcept, setEditConcept, editAmount, setEditAmount, editVendor, setEditVendor, editCategory, setEditCategory, editChapterId, setEditChapterId, editNotes, setEditNotes, editReceiptPhoto, isPickingEditReceipt, editExpenseError, deleteExpenseError, isSavingExpense, isDeletingExpense, newProjectName, setNewProjectName, newProjectAddress, setNewProjectAddress, newProjectClient, setNewProjectClient, newProjectBudgetId, setNewProjectBudgetId, newProjectInitialBudget, setNewProjectInitialBudget, createProjectError, isSavingProject, newChapterName, setNewChapterName, newChapterBaseCost, setNewChapterBaseCost, createChapterError, setCreateChapterError, isSavingChapter, openCreateProjectModal, handleCreateProject, handleCreateChapter, chapterNameById, filteredProjects, closeProjectSelector, chapterOptions, openExpenseEdit, handleReplaceEditReceipt, requestDeleteExpense, handleSaveExpenseEdit, handleConfirmDeleteExpense } = costing;
+  const clientOptions = useClientOptions(createProjectVisible, newProjectClient);
+  const budgetOptions = budgets
+    .filter((b) => !linkedBudgetIds.has(b.id))
+    .map((b) => ({ value: b.id, label: b.client_name ? `${b.title} · ${b.client_name}` : b.title }));
   return (
     <>
       {/* Lightbox Modal de Recibo / Factura */}
@@ -207,63 +213,54 @@ export function CostingModals({ costing }: { costing: ReturnType<typeof useCosti
                 onChangeText={setNewProjectAddress}
                 testID="create-project-address-input"
               />
-              <Input
-                label="Cliente"
-                placeholder="Ej. Arq. Mariana Silva"
-                value={newProjectClient}
-                onChangeText={setNewProjectClient}
-                testID="create-project-client-input"
-              />
+              {clientOptions.available ? (
+                <SearchableSelect
+                  label="Cliente"
+                  options={clientOptions.options}
+                  value={clientOptions.selected}
+                  placeholder="Busca y selecciona un cliente"
+                  onChange={(id) =>
+                    setNewProjectClient(clientOptions.options.find((o) => o.value === id)?.label ?? '')
+                  }
+                  testID="create-project-client-select"
+                />
+              ) : (
+                <Input
+                  label="Cliente"
+                  placeholder="Ej. Arq. Mariana Silva"
+                  value={newProjectClient}
+                  onChangeText={setNewProjectClient}
+                  testID="create-project-client-input"
+                />
+              )}
 
               {budgets.length > 0 && (
-                <View style={styles.budgetPickerGroup}>
-                  <Text style={styles.budgetPickerLabel}>Vincular presupuesto (opcional)</Text>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                    <TouchableOpacity
-                      onPress={() => setNewProjectBudgetId('')}
-                      style={[
-                        styles.budgetChip,
-                        newProjectBudgetId === '' && styles.budgetChipActive,
-                      ]}
-                      testID="create-project-budget-none"
-                    >
-                      <Text
-                        style={[
-                          styles.budgetChipText,
-                          newProjectBudgetId === '' && styles.budgetChipTextActive,
-                        ]}
-                      >
-                        Sin presupuesto
-                      </Text>
-                    </TouchableOpacity>
-                    {budgets.map((b) => {
-                      const active = newProjectBudgetId === b.id;
-                      const linked = linkedBudgetIds.has(b.id);
-                      return (
-                        <TouchableOpacity
-                          key={b.id}
-                          disabled={linked}
-                          onPress={() => {
-                            setNewProjectBudgetId(b.id);
-                            if (!newProjectClient.trim() && b.client_name) {
-                              setNewProjectClient(b.client_name);
-                            }
-                          }}
-                          style={[styles.budgetChip, active && styles.budgetChipActive, linked && styles.budgetChipDisabled]}
-                          testID={`create-project-budget-${b.id}`}
-                        >
-                          <Text
-                            style={[styles.budgetChipText, active && styles.budgetChipTextActive, linked && styles.budgetChipTextDisabled]}
-                            numberOfLines={1}
-                          >
-                            {linked ? `${b.title} · Ya vinculado` : b.title}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </ScrollView>
-                </View>
+                <SearchableSelect
+                  label="Vincular presupuesto (opcional)"
+                  options={budgetOptions}
+                  value={newProjectBudgetId}
+                  placeholder="Sin presupuesto · busca por título o cliente"
+                  onChange={(id) => {
+                    setNewProjectBudgetId(id);
+                    const picked = budgets.find((b) => b.id === id);
+                    if (picked && !newProjectClient.trim() && picked.client_name) {
+                      setNewProjectClient(picked.client_name);
+                    }
+                  }}
+                  testID="create-project-budget-select"
+                />
               )}
+              {newProjectBudgetId ? (
+                <TouchableOpacity
+                  onPress={() => setNewProjectBudgetId('')}
+                  style={{ minHeight: 48, justifyContent: 'center' }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Quitar presupuesto vinculado"
+                  testID="create-project-budget-none"
+                >
+                  <Text style={{ color: Colors.primaryHover, fontWeight: '700' }}>Quitar presupuesto vinculado</Text>
+                </TouchableOpacity>
+              ) : null}
 
               {!newProjectBudgetId && (
                 <Input

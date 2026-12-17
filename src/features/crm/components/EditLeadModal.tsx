@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography } from '@/theme/tokens';
 import { Button, SearchableSelect, XStack } from '@/components/ui';
 import { type Lead } from '@/stores/lead-store';
+import { useCrmAssignees } from '../hooks/use-crm-assignees';
 import { crmApi, type City, type Department } from '@/lib/crm-api';
 
 const PROJECT_TYPES: Lead['project_type'][] = [
@@ -55,6 +56,8 @@ function EditLeadForm({
    const [projectType, setProjectType] = useState<Lead['project_type']>(lead.project_type || 'Remodelación Total');
   const [budgetStr, setBudgetStr] = useState(lead.estimated_budget ? String(lead.estimated_budget) : '');
   const [notes, setNotes] = useState(lead.notes || '');
+  const [assignedUserId, setAssignedUserId] = useState(lead.assignedUserId || '');
+  const { assignees } = useCrmAssignees();
    const [errorMsg, setErrorMsg] = useState('');
 
    useEffect(() => {
@@ -107,6 +110,7 @@ function EditLeadForm({
        project_type: projectType,
       estimated_budget: numBudget,
       notes: notes.trim(),
+      assignedUserId: assignedUserId || null,
     });
 
     onClose();
@@ -246,6 +250,20 @@ function EditLeadForm({
              testID="edit-lead-city"
            />
  
+           {assignees.length > 0 && (
+             <SearchableSelect
+               label="Responsable (ventas / administrativa)"
+               options={[
+                 { value: '', label: 'Sin responsable' },
+                 ...assignees.map((m) => ({ value: m.userId, label: m.name })),
+               ]}
+               value={assignedUserId}
+               placeholder="Selecciona un responsable"
+               onChange={setAssignedUserId}
+               testID="edit-lead-assignee"
+             />
+           )}
+
            {/* Tipo de Proyecto */}
           <View style={styles.formGroup}>
             <Text style={styles.label}>Tipo de Proyecto</Text>

@@ -1,5 +1,6 @@
 // src/components/platform/MemberCard.tsx
 // Tarjeta de miembro del tenant activo con acciones de ver, editar, activar/desactivar, rol y remoción.
+import { MEMBER_AREA_LABELS } from '@/features/users/member-areas';
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -96,6 +97,11 @@ export function MemberCard({
                 {member.role.name}
               </Text>
             </View>
+            {member.area ? (
+              <View style={styles.areaBadge} testID={`${testID}-area`}>
+                <Text style={styles.areaBadgeText}>{MEMBER_AREA_LABELS[member.area]}</Text>
+              </View>
+            ) : null}
             <Text style={styles.joinedText}>Desde {joinedStr}</Text>
           </View>
         </View>
@@ -264,6 +270,17 @@ const styles = StyleSheet.create({
     borderRadius: Radii.full,
     borderWidth: 1,
     borderColor: Colors.border,
+  },
+  areaBadge: {
+    backgroundColor: Colors.infoLight,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: Radii.full,
+  },
+  areaBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: Colors.infoHover,
   },
   roleBadgeOwner: {
     backgroundColor: Colors.primaryLight,

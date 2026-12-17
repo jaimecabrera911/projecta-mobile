@@ -14,3 +14,7 @@ export * from './components/CreateBudgetModal';
 export * from './components/CreateTemplateModal';
 export * from './components/EditPartidaModal';
 export * from './components/GlobalMarginModal';
+export * from './components/SignatureImage';
+export * from './components/SignatureInput';
+export * from './components/SignaturePad';
+export * from './utils-signature';

@@ -21,6 +21,8 @@ import {
   UserProfileFields,
   type UserProfileFormValues,
 } from '@/components/users/UserProfileFields';
+import { MemberAreaSelect } from '@/features/users/components/MemberAreaSelect';
+import type { MemberArea } from '@/features/users/member-areas';
 import { useLocationCatalogs } from '@/hooks/use-location-catalogs';
 import { ApiError } from '@/lib/api-client';
 import type {
@@ -76,6 +78,7 @@ export function CreateTenantUserModal({
 
   const [form, setForm] = useState<UserProfileFormValues>(EMPTY_CREATE_USER_FORM);
   const [roleId, setRoleId] = useState(defaultRoleId);
+  const [area, setArea] = useState<MemberArea | ''>('');
   const [activo, setActivo] = useState(true);
   const [sendInvitation, setSendInvitation] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -103,6 +106,7 @@ export function CreateTenantUserModal({
   const resetForm = () => {
     setForm(EMPTY_CREATE_USER_FORM);
     setRoleId(defaultRoleId);
+    setArea('');
     setActivo(true);
     setSendInvitation(true);
     setErrorMsg(null);
@@ -149,6 +153,7 @@ export function CreateTenantUserModal({
       email: cleanEmail || null,
       telefono: form.telefono.trim() || null,
       roleId,
+      area: area || null,
       matriculaProfesional: form.matriculaProfesional.trim() || null,
       especialidad: form.especialidad.trim() || null,
       departamentoId: form.departamentoId || null,
@@ -268,6 +273,8 @@ export function CreateTenantUserModal({
                     </View>
                   }
                 />
+
+                <MemberAreaSelect value={area} onChange={setArea} testID="create-user-area" />
 
                 <SelectChip
                   label="Estado"

@@ -16,13 +16,18 @@ import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { useCrmAssignees } from '@/features/crm/hooks/use-crm-assignees';
+import { SignatureImage } from '@/features/budgets/components/SignatureImage';
+import { SignatureInput } from '@/features/budgets/components/SignatureInput';
 import { useBudgetStore } from '@/stores/budget-store';
 import { useProjectStore } from '@/stores/project-store';
 import { useAuthStore } from '@/stores/auth-store';
 import { useLeadStore } from '@/stores/lead-store';
 import { useCrmStore } from '@/stores/crm-store';
 import { formatMoney, calcTotals, calcTax } from '@/lib/budget-math';
-import { exportProposalPdf } from '@/lib/pdf-service';
+import { Toast } from '@/components/ui/Toast';
+import { downloadProposalPdf } from '@/features/documents/api';
+import { usePdfDownload } from '@/features/documents/use-pdf-download';
 import { resolveCompanyIdentity } from '@/lib/company-config';
 import { safeBack } from '@/lib/navigation';
 
@@ -47,7 +52,10 @@ export default function ProposalViewScreen() {
   const [signerName, setSignerName] = useState(budget?.client_name || '');
   const [signerId, setSignerId] = useState('CC. 1.020.345.678');
   const [termsAccepted, setTermsAccepted] = useState(false);
-  const [hasDrawnSignature, setHasDrawnSignature] = useState(false);
+  const [signatureUri, setSignatureUri] = useState<string | null>(null);
+  const [isDrawing, setIsDrawing] = useState(false);
+  const { assignees } = useCrmAssignees();
+  const pdf = usePdfDownload();
 
   if (!budget) {
     return (
@@ -72,6 +80,15 @@ export default function ProposalViewScreen() {
 
   const isAlreadySigned = budget.status === 'approved' && budget.signature;
 
+  // Vendedor: el responsable actual del prospecto; si no se puede resolver, el registrado en el presupuesto.
+  const leadAssigneeId = budget.lead_id
+    ? useLeadStore.getState().leads.find((l) => l.id === budget.lead_id)?.assignedUserId
+    : undefined;
+  const sellerName =
+    (leadAssigneeId && assignees.find((m) => m.userId === leadAssigneeId)?.name) ||
+    budget.seller_name?.trim() ||
+    null;
+
   const handleSignProposal = () => {
     if (!termsAccepted) {
       Alert.alert('Aceptación de términos', 'Debes aceptar las condiciones y alcance técnico de la propuesta.');
@@ -81,15 +98,15 @@ export default function ProposalViewScreen() {
       Alert.alert('Datos requeridos', 'Ingresa el nombre y cédula/documento de quien firma.');
       return;
     }
-    if (!hasDrawnSignature) {
-      Alert.alert('Firma requerida', 'Por favor realiza el trazo de la firma con el dedo en el recuadro.');
+    if (!signatureUri) {
+      Alert.alert('Firma requerida', 'Dibuja la firma en el recuadro o adjunta una imagen de la firma.');
       return;
     }
 
     const signature = {
       signer_name: signerName.trim(),
       signer_id_number: signerId.trim(),
-      signature_png_base64: 'data:image/svg+xml;base64,...',
+      signature_png_base64: signatureUri,
       signed_at: new Date().toISOString(),
       terms_accepted: true,
     };
@@ -160,7 +177,7 @@ export default function ProposalViewScreen() {
         />
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} scrollEnabled={!isDrawing}>
         {/* Portada de la Propuesta */}
         <Card style={styles.coverCard}>
           <View style={styles.coverIconBox}>
@@ -171,6 +188,11 @@ export default function ProposalViewScreen() {
             Contratista General: {companyIdentity.name}
             {companyIdentity.taxId ? ` · NIT ${companyIdentity.taxId}` : ''}
           </Text>
+          {sellerName ? (
+            <Text style={styles.coverSubtitle} testID="proposal-seller">
+              Vendedor: {sellerName}
+            </Text>
+          ) : null}
           <Text style={styles.coverDate}>
             Fecha de emisión: {new Date(budget.created_at).toLocaleDateString('es-CO')}
           </Text>
@@ -238,7 +260,9 @@ export default function ProposalViewScreen() {
           label="Descargar Propuesta Comercial (PDF Formal)"
           variant="outline"
           icon={<Ionicons name="download-outline" size={18} color={Colors.secondary} />}
-          onPress={() => exportProposalPdf(budget, activeTenantName)}
+          loading={pdf.busy}
+          testID="proposal-download-pdf-btn"
+          onPress={() => pdf.run(() => downloadProposalPdf(budget.id, budget.title))}
           style={{ marginBottom: Spacing.md }}
         />
 
@@ -273,6 +297,12 @@ export default function ProposalViewScreen() {
               <Text style={styles.sealLabel}>Firmado por:</Text>
               <Text style={styles.sealVal}>{budget.signature?.signer_name}</Text>
             </View>
+            {sellerName ? (
+              <View style={styles.sealInfoRow}>
+                <Text style={styles.sealLabel}>Vendedor:</Text>
+                <Text style={styles.sealVal}>{sellerName}</Text>
+              </View>
+            ) : null}
             <View style={styles.sealInfoRow}>
               <Text style={styles.sealLabel}>Documento:</Text>
               <Text style={styles.sealVal}>{budget.signature?.signer_id_number}</Text>
@@ -283,12 +313,15 @@ export default function ProposalViewScreen() {
                 {budget.signature?.signed_at ? new Date(budget.signature.signed_at).toLocaleString('es-CO') : ''}
               </Text>
             </View>
+            {budget.signature?.signature_png_base64?.startsWith('data:image/') ? (
+              <SignatureImage uri={budget.signature.signature_png_base64} style={{ marginTop: Spacing.sm }} testID="proposal-signature-image" />
+            ) : null}
           </Card>
         ) : (
           <Card style={styles.signatureBox}>
             <Text style={styles.signatureTitle}>Firma Electrónica del Cliente</Text>
             <Text style={styles.signatureSub}>
-              Firma directamente en la pantalla con el dedo para aceptar esta propuesta
+              Firma con el mouse o el dedo, o adjunta una imagen de la firma, para aceptar esta propuesta
             </Text>
 
             <Input
@@ -307,42 +340,8 @@ export default function ProposalViewScreen() {
               placeholder="CC. 1.020.345.678"
             />
 
-            {/* Recuadro de Trazado de Firma Táctil */}
-            <Text style={styles.canvasLabel}>Traza tu firma aquí:</Text>
-            <TouchableOpacity
-              activeOpacity={0.9}
-              onPress={() => setHasDrawnSignature(true)}
-              style={[
-                styles.signatureCanvas,
-                hasDrawnSignature && styles.signatureCanvasSigned,
-              ]}
-            >
-              {hasDrawnSignature ? (
-                <View style={styles.simulatedSignature}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <Ionicons name="checkmark-circle" size={16} color={Colors.success} />
-                    <Text style={styles.simulatedSignatureText}>Firma Registrada</Text>
-                  </View>
-                  <Text style={styles.simulatedSignatureSub}>
-                    Trazo táctil validado criptográficamente
-                  </Text>
-                </View>
-              ) : (
-                <View style={styles.canvasPlaceholder}>
-                  <Ionicons name="pencil" size={24} color={Colors.textMuted} />
-                  <Text style={styles.canvasPlaceholderText}>Toca para firmar con tu dedo</Text>
-                </View>
-              )}
-            </TouchableOpacity>
-
-            {hasDrawnSignature && (
-              <TouchableOpacity
-                onPress={() => setHasDrawnSignature(false)}
-                style={styles.clearSignBtn}
-              >
-                <Text style={styles.clearSignText}>Borrar y volver a firmar</Text>
-              </TouchableOpacity>
-            )}
+            <Text style={styles.canvasLabel}>Firma del cliente:</Text>
+            <SignatureInput onChange={setSignatureUri} onDrawingChange={setIsDrawing} testID="proposal-signature" />
 
             {/* Checkbox Aceptación */}
             <TouchableOpacity
@@ -369,6 +368,13 @@ export default function ProposalViewScreen() {
           </Card>
         )}
       </ScrollView>
+      <Toast
+        visible={pdf.toast.visible}
+        message={pdf.toast.message}
+        type={pdf.toast.type}
+        onDismiss={pdf.dismiss}
+        testID="proposal-pdf-toast"
+      />
     </View>
   );
 }

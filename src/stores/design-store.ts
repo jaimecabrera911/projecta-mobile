@@ -54,8 +54,19 @@ export interface SpaceDimensions {
 export interface DesignPhoto {
   id: string;
   uri: string;
-  type: 'site_before' | 'plan_2d' | 'render_3d' | 'sketch' | 'reference';
+  type:
+    | 'site_before'
+    | 'plan_2d'
+    | 'render_3d'
+    | 'sketch'
+    | 'reference'
+    | 'image'
+    | 'document'
+    | 'video';
   title?: string;
+  /** Nombre y tipo MIME originales del archivo subido (documentos y videos). */
+  fileName?: string;
+  mimeType?: string;
   notes?: string;
   createdAt: string;
 }

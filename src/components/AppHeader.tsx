@@ -27,6 +27,7 @@ function getInitials(name?: string | null, fallback = 'OF'): string {
 export function AppHeader({ showNavigationMenu = false }: { showNavigationMenu?: boolean }) {
   const { user, activeTenant, logout } = useAuthStore();
   const [loggingOut, setLoggingOut] = useState(false);
+  const canManageCompany = useAuthStore((s) => s.hasPermission('tenant.manage'));
 
   const avatarInitials = getInitials(user?.name, 'OF');
   const accountBadgeLabel = user?.isPlatformAdmin
@@ -106,6 +107,19 @@ export function AppHeader({ showNavigationMenu = false }: { showNavigationMenu?:
                 </DropdownMenu.ItemIcon>
                 <DropdownMenu.ItemTitle>Ver perfil</DropdownMenu.ItemTitle>
               </DropdownMenu.Item>
+
+              {canManageCompany && (
+                <DropdownMenu.Item
+                  key="company-profile"
+                  textValue="Datos de la empresa"
+                  onSelect={() => router.push('/company')}
+                >
+                  <DropdownMenu.ItemIcon ios={{ name: 'building.2' }}>
+                    <Ionicons name="business-outline" size={16} color={Colors.textSecondary} />
+                  </DropdownMenu.ItemIcon>
+                  <DropdownMenu.ItemTitle>Datos de la empresa</DropdownMenu.ItemTitle>
+                </DropdownMenu.Item>
+              )}
 
               <DropdownMenu.Separator />
 
