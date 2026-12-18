@@ -2,15 +2,11 @@
 // Cliente HTTP tipado para Proveedores, Ofertas (N:M Insumos/Acabados) y Resumen de Gastos.
 import { apiRequest } from './api-client';
 
-export type SupplierCategory =
-  | 'material'
-  | 'finish'
-  | 'subcontract'
-  | 'equipment'
-  | 'transport'
-  | 'general';
+/** Código de la categoría: material, finish... o uno propio del tenant. */
+export type SupplierCategory = string;
 
-export const SUPPLIER_CATEGORY_LABELS: Record<SupplierCategory, string> = {
+/** Nombres de respaldo para los códigos históricos si la API no envía `categoryName`. */
+export const SUPPLIER_CATEGORY_LABELS: Record<string, string> = {
   material: 'Materiales / Ferretería',
   finish: 'Acabados y Diseño',
   subcontract: 'Subcontratista',
@@ -19,10 +15,29 @@ export const SUPPLIER_CATEGORY_LABELS: Record<SupplierCategory, string> = {
   general: 'General',
 };
 
+export function supplierCategoryLabel(s: { category: string; categoryName?: string }): string {
+  return s.categoryName || SUPPLIER_CATEGORY_LABELS[s.category] || s.category;
+}
+
+export interface SupplierCategoryEntry {
+  id: string;
+  code: string;
+  name: string;
+  isActive: boolean;
+  supplierCount: number;
+}
+
 export interface Supplier {
   id: string;
   name: string;
   category: SupplierCategory;
+  categoryId?: string;
+  categoryName?: string;
+  departmentId?: string;
+  departmentName?: string;
+  cityId?: string;
+  cityName?: string;
+  address?: string;
   documentType?: string;
   taxId?: string;
   phone?: string;
@@ -55,6 +70,9 @@ export interface SupplierOffering {
   supplierSku?: string;
   leadTimeDays?: number;
   isPreferred: boolean;
+  minOrderQty?: number;
+  availability?: 'in_stock' | 'on_request' | 'out_of_stock';
+  stockQuantity?: number;
   notes?: string;
   createdAt: string;
   updatedAt: string;
@@ -85,7 +103,12 @@ export interface SupplierExpenseSummary {
 export interface SaveSupplierPayload {
   id?: string;
   name: string;
-  category: SupplierCategory;
+  /** Código histórico; se ignora si llega categoryId. */
+  category?: SupplierCategory;
+  categoryId?: string;
+  departmentId?: string | null;
+  cityId?: string | null;
+  address?: string;
   documentType?: string;
   taxId?: string;
   phone?: string;
@@ -102,6 +125,9 @@ export interface SaveOfferingPayload {
   supplierSku?: string;
   leadTimeDays?: number;
   isPreferred: boolean;
+  minOrderQty?: number;
+  availability?: 'in_stock' | 'on_request' | 'out_of_stock';
+  stockQuantity?: number;
   notes?: string;
 }
 
@@ -188,5 +214,22 @@ export const supplierApi = {
         requiresAuth: true,
       }
     );
+  },
+};
+
+export const supplierCategoriesApi = {
+  list() {
+    return apiRequest<{ data: SupplierCategoryEntry[] }>('/supplier-categories', {
+      method: 'GET',
+      requiresAuth: true,
+    });
+  },
+
+  create(name: string) {
+    return apiRequest<SupplierCategoryEntry>('/supplier-categories', {
+      method: 'POST',
+      requiresAuth: true,
+      body: { name, isActive: true },
+    });
   },
 };

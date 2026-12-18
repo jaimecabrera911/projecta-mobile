@@ -16,31 +16,25 @@ import { useFocusEffect } from 'expo-router';
 import { useSupplierStore } from '@/stores/supplier-store';
 import { useAuthStore } from '@/stores/auth-store';
 import {
-  SUPPLIER_CATEGORY_LABELS,
+  supplierCategoriesApi,
+  supplierCategoryLabel,
+  type SupplierCategoryEntry,
   supplierApi,
   type SaveSupplierPayload,
   type Supplier,
-  type SupplierCategory,
   type SupplierDetail,
   type SupplierExpenseSummary,
   type SupplierOffering,
 } from '@/lib/supplier-api';
 import { SupplierFormModal } from '@/features/suppliers/components/SupplierFormModal';
 import { OfferingFormModal } from '@/features/suppliers/components/OfferingFormModal';
+import { SupplierDeleteConfirmModal } from '@/features/suppliers/components/SupplierDeleteConfirmModal';
+import { SuppliersDataTable } from '@/features/suppliers/components/SuppliersDataTable';
 import { ResponsiveModalSurface } from '@/components/ui/ResponsiveModalSurface';
 import { SelectChip } from '@/components/ui/SelectChip';
 import { Button } from '@/components/ui/Button';
 import { Toast } from '@/components/ui/Toast';
 import { Colors, Radii, Spacing, Typography } from '@/theme/tokens';
-
-const FILTER_CATEGORIES: { id: 'all' | SupplierCategory; label: string }[] = [
-  { id: 'all', label: 'Todos' },
-  { id: 'material', label: 'Materiales' },
-  { id: 'finish', label: 'Acabados' },
-  { id: 'subcontract', label: 'Subcontratos' },
-  { id: 'equipment', label: 'Equipos' },
-  { id: 'transport', label: 'Transporte' },
-];
 
 export default function SuppliersDirectoryScreen() {
   const {
@@ -57,9 +51,27 @@ export default function SuppliersDirectoryScreen() {
   const canManage = useAuthStore((s) => s.hasPermission('projects.create'));
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<'all' | SupplierCategory>('all');
+  const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [formModalOpen, setFormModalOpen] = useState(false);
+  const [categories, setCategories] = useState<SupplierCategoryEntry[]>([]);
+  // Se recarga al cerrar el formulario: pudo crearse una categoría nueva.
+  useEffect(() => {
+    if (formModalOpen) return;
+    let active = true;
+    supplierCategoriesApi
+      .list()
+      .then((res) => {
+        if (active) setCategories(res.data);
+      })
+      .catch(() => {
+        if (active) setCategories([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [formModalOpen]);
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
+  const [deletingSupplier, setDeletingSupplier] = useState<Supplier | null>(null);
   const [detailSupplier, setDetailSupplier] = useState<SupplierDetail | null>(null);
   const [detailTab, setDetailTab] = useState<'offerings' | 'info' | 'expenses'>('offerings');
   const [expenseSummary, setExpenseSummary] = useState<SupplierExpenseSummary | null>(null);
@@ -191,10 +203,12 @@ export default function SuppliersDirectoryScreen() {
         </View>
 
         <SelectChip
-          options={FILTER_CATEGORIES.map((cat) => ({
-            value: cat.id,
-            label: cat.label,
-          }))}
+          options={[
+            { value: 'all', label: 'Todos' },
+            ...categories
+              .filter((c) => c.isActive || c.supplierCount > 0)
+              .map((c) => ({ value: c.code, label: c.name })),
+          ]}
           selectedValue={selectedCategory}
           onSelect={(val) => setSelectedCategory(val)}
           scrollable
@@ -214,57 +228,29 @@ export default function SuppliersDirectoryScreen() {
             </Text>
           </View>
         ) : (
-          filteredSuppliers.map((sup) => (
-            <TouchableOpacity
-              key={sup.id}
-              style={styles.card}
-              onPress={() => void openDetail(sup)}
-              accessibilityRole="button"
-            >
-              <View style={styles.cardTop}>
-                <View style={styles.cardInfo}>
-                  <Text style={styles.cardName}>{sup.name}</Text>
-                  <Text style={styles.cardCat}>
-                    {SUPPLIER_CATEGORY_LABELS[sup.category] || sup.category}
-                  </Text>
-                </View>
-
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>
-                    {sup.offeringsCount} {sup.offeringsCount === 1 ? 'producto' : 'productos'}
-                  </Text>
-                </View>
-              </View>
-
-              <View style={styles.cardBottom}>
-                <Text style={styles.cardMeta} numberOfLines={1}>
-                  {[
-                    sup.phone ? `Tel: ${sup.phone}` : null,
-                    sup.taxId
-                      ? `${sup.documentType ? `${sup.documentType}: ` : 'Doc: '}${sup.taxId}`
-                      : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ') || 'Sin teléfono registrado'}
-                </Text>
-
-                {sup.phone && (
-                  <TouchableOpacity
-                    style={styles.waIconBtn}
-                    onPress={(e) => {
-                      e.stopPropagation();
-                      openWhatsApp(sup.phone);
-                    }}
-                    accessibilityLabel={`WhatsApp ${sup.name}`}
-                  >
-                    <Ionicons name="logo-whatsapp" size={18} color="#16A34A" />
-                  </TouchableOpacity>
-                )}
-              </View>
-            </TouchableOpacity>
-          ))
+          <SuppliersDataTable
+            suppliers={filteredSuppliers}
+            resetKey={`${searchQuery}|${selectedCategory}`}
+            canManage={canManage}
+            onOpen={(sup) => void openDetail(sup)}
+            onEdit={(sup) => {
+              setEditingSupplier(sup);
+              setFormModalOpen(true);
+            }}
+            onDelete={setDeletingSupplier}
+            onWhatsApp={openWhatsApp}
+          />
         )}
       </ScrollView>
+
+      <SupplierDeleteConfirmModal
+        supplier={deletingSupplier}
+        onClose={() => setDeletingSupplier(null)}
+        onConfirm={(sup) => {
+          setDeletingSupplier(null);
+          void handleDeleteSupplier(sup);
+        }}
+      />
 
       {/* Modal Crear / Editar */}
       <SupplierFormModal
@@ -293,7 +279,9 @@ export default function SuppliersDirectoryScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={styles.detailTitle}>{detailSupplier.name}</Text>
                   <Text style={styles.detailSubtitle}>
-                    {SUPPLIER_CATEGORY_LABELS[detailSupplier.category] || detailSupplier.category}
+                    {[supplierCategoryLabel(detailSupplier), detailSupplier.cityName, detailSupplier.departmentName]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </Text>
                 </View>
                 <TouchableOpacity onPress={() => setDetailSupplier(null)} style={{ padding: 4 }}>
@@ -452,7 +440,7 @@ export default function SuppliersDirectoryScreen() {
                       <Button
                         label="Eliminar"
                         variant="outline"
-                        onPress={() => void handleDeleteSupplier(detailSupplier)}
+                        onPress={() => setDeletingSupplier(detailSupplier)}
                         style={styles.halfBtn}
                       />
                     </View>
@@ -623,61 +611,6 @@ const styles = StyleSheet.create({
     ...Typography.body,
     color: Colors.textMuted,
     textAlign: 'center',
-  },
-  card: {
-    backgroundColor: Colors.surface,
-    borderRadius: Radii.lg,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    padding: Spacing.md,
-    gap: Spacing.sm,
-  },
-  cardTop: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: Spacing.sm,
-  },
-  cardInfo: {
-    flex: 1,
-  },
-  cardName: {
-    ...Typography.title,
-    color: Colors.secondary,
-  },
-  cardCat: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
-    marginTop: 2,
-  },
-  badge: {
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 4,
-    borderRadius: Radii.sm,
-    backgroundColor: Colors.primaryLight,
-  },
-  badgeText: {
-    ...Typography.caption,
-    fontWeight: '700',
-    color: Colors.primary,
-  },
-  cardBottom: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  cardMeta: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
-    flex: 1,
-  },
-  waIconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: Radii.md,
-    backgroundColor: '#DCFCE7',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   detailModalCard: {
     backgroundColor: Colors.surface,

@@ -45,6 +45,15 @@ Todo el diseño y construcción de interfaces en ObraFlow se rige de manera obli
 5. **Prohibición de Emoticones:**
    - No utilizar emoticones Unicode en textos, botones ni toasts de la aplicación. Utilizar exclusivamente iconos vectoriales de Expo (`@expo/vector-icons`, por ejemplo `Ionicons`).
 
+6. **Desplegables, selectores y listas de opciones (obligatorio):**
+   - **Causa del defecto recurrente:** en la web, React Native Web da a cada `View` su propio contexto de apilamiento. Una lista de opciones dibujada en línea con `position: 'absolute'` + `zIndex` queda **tapada por los campos que siguen** y **recortada por el `ScrollView` o el `Modal` padre**. Si lo usas dentro de una fila (`flexDirection: 'row'`) o de una columna envuelta en otro `View`, el `zIndex` ya no alcanza.
+   - **Prohibido** construir listas desplegables con `position: 'absolute'`/`zIndex` dentro del flujo de un formulario, de una fila o de un `ScrollView`.
+   - **Usar siempre** los componentes compartidos: `SearchableSelect` (`src/components/ui/SearchableSelect.tsx`) para elegir un valor de una lista, y `FilterDropdown` (`src/features/catalog/components/hub/FilterDropdown.tsx`) para filtros. Ambos abren el panel en un `Modal` anclado al campo con `measureInWindow`.
+   - Si hace falta un desplegable nuevo, replicar ese patrón: panel en `Modal` transparente, fondo que cierra al tocar, posición calculada desde `measureInWindow`, **limitada al ancho y alto de la ventana** (nunca más ancha que la pantalla) y **abierta hacia arriba cuando abajo no hay espacio**. Alto máximo con scroll interno.
+   - Listas con más de 6 opciones o de longitud variable (categorías, departamentos, ciudades, proveedores) deben tener **búsqueda** dentro del panel. Los chips (`SelectChip`) solo para 2 a 5 opciones fijas.
+   - Cada panel y cada opción llevan `testID` estable (`<id>-dropdown`, `<id>-search`, `<id>-option-<valor>`), áreas táctiles de 48 dp como mínimo y cierre con el botón atrás/Escape.
+   - **Verificación antes de dar por terminado un formulario con desplegables:** abrir cada uno dentro de un modal con scroll, en una columna estrecha (360 px) y en una fila de dos columnas, y comprobar que la lista se ve completa, encima de los demás campos y sin salirse de la pantalla.
+
 ---
 
 ## 3. Arquitectura Basada en Componentes e Identificación
@@ -183,6 +192,13 @@ npx expo install --fix      # Corrige automáticamente versiones incompatibles d
    - Extraer hojas de estilos extensas a archivos `*-styles.ts` dentro del feature correspondiente cuando superen ~150 líneas.
 4. **Modales y Navegación Transparente en Web:**
    - Toda ruta modal que deba mostrar la pantalla anterior detrás con backdrop semitransparente (como `leads/new`, `expenses/new`, `change-orders/new`) debe configurarse en `src/app/_layout.tsx` con `presentation: Platform.select({ web: 'transparentModal', default: 'modal' })`, `animation: Platform.select({ web: 'none', default: undefined })` y `contentStyle: { backgroundColor: 'transparent' }`.
-5. **Calidad y Verificación Continua:**
+5. **Desplegables, selectores y menús flotantes (obligatorio):**
+   - **Causa del defecto:** en react-native-web cada `View` crea su propio contexto de apilamiento (`z-index: 0`). Un panel `position: absolute` dentro de un formulario queda tapado por los campos que vienen después, aunque tenga `zIndex` alto. Se ve como opciones cortadas, transparentes o con otros campos encima.
+   - **Prohibido** renderizar listas de opciones, menús o popovers como hijo `position: absolute` dentro del flujo de un formulario, y prohibido "arreglarlo" subiendo `zIndex` a los contenedores padre.
+   - **Obligatorio:** abrir el panel en un `Modal` transparente anclado al campo con `measureInWindow` (ref tipado `HostInstance`, `collapsable={false}`), con backdrop `Pressable` que cierra. Posicionar debajo del campo y, si no cabe, arriba; limitar `left`/`width` a la ventana (`useWindowDimensions`) y poner `maxHeight` al panel con `ScrollView` interno.
+   - **Reutilizar, no reescribir:** para elegir una opción usar `SearchableSelect` (`src/components/ui/SearchableSelect.tsx`, búsqueda incluida); para filtros de barra, `FilterDropdown` (`src/features/catalog/components/hub/FilterDropdown.tsx`). Si hace falta otro patrón, extender estos componentes.
+   - **Requisitos del panel:** filas de al menos 48dp, opción seleccionada marcada con check, mensaje "No hay resultados para tu búsqueda." cuando el filtro no coincide, `testID` único en campo (`-trigger`), panel (`-dropdown`), buscador (`-search`) y cada opción (`-option-<valor>`).
+   - **Verificar antes de entregar:** abrir el desplegable en un formulario con campos debajo (el último campo, uno a mitad de pantalla y uno en una fila de dos columnas) y confirmar que el panel queda por encima, completo y sin recortes.
+6. **Calidad y Verificación Continua:**
    - Mantener funciones pequeñas, retornos tempranos y tipado estricto en TypeScript (sin `any` innecesarios).
    - Ejecutar `npx tsc --noEmit` y `npm run test:schedule-progress` tras cada refactor o cambio funcional antes de dar una tarea por terminada.

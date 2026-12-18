@@ -1,7 +1,7 @@
 // src/app/(tabs)/index.tsx
 // Tab 1: CRM Comercial y Embudo de Ventas de ObraFlow.
 import React from 'react';
-import { View, Text, ScrollView, TextInput, TouchableOpacity, Platform, ActivityIndicator, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TextInput, TouchableOpacity, Platform, ActivityIndicator, RefreshControl } from 'react-native';
 import { Redirect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing } from '@/theme/tokens';
@@ -21,11 +21,30 @@ import { LeadCommentsModal } from '@/features/comments/components/LeadCommentsMo
 import { LeadDeleteConfirmModal } from '@/features/crm/components/LeadDeleteConfirmModal';
 import { CreateBudgetModal } from '@/features/budgets/components/CreateBudgetModal';
 import { CreateDesignProjectModal } from '@/features/designs/components/CreateDesignProjectModal';
-import { useCrmScreen } from '@/features/crm';
+import { KanbanDragGhost, useCrmScreen, useKanbanNativeDrag } from '@/features/crm';
 import { crmStyles as styles } from '@/features/crm/components/crm-styles';
 
 export default function CRMScreen() {
   const { assignees, assigneeNameById, assignLead, setAssignLead, handleAssignLead, router, leads, setLocalDealMeta, crmClientsCount, crmLoading, crmRefreshing, crmError, updateDeal, updateClient, moveDealStage, isPlatformContext, canViewDeals, canManageDeals, canViewClients, canManageClients, loadCrm, selectedFilter, setSelectedFilter, viewMode, setViewMode, listSearch, setListSearch, listPage, setListPage, listLimit, setListLimit, draggedLeadId, setDraggedLeadId, hoveredColumnStage, setHoveredColumnStage, quickMoveLead, setQuickMoveLead, publicCaptureModalVisible, setPublicCaptureModalVisible, stageModalLead, setStageModalLead, editingLead, setEditingLead, createBudgetModalVisible, setCreateBudgetModalVisible, budgetLead, setBudgetLead, actionMenuLead, setActionMenuLead, deleteConfirmLead, setDeleteConfirmLead, designModalLead, setDesignModalLead, commentsLead, setCommentsLead, designLeadIds, toastVisible, setToastVisible, toastMessage, toastType, showToast, handleDeleteLead, handleConfirmDeleteLead, handleOpenCreateBudget, handleOpenDesign, handleCreateDesignProject, handleBudgetCreated, webLeadsCount, filterOptions, filteredLeads, listFilteredLeads, listTotalPages, listSafePage, paginatedListLeads, totalPipelineValue, activeLeadsCount, filteredStageValue, handleCall, handleWhatsApp, handleDropLead, kanbanStages } = useCrmScreen();
+  const {
+    attachBoard,
+    attachOverlay,
+    attachColumn,
+    onBoardScroll,
+    onBoardContentSizeChange,
+    ghost: dragGhost,
+    handlers: dragHandlers,
+  } = useKanbanNativeDrag({
+    onStart: (leadId) => setDraggedLeadId(leadId),
+    onHoverStage: setHoveredColumnStage,
+    onDrop: (leadId, stage) => void handleDropLead(leadId, stage),
+    onCancel: () => {
+      setDraggedLeadId(null);
+      setHoveredColumnStage(null);
+    },
+  });
+  const draggedLead = leads.find((l) => l.id === draggedLeadId) ?? null;
+
   if (isPlatformContext) { return <Redirect href="/(tabs)/platform" />; }
 
   return (
@@ -195,9 +214,13 @@ export default function CRMScreen() {
       ) : /* Vista de Tablero Kanban con Drag & Drop entre Columnas */
       viewMode === 'kanban' ? (
         <ScrollView
+          ref={attachBoard}
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.kanbanScrollContent}
+          scrollEventThrottle={16}
+          onScroll={onBoardScroll}
+          onContentSizeChange={onBoardContentSizeChange}
           testID="crm-kanban-board-scroll"
         >
           {kanbanStages.map((stageKey) => {
@@ -282,6 +305,9 @@ export default function CRMScreen() {
                           setDraggedLeadId(null);
                           setHoveredColumnStage(null);
                         }}
+                        nativeDrag={
+                          Platform.OS !== 'web' && canManageDeals ? dragHandlers : undefined
+                        }
                       />
                     ))
                   )}
@@ -343,6 +369,8 @@ export default function CRMScreen() {
   return (
               <View
                 key={stageKey}
+                ref={attachColumn(stageKey)}
+                collapsable={false}
                 style={[
                   styles.kanbanColumn,
                   !isFilteredStage && styles.kanbanColumnDimmed,
@@ -678,6 +706,19 @@ export default function CRMScreen() {
         onDismiss={() => setToastVisible(false)}
         testID="crm-action-toast"
       />
+
+      {/* Tarjeta fantasma del arrastre táctil (solo iOS/Android) */}
+      {Platform.OS !== 'web' && (
+        <View
+          ref={attachOverlay}
+          collapsable={false}
+          pointerEvents="none"
+          style={StyleSheet.absoluteFill}
+          testID="crm-kanban-drag-overlay"
+        >
+          <KanbanDragGhost lead={draggedLead} {...dragGhost} />
+        </View>
+      )}
     </View>
   );
 }

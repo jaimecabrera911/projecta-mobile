@@ -80,6 +80,9 @@ export function OfferingFormModal({
   const [supplierSku, setSupplierSku] = useState('');
   const [leadTimeDays, setLeadTimeDays] = useState('');
   const [isPreferred, setIsPreferred] = useState(false);
+  const [minOrderQty, setMinOrderQty] = useState('');
+  const [availability, setAvailability] = useState<'in_stock' | 'on_request' | 'out_of_stock'>('on_request');
+  const [stockQuantity, setStockQuantity] = useState('');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -112,6 +115,9 @@ export function OfferingFormModal({
         initialOffering.leadTimeDays !== undefined ? String(initialOffering.leadTimeDays) : ''
       );
       setIsPreferred(initialOffering.isPreferred);
+      setMinOrderQty(initialOffering.minOrderQty !== undefined ? String(initialOffering.minOrderQty) : '');
+      setAvailability(initialOffering.availability ?? 'on_request');
+      setStockQuantity(initialOffering.stockQuantity !== undefined ? String(initialOffering.stockQuantity) : '');
       setNotes(initialOffering.notes || '');
     } else {
       setUnitPrice('');
@@ -258,6 +264,10 @@ export function OfferingFormModal({
         supplierSku: supplierSku.trim() || undefined,
         leadTimeDays: numericLead,
         isPreferred,
+        minOrderQty: minOrderQty.trim() ? Number(minOrderQty.trim()) : undefined,
+        availability,
+        stockQuantity:
+          availability === 'in_stock' && stockQuantity.trim() ? Number(stockQuantity.trim()) : undefined,
         notes: notes.trim() || undefined,
       };
 
@@ -498,6 +508,42 @@ export function OfferingFormModal({
                 />
               </View>
             </View>
+
+            <View style={styles.rowInputs}>
+              <View style={styles.halfInput}>
+                <Input
+                  label="Pedido mínimo"
+                  placeholder="Ej. 2"
+                  keyboardType="numeric"
+                  value={minOrderQty}
+                  onChangeText={setMinOrderQty}
+                  testID="offering-min-order-input"
+                />
+              </View>
+              {availability === 'in_stock' && (
+                <View style={styles.halfInput}>
+                  <Input
+                    label="Unidades en stock"
+                    placeholder="Opcional"
+                    keyboardType="numeric"
+                    value={stockQuantity}
+                    onChangeText={setStockQuantity}
+                    testID="offering-stock-input"
+                  />
+                </View>
+              )}
+            </View>
+            <SelectChip
+              label="Disponibilidad"
+              options={[
+                { value: 'in_stock', label: 'En stock' },
+                { value: 'on_request', label: 'Bajo pedido' },
+                { value: 'out_of_stock', label: 'Agotado' },
+              ]}
+              selectedValue={availability}
+              onSelect={setAvailability}
+              testID="offering-availability-chips"
+            />
 
             <TouchableOpacity
               style={styles.preferredToggle}

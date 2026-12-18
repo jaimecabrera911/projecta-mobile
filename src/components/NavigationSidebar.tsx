@@ -25,8 +25,10 @@ function NavigationItems({ onSelect, collapsed = false }: { onSelect?: () => voi
   const activeTenant = useAuthStore((s) => s.activeTenant);
   const hasPermission = useAuthStore((s) => s.hasPermission);
   const [catalogOpen, setCatalogOpen] = useState(
-    pathname === '/designs/catalog' ||
+    pathname === '/catalog' ||
+      pathname === '/designs/catalog' ||
       pathname === '/suppliers' ||
+      pathname === '/procurement' ||
       (pathname === '/budgets' && view === 'catalog')
   );
   const isPlatformContext = isPlatformSuperAdminContext(user, activeTenant);
@@ -106,34 +108,18 @@ function NavigationItems({ onSelect, collapsed = false }: { onSelect?: () => voi
         <>
           {canViewCatalog && (
             <Pressable
-              testID="sidebar-catalog-insumos"
+              testID="sidebar-catalog-unificado"
               accessibilityRole="button"
-              accessibilityLabel="Catálogo de insumos"
-              accessibilityState={{ selected: pathname === '/budgets' && view === 'catalog' }}
+              accessibilityLabel="Catálogo de insumos y acabados"
+              accessibilityState={{ selected: pathname === '/catalog' }}
               onPress={() => {
                 onSelect?.();
-                router.navigate({ pathname: '/(tabs)/budgets', params: { view: 'catalog' } });
+                router.navigate('/catalog' as any);
               }}
-              style={[styles.item, !collapsed && styles.submenuItem, collapsed && styles.collapsedItem, pathname === '/budgets' && view === 'catalog' && styles.selectedItem]}
+              style={[styles.item, !collapsed && styles.submenuItem, collapsed && styles.collapsedItem, pathname === '/catalog' && styles.selectedItem]}
             >
-              <Ionicons name="cube-outline" size={22} color={pathname === '/budgets' && view === 'catalog' ? Colors.primaryHover : Colors.textSecondary} />
-              {!collapsed && <Text style={[styles.itemLabel, pathname === '/budgets' && view === 'catalog' && styles.selectedLabel]}>Insumos</Text>}
-            </Pressable>
-          )}
-          {canViewDesigns && (
-            <Pressable
-              testID="sidebar-catalog-acabados"
-              accessibilityRole="button"
-              accessibilityLabel="Catálogo de acabados"
-              accessibilityState={{ selected: pathname === '/designs/catalog' }}
-              onPress={() => {
-                onSelect?.();
-                router.navigate({ pathname: '/designs/catalog', params: { origen: 'menu' } });
-              }}
-              style={[styles.item, !collapsed && styles.submenuItem, collapsed && styles.collapsedItem, pathname === '/designs/catalog' && styles.selectedItem]}
-            >
-              <Ionicons name="color-palette-outline" size={22} color={pathname === '/designs/catalog' ? Colors.primaryHover : Colors.textSecondary} />
-              {!collapsed && <Text style={[styles.itemLabel, pathname === '/designs/catalog' && styles.selectedLabel]}>Acabados</Text>}
+              <Ionicons name="library-outline" size={22} color={pathname === '/catalog' ? Colors.primaryHover : Colors.textSecondary} />
+              {!collapsed && <Text style={[styles.itemLabel, pathname === '/catalog' && styles.selectedLabel]}>Insumos y acabados</Text>}
             </Pressable>
           )}
           {canViewProjects && (
@@ -150,6 +136,22 @@ function NavigationItems({ onSelect, collapsed = false }: { onSelect?: () => voi
             >
               <Ionicons name="storefront-outline" size={22} color={pathname === '/suppliers' ? Colors.primaryHover : Colors.textSecondary} />
               {!collapsed && <Text style={[styles.itemLabel, pathname === '/suppliers' && styles.selectedLabel]}>Proveedores</Text>}
+            </Pressable>
+          )}
+          {canViewProjects && (
+            <Pressable
+              testID="sidebar-catalog-comparador"
+              accessibilityRole="button"
+              accessibilityLabel="Comparador de compras y presupuesto"
+              accessibilityState={{ selected: pathname === '/procurement' }}
+              onPress={() => {
+                onSelect?.();
+                router.navigate('/procurement' as any);
+              }}
+              style={[styles.item, !collapsed && styles.submenuItem, collapsed && styles.collapsedItem, pathname === '/procurement' && styles.selectedItem]}
+            >
+              <Ionicons name="cart-outline" size={22} color={pathname === '/procurement' ? Colors.primaryHover : Colors.textSecondary} />
+              {!collapsed && <Text style={[styles.itemLabel, pathname === '/procurement' && styles.selectedLabel]}>Compras y Cotizar</Text>}
             </Pressable>
           )}
         </>

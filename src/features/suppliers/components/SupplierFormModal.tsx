@@ -5,16 +5,16 @@ import { Ionicons } from '@expo/vector-icons';
 import { ResponsiveModalSurface } from '@/components/ui/ResponsiveModalSurface';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
-import { SelectChip } from '@/components/ui/SelectChip';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { useLocationCatalogs } from '@/hooks/use-location-catalogs';
 import {
-  SUPPLIER_CATEGORY_LABELS,
+  supplierCategoriesApi,
   type SaveSupplierPayload,
   type Supplier,
-  type SupplierCategory,
+  type SupplierCategoryEntry,
 } from '@/lib/supplier-api';
 import { Colors, Radii, Spacing, Typography } from '@/theme/tokens';
+import { SupplierCategoryField } from './SupplierCategoryField';
 
 interface SupplierFormModalProps {
   visible: boolean;
@@ -24,15 +24,6 @@ interface SupplierFormModalProps {
   canManageFinancials?: boolean;
   quickMode?: boolean;
 }
-
-const CATEGORIES: SupplierCategory[] = [
-  'material',
-  'finish',
-  'subcontract',
-  'equipment',
-  'transport',
-  'general',
-];
 
 const FALLBACK_DOCUMENT_TYPES = [
   { value: 'NIT', label: 'NIT' },
@@ -51,12 +42,17 @@ export function SupplierFormModal({
   quickMode = false,
 }: SupplierFormModalProps) {
   const [name, setName] = useState('');
-  const [category, setCategory] = useState<SupplierCategory>('material');
+  const [categoryId, setCategoryId] = useState('');
+  const [categories, setCategories] = useState<SupplierCategoryEntry[]>([]);
   const [phone, setPhone] = useState('');
   const [documentType, setDocumentType] = useState('NIT');
   const [taxId, setTaxId] = useState('');
-  const { documentTypes } = useLocationCatalogs({
-    departamentoId: '',
+  const [departmentId, setDepartmentId] = useState('');
+  const [cityId, setCityId] = useState('');
+  const [address, setAddress] = useState('');
+  // Tipos de documento, departamentos y ciudades salen del mismo hook que usan los demás formularios.
+  const { documentTypes, departments, cities } = useLocationCatalogs({
+    departamentoId: departmentId,
     enabled: visible && !quickMode,
   });
   const docTypeOptions = documentTypes.length > 0 ? documentTypes : FALLBACK_DOCUMENT_TYPES;
@@ -68,27 +64,59 @@ export function SupplierFormModal({
 
   useEffect(() => {
     if (!visible) return;
+    let active = true;
+    supplierCategoriesApi
+      .list()
+      .then((res) => {
+        if (active) setCategories(res.data);
+      })
+      .catch(() => {
+        if (active) setCategories([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [visible]);
+
+  useEffect(() => {
+    if (!visible) return;
     setError(null);
     if (initialSupplier) {
       setName(initialSupplier.name);
-      setCategory(initialSupplier.category);
+      setCategoryId(initialSupplier.categoryId || '');
       setPhone(initialSupplier.phone || '');
       setDocumentType(initialSupplier.documentType || 'NIT');
       setTaxId(initialSupplier.taxId || '');
+      setDepartmentId(initialSupplier.departmentId || '');
+      setCityId(initialSupplier.cityId || '');
+      setAddress(initialSupplier.address || '');
       setEmail(initialSupplier.email || '');
       setBankInfo(initialSupplier.bankInfo || '');
       setNotes(initialSupplier.notes || '');
     } else {
       setName('');
-      setCategory('material');
+      setCategoryId('');
       setPhone('');
       setDocumentType('NIT');
       setTaxId('');
+      setDepartmentId('');
+      setCityId('');
+      setAddress('');
       setEmail('');
       setBankInfo('');
       setNotes('');
     }
   }, [visible, initialSupplier]);
+
+  // Sin elegir, la categoría por defecto es "General".
+  const generalId = categories.find((c) => c.code === 'general')?.id ?? '';
+  const effectiveCategoryId = categoryId || generalId;
+
+  const createCategory = async (newName: string) => {
+    const created = await supplierCategoriesApi.create(newName);
+    setCategories((prev) => [...prev, created]);
+    return created;
+  };
 
   const handleSave = async () => {
     const trimmed = name.trim();
@@ -101,7 +129,10 @@ export function SupplierFormModal({
     try {
       await onSubmit({
         name: trimmed,
-        category,
+        ...(effectiveCategoryId ? { categoryId: effectiveCategoryId } : { category: 'general' }),
+        departmentId: !quickMode && departmentId ? departmentId : null,
+        cityId: !quickMode && departmentId && cityId ? cityId : null,
+        address: !quickMode ? address.trim() || undefined : undefined,
         phone: phone.trim() || undefined,
         documentType: !quickMode && taxId.trim() ? documentType || undefined : undefined,
         taxId: taxId.trim() || undefined,
@@ -141,90 +172,141 @@ export function SupplierFormModal({
               <Ionicons name="close" size={22} color={Colors.textSecondary} />
             </TouchableOpacity>
           </View>
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
-        <Input
-          label="Nombre o Razón Social *"
-          placeholder="Ej. Ferretería El Sol / Maderas del Norte"
-          value={name}
-          onChangeText={setName}
-        />
-
-        <SelectChip
-          label="Categoría"
-          options={CATEGORIES.map((cat) => ({
-            value: cat,
-            label: SUPPLIER_CATEGORY_LABELS[cat],
-          }))}
-          selectedValue={category}
-          onSelect={(val) => setCategory(val)}
-        />
-
-        <Input
-          label="Teléfono / WhatsApp"
-          placeholder="Ej. 300 123 4567"
-          keyboardType="phone-pad"
-          value={phone}
-          onChangeText={setPhone}
-        />
-
-        {!quickMode && (
-          <>
-            <SearchableSelect
-              label="Tipo de documento"
-              placeholder="Selecciona tipo de documento"
-              options={docTypeOptions}
-              value={documentType}
-              onChange={setDocumentType}
-              testID="supplier-document-type"
-            />
-            <Input
-              label="Número de documento / NIT"
-              placeholder={documentType === 'NIT' ? 'Ej. 900.123.456-7' : 'Ej. 1020304050'}
-              value={taxId}
-              onChangeText={setTaxId}
-            />
-            <Input
-              label="Correo electrónico"
-              placeholder="ventas@proveedor.com"
-              keyboardType="email-address"
-              autoCapitalize="none"
-              value={email}
-              onChangeText={setEmail}
-            />
-            {canManageFinancials && (
-              <Input
-                label="Cuenta bancaria / Nequi / Daviplata"
-                placeholder="Ej. Bancolombia Ahorros 123-456789-00"
-                value={bankInfo}
-                onChangeText={setBankInfo}
-              />
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.body}
+          >
+            {!quickMode && (
+              <View style={styles.row}>
+                <View style={styles.col}>
+                  <SearchableSelect
+                    label="Tipo de documento"
+                    placeholder="Selecciona tipo de documento"
+                    options={docTypeOptions}
+                    value={documentType}
+                    onChange={setDocumentType}
+                    testID="supplier-document-type"
+                  />
+                </View>
+                <View style={styles.col}>
+                  <Input
+                    label="Número de documento / NIT"
+                    placeholder={documentType === 'NIT' ? 'Ej. 900.123.456-7' : 'Ej. 1020304050'}
+                    value={taxId}
+                    onChangeText={setTaxId}
+                    testID="supplier-tax-id"
+                  />
+                </View>
+              </View>
             )}
+
             <Input
-              label="Notas operativas"
-              placeholder="Ej. Crédito a 15 días, despacho gratis desde $500.000"
-              multiline
-              value={notes}
-              onChangeText={setNotes}
+              label="Nombre o Razón Social *"
+              placeholder="Ej. Ferretería El Sol / Maderas del Norte"
+              value={name}
+              onChangeText={setName}
+              testID="supplier-name"
             />
-          </>
-        )}
 
-        {error && <Text style={styles.errorText}>{error}</Text>}
+            <SupplierCategoryField
+              categories={categories}
+              value={effectiveCategoryId}
+              onChange={setCategoryId}
+              onCreate={createCategory}
+            />
 
-        <View style={styles.actions}>
-          <Button
-            label="Cancelar"
-            variant="outline"
-            onPress={onClose}
-            style={styles.actionBtn}
-          />
-          <Button
-            label={saving ? 'Guardando...' : 'Guardar Proveedor'}
-            onPress={() => void handleSave()}
-            disabled={saving}
-            style={styles.actionBtn}
-          />
-        </View>
+            <Input
+              label="Teléfono / WhatsApp"
+              placeholder="Ej. 300 123 4567"
+              keyboardType="phone-pad"
+              value={phone}
+              onChangeText={setPhone}
+              testID="supplier-phone"
+            />
+
+            {!quickMode && (
+              <>
+                <Input
+                  label="Correo electrónico"
+                  placeholder="ventas@proveedor.com"
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  value={email}
+                  onChangeText={setEmail}
+                  testID="supplier-email"
+                />
+
+                <View style={styles.row}>
+                  <View style={styles.col}>
+                    <SearchableSelect
+                      label="Departamento"
+                      placeholder="Buscar departamento"
+                      options={departments}
+                      value={departmentId}
+                      onChange={(value) => {
+                        setDepartmentId(value);
+                        setCityId('');
+                      }}
+                      testID="supplier-department"
+                    />
+                  </View>
+                  <View style={styles.col}>
+                    <SearchableSelect
+                      label="Ciudad"
+                      placeholder={
+                        departmentId ? 'Buscar ciudad' : 'Selecciona primero un departamento'
+                      }
+                      options={cities}
+                      value={cityId}
+                      onChange={setCityId}
+                      disabled={!departmentId}
+                      testID="supplier-city"
+                    />
+                  </View>
+                </View>
+                <Input
+                  label="Dirección"
+                  placeholder="Ej. Calle 45 # 12-30, Bodega 2"
+                  value={address}
+                  onChangeText={setAddress}
+                  testID="supplier-address"
+                />
+
+                {canManageFinancials && (
+                  <Input
+                    label="Cuenta bancaria / Nequi / Daviplata"
+                    placeholder="Ej. Bancolombia Ahorros 123-456789-00"
+                    value={bankInfo}
+                    onChangeText={setBankInfo}
+                  />
+                )}
+                <Input
+                  label="Notas operativas"
+                  placeholder="Ej. Crédito a 15 días, despacho gratis desde $500.000"
+                  multiline
+                  value={notes}
+                  onChangeText={setNotes}
+                />
+              </>
+            )}
+
+            {error && <Text style={styles.errorText}>{error}</Text>}
+
+            <View style={styles.actions}>
+              <Button
+                label="Cancelar"
+                variant="outline"
+                onPress={onClose}
+                style={styles.actionBtn}
+              />
+              <Button
+                label={saving ? 'Guardando...' : 'Guardar Proveedor'}
+                onPress={() => void handleSave()}
+                disabled={saving}
+                style={styles.actionBtn}
+              />
+            </View>
           </ScrollView>
         </View>
       </ResponsiveModalSurface>
@@ -233,6 +315,8 @@ export function SupplierFormModal({
 }
 
 const styles = StyleSheet.create({
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, position: 'relative' },
+  col: { flexGrow: 1, flexBasis: 200 },
   modalCard: {
     backgroundColor: Colors.surface,
     borderRadius: Radii.xl,

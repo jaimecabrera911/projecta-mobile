@@ -2,7 +2,6 @@
 // Cabecera global de ObraFlow: marca/tenant autenticado y menú desplegable de cuenta.
 import React, { useState } from 'react';
 import {
-  Platform,
   SafeAreaView,
   StyleSheet,
   Text,
@@ -10,8 +9,8 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import * as DropdownMenu from 'zeego/dropdown-menu';
 import { NavigationSidebar } from '@/components/NavigationSidebar';
+import { ActionSheetMenu, type ActionSheetItem } from '@/components/ui/ActionSheetMenu';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { Colors, Spacing, Radii, Shadows } from '@/theme/tokens';
 import { useAuthStore } from '@/stores/auth-store';
@@ -47,6 +46,33 @@ export function AppHeader({ showNavigationMenu = false }: { showNavigationMenu?:
     }
   };
 
+  const accountActions: ActionSheetItem[] = [
+    {
+      key: 'view-profile',
+      label: 'Ver perfil',
+      icon: 'person-circle-outline',
+      onPress: () => router.push('/profile'),
+    },
+    ...(canManageCompany
+      ? [
+          {
+            key: 'company-profile',
+            label: 'Datos de la empresa',
+            icon: 'business-outline' as const,
+            onPress: () => router.push('/company'),
+          },
+        ]
+      : []),
+    {
+      key: 'logout',
+      label: loggingOut ? 'Cerrando sesión...' : 'Cerrar sesión',
+      icon: 'log-out-outline',
+      destructive: true,
+      disabled: loggingOut,
+      onPress: () => void handleLogout(),
+    },
+  ];
+
   return (
     <View style={styles.headerContainer} testID="app-header">
       <SafeAreaView style={styles.safeArea}>
@@ -67,21 +93,12 @@ export function AppHeader({ showNavigationMenu = false }: { showNavigationMenu?:
             </View>
           </View>
 
-          <DropdownMenu.Root>
-            <DropdownMenu.Trigger
-              aria-label="Abrir menú de usuario"
-              style={
-                Platform.OS === 'web'
-                  ? {
-                      backgroundColor: 'transparent',
-                      borderWidth: 0,
-                      padding: 0,
-                      margin: 0,
-                      cursor: 'pointer',
-                    }
-                  : undefined
-              }
-            >
+          <ActionSheetMenu
+            testID="header-account-menu"
+            accessibilityLabel="Abrir menú de usuario"
+            title={user?.name ?? undefined}
+            actions={accountActions}
+            trigger={
               <View
                 style={[styles.roleButton, { borderColor: Colors.primary }]}
                 testID="header-account-role-btn"
@@ -94,51 +111,8 @@ export function AppHeader({ showNavigationMenu = false }: { showNavigationMenu?:
                 </View>
                 <Ionicons name="chevron-down" size={14} color={Colors.primary} />
               </View>
-            </DropdownMenu.Trigger>
-
-            <DropdownMenu.Content align="end" sideOffset={6}>
-              <DropdownMenu.Item
-                key="view-profile"
-                textValue="Ver perfil"
-                onSelect={() => router.push('/profile')}
-              >
-                <DropdownMenu.ItemIcon ios={{ name: 'person.circle' }}>
-                  <Ionicons name="person-circle-outline" size={16} color={Colors.textSecondary} />
-                </DropdownMenu.ItemIcon>
-                <DropdownMenu.ItemTitle>Ver perfil</DropdownMenu.ItemTitle>
-              </DropdownMenu.Item>
-
-              {canManageCompany && (
-                <DropdownMenu.Item
-                  key="company-profile"
-                  textValue="Datos de la empresa"
-                  onSelect={() => router.push('/company')}
-                >
-                  <DropdownMenu.ItemIcon ios={{ name: 'building.2' }}>
-                    <Ionicons name="business-outline" size={16} color={Colors.textSecondary} />
-                  </DropdownMenu.ItemIcon>
-                  <DropdownMenu.ItemTitle>Datos de la empresa</DropdownMenu.ItemTitle>
-                </DropdownMenu.Item>
-              )}
-
-              <DropdownMenu.Separator />
-
-              <DropdownMenu.Item
-                key="logout"
-                textValue={loggingOut ? 'Cerrando sesión...' : 'Cerrar sesión'}
-                disabled={loggingOut}
-                {...(Platform.OS !== 'web' ? { destructive: true } : {})}
-                onSelect={() => void handleLogout()}
-              >
-                <DropdownMenu.ItemIcon ios={{ name: 'rectangle.portrait.and.arrow.right' }}>
-                  <Ionicons name="log-out-outline" size={16} color={Colors.dangerDark} />
-                </DropdownMenu.ItemIcon>
-                <DropdownMenu.ItemTitle>
-                  {loggingOut ? 'Cerrando sesión...' : 'Cerrar sesión'}
-                </DropdownMenu.ItemTitle>
-              </DropdownMenu.Item>
-            </DropdownMenu.Content>
-          </DropdownMenu.Root>
+            }
+          />
         </View>
       </SafeAreaView>
     </View>

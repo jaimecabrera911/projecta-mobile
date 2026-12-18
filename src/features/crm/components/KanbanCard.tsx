@@ -1,13 +1,14 @@
 // src/components/leads/KanbanCard.tsx
 // Tarjeta de prospecto CRM alineada visualmente al Kanban del Cronograma, conservando el menú de 3 puntos.
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import * as ContextMenu from 'zeego/context-menu';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Badge } from '@/components/ui/Badge';
 import { formatMoney } from '@/lib/budget-math';
 import { type Lead } from '@/stores/lead-store';
 import { Colors, Radii, Spacing, Typography } from '@/theme/tokens';
+import type { NativeDragHandlers } from '../hooks/use-kanban-native-drag';
 
 export interface KanbanCardProps {
   lead: Lead;
@@ -26,6 +27,8 @@ export interface KanbanCardProps {
   onOpenMenu?: (lead: Lead) => void;
   onDragStart?: (leadId: string) => void;
   onDragEnd?: () => void;
+  /** Arrastre táctil (iOS/Android): mantener presionado y mover. Sin esto, solo hay arrastre web. */
+  nativeDrag?: NativeDragHandlers;
 }
 
 function getClientInitials(fullName: string): string {
@@ -66,11 +69,25 @@ export function KanbanCard({
   onOpenMenu,
   onDragStart,
   onDragEnd,
+  nativeDrag,
 }: KanbanCardProps) {
   const photosCount = Math.max((lead.visit_photos || []).length, lead.visit_photos_count || 0);
   const initials = getClientInitials(lead.name);
   const timeLabel = getRelativeTimeLabel(lead.created_at) || 'Hoy';
   const dateLabel = lead.visit_date || (lead.created_at ? lead.created_at.split('T')[0] : 'Por agendar');
+
+  const pan = useMemo(
+    () =>
+      nativeDrag
+        ? Gesture.Pan()
+            .activateAfterLongPress(300)
+            .runOnJS(true)
+            .onStart((e) => nativeDrag.start(lead.id, e.absoluteX, e.absoluteY))
+            .onUpdate((e) => nativeDrag.move(e.absoluteX, e.absoluteY))
+            .onFinalize((_e, success) => nativeDrag.end(success))
+        : null,
+    [nativeDrag, lead.id]
+  );
 
   const cardInner = (
     <View
@@ -98,8 +115,6 @@ export function KanbanCard({
         <TouchableOpacity
           activeOpacity={0.8}
           onPress={() => onEdit(lead)}
-          onLongPress={() => onOpenMenu?.(lead)}
-          delayLongPress={350}
           accessibilityRole="button"
           accessibilityLabel={`Prospecto ${lead.name}`}
           style={styles.contentTouch}
@@ -175,44 +190,13 @@ export function KanbanCard({
         )
       : cardInner;
 
+  if (Platform.OS === 'web' || !pan) return webDraggable;
+
+  // La pulsación larga arrastra; el menú de acciones se abre con el botón de tres puntos.
   return (
-    <ContextMenu.Root>
-      <ContextMenu.Trigger>{webDraggable}</ContextMenu.Trigger>
-      <ContextMenu.Content>
-        <ContextMenu.Item key="whatsapp" onSelect={() => onWhatsApp(lead.phone, lead.name, lead.project_type, lead.address)}>
-          <ContextMenu.ItemTitle>Enviar WhatsApp</ContextMenu.ItemTitle>
-        </ContextMenu.Item>
-        <ContextMenu.Item key="call" onSelect={() => onCall(lead.phone)}>
-          <ContextMenu.ItemTitle>Llamar</ContextMenu.ItemTitle>
-        </ContextMenu.Item>
-        <ContextMenu.Item key="visit" onSelect={() => onVisit(lead.id)}>
-          <ContextMenu.ItemTitle>Visita Técnica</ContextMenu.ItemTitle>
-        </ContextMenu.Item>
-        {onOpenDesign && (
-          <ContextMenu.Item key="design" onSelect={() => onOpenDesign(lead)}>
-            <ContextMenu.ItemTitle>{hasDesign ? 'Abrir Diseño' : 'Crear Diseño'}</ContextMenu.ItemTitle>
-          </ContextMenu.Item>
-        )}
-        {onCreateBudget && (
-          <ContextMenu.Item key="budget" onSelect={() => onCreateBudget(lead)}>
-            <ContextMenu.ItemTitle>Crear Presupuesto</ContextMenu.ItemTitle>
-          </ContextMenu.Item>
-        )}
-        {onAssign && (
-          <ContextMenu.Item key="assign" onSelect={() => onAssign(lead)}>
-            <ContextMenu.ItemTitle>Asignar Vendedor</ContextMenu.ItemTitle>
-          </ContextMenu.Item>
-        )}
-        <ContextMenu.Item key="edit" onSelect={() => onEdit(lead)}>
-          <ContextMenu.ItemTitle>Editar Prospecto</ContextMenu.ItemTitle>
-        </ContextMenu.Item>
-        {onDelete && (
-          <ContextMenu.Item key="delete" destructive onSelect={() => onDelete(lead)}>
-            <ContextMenu.ItemTitle>Descartar</ContextMenu.ItemTitle>
-          </ContextMenu.Item>
-        )}
-      </ContextMenu.Content>
-    </ContextMenu.Root>
+    <GestureDetector gesture={pan}>
+      <View collapsable={false}>{cardInner}</View>
+    </GestureDetector>
   );
 }
 

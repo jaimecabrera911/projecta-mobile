@@ -12,7 +12,6 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import * as ContextMenu from 'zeego/context-menu';
 import { isBudgetLocked, useBudgetStore, type Budget } from '@/stores/budget-store';
 import { useAuthStore } from '@/stores/auth-store';
 import { ActionTooltip } from '@/components/ui';
@@ -294,55 +293,17 @@ export function BudgetCard({
     </View>
   );
 
+  // El menú de acciones lo abre la pantalla (pulsación larga u `onOpenMenu`) con un sheet en JS puro.
   return (
-    <ContextMenu.Root key={budget.id}>
-      <ContextMenu.Trigger>
-        <TouchableOpacity
-          activeOpacity={0.92}
-          onPress={() => onPress(budget)}
-          onLongPress={() => onLongPress?.(budget)}
-          delayLongPress={350}
-        >
-          {cardInner}
-        </TouchableOpacity>
-      </ContextMenu.Trigger>
-
-      <ContextMenu.Content>
-        <ContextMenu.Item
-          key="edit"
-          onSelect={() => onEdit(budget)}
-        >
-          <ContextMenu.ItemTitle>Editar Ítems</ContextMenu.ItemTitle>
-          <ContextMenu.ItemIcon ios={{ name: 'pencil' }} />
-        </ContextMenu.Item>
-        <ContextMenu.Item
-          key="proposal"
-          onSelect={() => onViewProposal(budget)}
-        >
-          <ContextMenu.ItemTitle>Propuesta & Firma</ContextMenu.ItemTitle>
-          <ContextMenu.ItemIcon ios={{ name: 'doc.text' }} />
-        </ContextMenu.Item>
-        {onSaveAsTemplate && canEditBudgets && (
-          <ContextMenu.Item
-            key="template"
-            onSelect={() => onSaveAsTemplate(budget)}
-          >
-            <ContextMenu.ItemTitle>Guardar como Plantilla</ContextMenu.ItemTitle>
-            <ContextMenu.ItemIcon ios={{ name: 'doc.on.doc' }} />
-          </ContextMenu.Item>
-        )}
-        {onDelete && canEditBudgets && !isBudgetLocked(budget) && (
-          <ContextMenu.Item
-            key="delete"
-            destructive
-            onSelect={() => onDelete(budget)}
-          >
-            <ContextMenu.ItemTitle>Eliminar Presupuesto</ContextMenu.ItemTitle>
-            <ContextMenu.ItemIcon ios={{ name: 'trash' }} />
-          </ContextMenu.Item>
-        )}
-      </ContextMenu.Content>
-    </ContextMenu.Root>
+    <TouchableOpacity
+      activeOpacity={0.92}
+      onPress={() => onPress(budget)}
+      onLongPress={() => onLongPress?.(budget)}
+      delayLongPress={350}
+      testID={`budget-card-${budget.id}`}
+    >
+      {cardInner}
+    </TouchableOpacity>
   );
 }
 

@@ -340,12 +340,29 @@ export const useCrmStore = create<CrmState>((set, get) => ({
     return updated;
   },
 
+  // Actualización optimista: la tarjeta cambia de columna al instante y, si el backend
+  // rechaza el cambio, el trato vuelve a su estado anterior y se relanza el error.
   moveDealStage: async (id, stage, lostReason) => {
-    const updated = await crmApi.moveDealStage(id, stage, lostReason);
-    const nextDeals = get().deals.map((d) => (d.id === id ? updated : d));
-    set({ deals: nextDeals });
-    syncLeads(nextDeals, get().clients);
-    return updated;
+    const previous = get().deals.find((d) => d.id === id);
+    if (previous) {
+      const optimistic = get().deals.map((d) => (d.id === id ? { ...d, stage } : d));
+      set({ deals: optimistic });
+      syncLeads(optimistic, get().clients);
+    }
+    try {
+      const updated = await crmApi.moveDealStage(id, stage, lostReason);
+      const nextDeals = get().deals.map((d) => (d.id === id ? updated : d));
+      set({ deals: nextDeals });
+      syncLeads(nextDeals, get().clients);
+      return updated;
+    } catch (err) {
+      if (previous) {
+        const reverted = get().deals.map((d) => (d.id === id ? previous : d));
+        set({ deals: reverted });
+        syncLeads(reverted, get().clients);
+      }
+      throw err;
+    }
   },
 
   fetchDealQuotes: async (dealId) => {
