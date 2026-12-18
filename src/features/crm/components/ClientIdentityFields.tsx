@@ -3,7 +3,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Input } from '@/components/ui/Input';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { Colors, Radii, Spacing, Typography } from '@/theme/tokens';
-import { DOCUMENT_TYPES, type ClientType, type DocumentType, type IdentityValue } from '../client-identity';
+import { documentTypesFor, type ClientType, type DocumentType, type IdentityValue } from '../client-identity';
 
 interface Props {
   value: IdentityValue;
@@ -23,7 +23,10 @@ export function ClientIdentityFields({ value, onChange, error, testIDPrefix }: P
   const set = (patch: Partial<IdentityValue>) => onChange({ ...value, ...patch });
   const nameOk = value.clientType === 'company' ? value.companyName.trim().length >= 2 : Boolean(value.firstName.trim() && value.lastName.trim());
   const pickType = (clientType: ClientType) =>
-    set({ clientType, documentType: clientType === 'company' && !value.documentType ? 'NIT' : value.documentType });
+    set({
+      clientType,
+      documentType: documentTypesFor(clientType).some((d) => d.value === value.documentType) ? value.documentType : clientType === 'company' ? 'NIT' : '',
+    });
   return (
     <View style={styles.root} testID={`${testIDPrefix}-identity`}>
       <Text style={styles.label}>Tipo de cliente</Text>
@@ -43,6 +46,31 @@ export function ClientIdentityFields({ value, onChange, error, testIDPrefix }: P
             </TouchableOpacity>
           );
         })}
+      </View>
+
+      <View style={styles.docRow}>
+        <View style={styles.col}>
+          <SearchableSelect
+            testID={`${testIDPrefix}-document-type`}
+            label="Tipo de documento *"
+            options={documentTypesFor(value.clientType).map((d) => ({ value: d.value, label: d.label }))}
+            value={value.documentType}
+            placeholder="Selecciona el tipo"
+            onChange={(v) => set({ documentType: v as DocumentType })}
+          />
+        </View>
+        <Input
+          testID={`${testIDPrefix}-document-number-input`}
+          containerStyle={styles.col}
+          label="Número de documento"
+          required
+          keyboardType="default"
+          autoCapitalize="characters"
+          value={value.documentNumber}
+          error={error && nameOk ? error : undefined}
+          onChangeText={(documentNumber) => set({ documentNumber })}
+          placeholder={value.documentType === "NIT" ? "Ej: 900123456-7" : "Ej: 1020304050"}
+        />
       </View>
 
       {value.clientType === 'company' ? (
@@ -83,42 +111,20 @@ export function ClientIdentityFields({ value, onChange, error, testIDPrefix }: P
         </View>
       )}
 
-      <View style={styles.row}>
-        <View style={styles.col}>
-          <SearchableSelect
-            testID={`${testIDPrefix}-document-type`}
-            label="Tipo de documento *"
-            options={DOCUMENT_TYPES.map((d) => ({ value: d.value, label: d.label }))}
-            value={value.documentType}
-            placeholder="Selecciona el tipo"
-            onChange={(v) => set({ documentType: v as DocumentType })}
-          />
-        </View>
-        <Input
-          testID={`${testIDPrefix}-document-number-input`}
-          containerStyle={styles.col}
-          label="Número de documento"
-          required
-          keyboardType="default"
-          autoCapitalize="characters"
-          value={value.documentNumber}
-          error={error && nameOk ? error : undefined}
-          onChangeText={(documentNumber) => set({ documentNumber })}
-          placeholder={value.documentType === "NIT" ? "Ej: 900123456-7" : "Ej: 1020304050"}
-        />
-      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { gap: Spacing.xs },
+  // Por encima de los campos que siguen: el desplegable de documento se abre hacia abajo.
+  root: { gap: Spacing.xs, position: 'relative', zIndex: 30 },
   label: { ...Typography.caption, fontWeight: '700', color: Colors.text },
   chips: { flexDirection: 'row', gap: Spacing.xs, marginBottom: Spacing.xs },
   chip: { minHeight: 48, paddingHorizontal: Spacing.md, justifyContent: 'center', borderRadius: Radii.full, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surfaceSubtle },
   chipSelected: { backgroundColor: Colors.secondary, borderColor: Colors.secondary },
   chipText: { ...Typography.bodyBold, color: Colors.textSecondary },
   chipTextSelected: { color: Colors.textInverse },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, position: 'relative' },
+  docRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, position: 'relative', zIndex: 40 },
   col: { flexGrow: 1, flexBasis: 200 },
 });

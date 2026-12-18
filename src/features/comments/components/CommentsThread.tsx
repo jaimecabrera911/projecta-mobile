@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Button } from '@/components/ui/Button';
-import { TaskDescriptionEditor } from '@/features/schedule/components/TaskDescriptionEditor';
+import { RichTextEditor } from '@/components/ui/RichTextEditor';
 import { useAuthStore } from '@/stores/auth-store';
 import { Colors, Spacing, Typography } from '@/theme/tokens';
 import type { CommentTarget } from '../api';
@@ -39,7 +39,7 @@ export function CommentsThread({ target, testID = 'comments' }: { target: Commen
         <CommentItem key={c.id} comment={c} mine={Boolean(userId) && c.authorId === userId} saving={saving} onEdit={edit} onDelete={remove} />
       ))}
 
-      <TaskDescriptionEditor key={editorKey} testID={`${testID}-editor`} initialHtml="" readOnly={saving} onChange={setDraft} height={300} />
+      <RichTextEditor key={editorKey} testID={`${testID}-editor`} initialHtml="" readOnly={saving} onChange={setDraft} height={300} />
       <Button
         testID={`${testID}-publish`}
         label={saving ? 'Publicando...' : 'Comentar'}

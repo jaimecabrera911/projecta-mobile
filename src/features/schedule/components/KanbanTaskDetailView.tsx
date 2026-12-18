@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/SearchableSelect';
 import type { ProjectTask, TaskStatus } from '@/stores/task-schedule-store';
 import { initialsOf } from './schedule-assignees';
-import { TaskDescriptionEditor } from './TaskDescriptionEditor';
+import { RichTextEditor } from '@/components/ui/RichTextEditor';
 
 export interface KanbanTaskDetailViewProps {
   task: ProjectTask;
@@ -158,7 +158,7 @@ export function KanbanTaskDetailView({ task, subtasks, canWrite, isSaving, onClo
       </View>
 
       <FieldLabel icon="document-text-outline" label="Descripción (opcional)" />
-      <TaskDescriptionEditor
+      <RichTextEditor
         key={task.id}
         testID="schedule-kanban-detail-description"
         initialHtml={savedHtml}

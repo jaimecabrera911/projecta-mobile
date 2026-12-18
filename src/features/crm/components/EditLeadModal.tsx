@@ -18,7 +18,7 @@ import { Button, Input, SearchableSelect } from '@/components/ui';
 import { CommentsThread } from '@/features/comments/components/CommentsThread';
 import { type Lead } from '@/stores/lead-store';
 import { formatThousands } from '@/lib/format-number';
-import { TaskDescriptionEditor } from '@/features/schedule/components/TaskDescriptionEditor';
+import { RichTextEditor } from '@/components/ui/RichTextEditor';
 import { useCrmAssignees } from '../hooks/use-crm-assignees';
 import { crmApi, type City, type Department } from '@/lib/crm-api';
 import { identityError, identityFrom, identityName, type IdentityValue } from '../client-identity';
@@ -279,7 +279,7 @@ function EditLeadForm({ lead, onClose, onSave }: { lead: Lead; onClose: () => vo
 
             <View style={styles.formGroup}>
               <Text style={styles.label}>Notas y Alcance Solicitado</Text>
-              <TaskDescriptionEditor
+              <RichTextEditor
                 testID="edit-lead-notes-editor"
                 initialHtml={lead.notes || ""}
                 readOnly={false}

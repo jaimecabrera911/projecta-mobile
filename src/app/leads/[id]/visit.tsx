@@ -16,7 +16,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography, Shadows } from '@/theme/tokens';
 import { AuthenticatedImage, Button, Toast, Badge, Card, XStack, YStack } from '@/components/ui';
-import { TenTapNotesEditor, type TenTapNotesEditorRef } from '@/components/ui/TenTapNotesEditor';
+import { RichTextEditor, type RichTextEditorRef } from '@/components/ui/RichTextEditor';
 import { DatePickerModal, formatReadableDate } from '@/components/ui/DatePickerModal';
 import { useLeadStore, type VisitPhoto } from '@/stores/lead-store';
 import { useCrmStore, getCrmErrorMessage } from '@/stores/crm-store';
@@ -50,7 +50,7 @@ export default function TechnicalVisitScreen() {
   const [activeTab, setActiveTab] = useState<'notes' | 'photos'>('notes');
 
   // Estados principales de la visita
-  const editorRef = useRef<TenTapNotesEditorRef | null>(null);
+  const editorRef = useRef<RichTextEditorRef | null>(null);
   const todayStr = new Date().toISOString().split('T')[0];
   const [visitDate, setVisitDate] = useState(lead?.visit_date || todayStr);
   const [notesInitialContent, setNotesInitialContent] = useState(lead?.visit_notes || '');
@@ -408,15 +408,15 @@ export default function TechnicalVisitScreen() {
           </XStack>
         )}
 
-        {/* PESTAÑA 1: DIAGNÓSTICO Y MEDIDAS (TENTAP EDITOR, siempre montado para conservar cambios entre pestañas) */}
+        {/* PESTAÑA 1: DIAGNÓSTICO Y MEDIDAS (editor enriquecido, siempre montado para conservar cambios entre pestañas) */}
         <View style={[styles.tabContentBlock, activeTab !== 'notes' && styles.hiddenTab]}>
           <View style={styles.editorContainer}>
-            <TenTapNotesEditor
+            <RichTextEditor
               key={`survey-editor-${lead.id}-${editorHydrationKey}`}
               ref={editorRef}
-              initialContent={notesInitialContent}
-              minHeight={420}
-              testID="visit-notes-tentap-editor"
+              initialHtml={notesInitialContent}
+              height={420}
+              testID="visit-notes-editor"
             />
           </View>
         </View>

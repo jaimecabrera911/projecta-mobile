@@ -10,6 +10,10 @@ export const DOCUMENT_TYPES: { value: DocumentType; label: string }[] = [
   { value: 'OTRO', label: 'Otro' },
 ];
 
+/** Empresa: solo NIT. Persona: cédulas, pasaporte u otro. */
+export const documentTypesFor = (clientType: ClientType) =>
+  DOCUMENT_TYPES.filter((d) => (clientType === 'company' ? d.value === 'NIT' : d.value !== 'NIT'));
+
 export interface IdentityValue {
   clientType: ClientType;
   firstName: string;
@@ -47,7 +51,7 @@ function splitLegacyName(name: string): { firstName: string; lastName: string } 
 
 export function identityFrom(src: IdentitySource): IdentityValue {
   const doc = {
-    documentType: (DOCUMENT_TYPES.some((d) => d.value === src.documentType) ? src.documentType : '') as DocumentType | '',
+    documentType: (documentTypesFor(src.clientType ?? 'person').some((d) => d.value === src.documentType) ? src.documentType : src.clientType === 'company' ? 'NIT' : '') as DocumentType | '',
     documentNumber: src.taxId ?? '',
   };
   if (src.clientType === 'company') return { ...emptyIdentity, ...doc, clientType: 'company', companyName: src.name };

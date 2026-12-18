@@ -51,7 +51,7 @@ assert.match(store, /deletedTask\.parentId/);
 assert.match(screen, /parentHasSubtasks/);
 assert.match(screen, /schedule-root-progress-hint/);
 assert.match(screen, /overallProgress\(tasks\)/);
-assert.match(screen, /TaskDescriptionEditor/);
+assert.match(screen, /RichTextEditor/);
 assert.match(screen, /description: form\.description\.trim\(\) \|\| null/);
 assert.match(api, /description\?: string \| null;/);
 const dailyLogs = require('node:fs').readFileSync(path.join(root, 'src/app/(tabs)/daily-logs.tsx'), 'utf8');

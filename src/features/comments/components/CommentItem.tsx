@@ -3,7 +3,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Button } from '@/components/ui/Button';
 import { initialsOf } from '@/features/schedule/components/schedule-assignees';
-import { TaskDescriptionEditor } from '@/features/schedule/components/TaskDescriptionEditor';
+import { RichTextEditor } from '@/components/ui/RichTextEditor';
 import { fmtDateTime } from '@/features/timeclock/format';
 import { Colors, Radii, Spacing, Typography } from '@/theme/tokens';
 import type { Comment } from '../api';
@@ -50,7 +50,7 @@ export function CommentItem({ comment, mine, saving, onEdit, onDelete }: Props) 
 
       {mode === 'edit' ? (
         <>
-          <TaskDescriptionEditor key={`edit-${id}`} testID={`comment-editor-${id}`} initialHtml={comment.body} readOnly={saving} onChange={setDraft} height={300} />
+          <RichTextEditor key={`edit-${id}`} testID={`comment-editor-${id}`} initialHtml={comment.body} readOnly={saving} onChange={setDraft} height={300} />
           <View style={styles.row}>
             <Button testID={`comment-cancel-${id}`} label="Cancelar" variant="outline" size="sm" disabled={saving} onPress={() => setMode('view')} />
             <Button testID={`comment-save-${id}`} label="Guardar" size="sm" loading={saving} disabled={saving} onPress={() => void save()} />

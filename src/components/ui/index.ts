@@ -11,12 +11,9 @@ export * from './DataTablePaginationFooter';
 export * from './DatePickerModal';
 export * from './DateRangePicker';
 export * from './Input';
-export * from './MarkdownEditor';
-export * from './MarkdownRenderer';
 export * from './SelectChip';
 export * from './SearchableSelect';
 export * from './TableRowActionsMenu';
-export * from './TenTapNotesEditor';
 export * from './Toast';
 
 // Primitivas de Layout y Tipografía de Tamagui
