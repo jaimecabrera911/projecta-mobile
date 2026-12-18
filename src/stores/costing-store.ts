@@ -18,6 +18,7 @@ export interface ExpenseRecord {
   registered_by: string;
   amount: number;
   receipt_url: string; // Uri de la foto del recibo o comprobante
+  supplier_id?: string;
   vendor: string;
   date: string;
   notes?: string;
@@ -161,6 +162,7 @@ interface CostingState {
       registeredBy: string;
       amount: number;
       receiptUrl: string;
+      supplierId?: string;
       vendor: string;
       date: string;
       notes?: string;
@@ -176,6 +178,7 @@ interface CostingState {
       registeredBy: string;
       amount: number;
       receiptUrl: string;
+      supplierId?: string;
       vendor: string;
       date: string;
       notes?: string;

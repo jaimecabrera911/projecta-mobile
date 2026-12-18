@@ -5,6 +5,8 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { designCatalogApi } from '@/lib/design-catalog-api';
+import { UUID_REGEX, generateUuidV4 } from '@/lib/uuid';
 
 export interface CatalogMaterialPreset {
   id: string;
@@ -220,6 +222,10 @@ const DEFAULT_PRESETS: CatalogMaterialPreset[] = [
 
 interface DesignCatalogState {
   presets: CatalogMaterialPreset[];
+  loading: boolean;
+  migratedToBackend: boolean;
+  fetchPresets: () => Promise<void>;
+  seedDefaults: () => Promise<void>;
   addPreset: (preset: Omit<CatalogMaterialPreset, 'id'>) => CatalogMaterialPreset;
   updatePreset: (id: string, preset: Omit<CatalogMaterialPreset, 'id'>) => void;
   removePreset: (id: string) => void;
@@ -227,31 +233,107 @@ interface DesignCatalogState {
   searchPresets: (query: string) => CatalogMaterialPreset[];
 }
 
+const pendingCreates = new Map<string, Promise<unknown>>();
+let inFlightFetch: Promise<void> | null = null;
+
 export const useDesignCatalogStore = create<DesignCatalogState>()(
   persist(
     (set, get) => ({
       presets: DEFAULT_PRESETS,
+      loading: false,
+      migratedToBackend: false,
+
+      fetchPresets: async () => {
+        if (inFlightFetch) return inFlightFetch;
+        set({ loading: true });
+        inFlightFetch = (async () => {
+          try {
+            const res = await designCatalogApi.listFinishes();
+            const serverItems = res.data || [];
+
+            if (serverItems.length === 0 && !get().migratedToBackend) {
+              const customLocal = get().presets.filter(
+                (p) => !UUID_REGEX.test(p.id) && p.id.startsWith('preset_')
+              );
+              const seeded = await designCatalogApi.seedDefaults();
+              const merged = [...(seeded.data || [])];
+              for (const custom of customLocal) {
+                const saved = await designCatalogApi.createFinish({
+                  ...custom,
+                  id: generateUuidV4(),
+                });
+                merged.unshift(saved);
+              }
+              set({ presets: merged, loading: false, migratedToBackend: true });
+              return;
+            }
+
+            set({ presets: serverItems, loading: false, migratedToBackend: true });
+          } catch {
+            set({ loading: false });
+          } finally {
+            inFlightFetch = null;
+          }
+        })();
+        return inFlightFetch;
+      },
+
+      seedDefaults: async () => {
+        set({ loading: true });
+        try {
+          const res = await designCatalogApi.seedDefaults();
+          set({ presets: res.data || [], loading: false, migratedToBackend: true });
+        } catch {
+          set({ loading: false });
+        }
+      },
 
       addPreset: (presetData) => {
         const newPreset: CatalogMaterialPreset = {
           ...presetData,
-          id: `preset_${Date.now()}`,
+          id: generateUuidV4(),
         };
         set((state) => ({ presets: [newPreset, ...state.presets] }));
+        const req = designCatalogApi
+          .createFinish(newPreset)
+          .then((saved) => {
+            set((state) => ({
+              presets: state.presets.map((p) => (p.id === newPreset.id ? saved : p)),
+            }));
+          })
+          .catch(() => {})
+          .finally(() => pendingCreates.delete(newPreset.id));
+        pendingCreates.set(newPreset.id, req);
         return newPreset;
       },
 
-       updatePreset: (id, presetData) => {
-         set((state) => ({
-           presets: state.presets.map((preset) =>
-             preset.id === id ? { ...presetData, id } : preset,
-           ),
-         }));
-       },
+      updatePreset: (id, presetData) => {
+        const updatedPreset: CatalogMaterialPreset = { ...presetData, id };
+        set((state) => ({
+          presets: state.presets.map((preset) =>
+            preset.id === id ? updatedPreset : preset
+          ),
+        }));
+        if (!UUID_REGEX.test(id)) return;
+        const pending = pendingCreates.get(id) ?? Promise.resolve();
+        void pending.then(() =>
+          designCatalogApi
+            .updateFinish(id, updatedPreset)
+            .then((saved) => {
+              set((state) => ({
+                presets: state.presets.map((p) => (p.id === id ? saved : p)),
+              }));
+            })
+            .catch(() => {})
+        );
+      },
 
-       removePreset: (id) => {
-         set((state) => ({ presets: state.presets.filter((p) => p.id !== id) }));
-       },
+      removePreset: (id) => {
+        set((state) => ({ presets: state.presets.filter((p) => p.id !== id) }));
+        if (!UUID_REGEX.test(id)) return;
+        const pending = pendingCreates.get(id) ?? Promise.resolve();
+        void pending.then(() => designCatalogApi.deleteFinish(id).catch(() => {}));
+      },
 
       getByCategory: (category) => {
         return get().presets.filter((p) => p.category === category);

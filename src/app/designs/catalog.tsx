@@ -2,7 +2,7 @@
 // Catálogo Maestro de Presets de Especificaciones Técnicas y Acabados (HU-Design).
 // Permite consultar y filtrar tableros, cubiertas, herrajes de cierre suave, griferías y electrodomésticos.
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -24,11 +24,16 @@ import {
 import { QuickCreateFinishForm } from '@/features/designs/components/QuickCreateFinishForm';
 import { DataTablePaginationFooter } from '@/components/ui/DataTablePaginationFooter';
 import { Toast } from '@/components/ui/Toast';
+import { ProductSuppliersSection } from '@/features/suppliers/components/ProductSuppliersSection';
 import { safeBack } from '@/lib/navigation';
 
 export default function DesignCatalogScreen() {
   const { origen } = useLocalSearchParams<{ origen?: string }>();
-   const { presets, addPreset, removePreset, updatePreset } = useDesignCatalogStore();
+  const { presets, fetchPresets, addPreset, removePreset, updatePreset } = useDesignCatalogStore();
+
+  useEffect(() => {
+    void fetchPresets();
+  }, [fetchPresets]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [page, setPage] = useState(1);
@@ -297,6 +302,7 @@ export default function DesignCatalogScreen() {
                  {detailPreset.estimatedPrice ? <><Text style={styles.detailLabel}>Precio referencial</Text><Text style={styles.detailPrice}>$ {detailPreset.estimatedPrice.toLocaleString('es-CO')}</Text></> : null}
                  <Text style={styles.detailLabel}>Descripción</Text>
                  <Text style={styles.detailValue}>{detailPreset.description}</Text>
+                 <ProductSuppliersSection itemType="finish" itemId={detailPreset.id} />
                </ScrollView>
              ) : null}
            </View>

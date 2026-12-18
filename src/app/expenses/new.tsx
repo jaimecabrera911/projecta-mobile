@@ -1,6 +1,6 @@
 // src/app/expenses/new.tsx
 // HU-14 / RF-021: Registro Rápido de Gastos de Obra en 3 Toques con Foto de Recibo Obligatoria.
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import {
   View,
@@ -19,6 +19,8 @@ import { SelectChip } from '@/components/ui/SelectChip';
 import { useCostingStore, type ExpenseCategory } from '@/stores/costing-store';
 import { useProjectStore } from '@/stores/project-store';
 import { useAuthStore } from '@/stores/auth-store';
+import { useSupplierStore } from '@/stores/supplier-store';
+import { SupplierFormModal } from '@/features/suppliers/components/SupplierFormModal';
 import { captureOrPickPhoto } from '@/lib/image-utils';
 import { safeBack } from '@/lib/navigation';
 
@@ -48,7 +50,16 @@ export default function NewExpenseModal() {
       : defaultChapterId;
   const [amount, setAmount] = useState('');
   const [concept, setConcept] = useState('');
+  const [selectedSupplierId, setSelectedSupplierId] = useState<string | null>(null);
   const [vendor, setVendor] = useState('');
+  const [quickSupplierModalOpen, setQuickSupplierModalOpen] = useState(false);
+  const { suppliers, fetchSuppliers, createSupplier } = useSupplierStore();
+
+  useEffect(() => {
+    if (suppliers.length === 0) {
+      void fetchSuppliers();
+    }
+  }, [suppliers.length, fetchSuppliers]);
   const [receiptPhoto, setReceiptPhoto] = useState<string | null>(null);
   const [isCapturing, setIsCapturing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -124,6 +135,7 @@ export default function NewExpenseModal() {
         registeredBy: userName,
         amount: cleanAmount,
         receiptUrl: uploadedReceipt.url,
+        ...(selectedSupplierId ? { supplierId: selectedSupplierId } : {}),
         vendor: vendor.trim() || 'Proveedor Local',
         date: new Date().toISOString().split('T')[0],
       });
@@ -139,6 +151,7 @@ export default function NewExpenseModal() {
   };
 
   return (
+    <>
     <ResponsiveModalSurface>
     <View style={styles.container}>
       <View style={styles.header}>
@@ -214,13 +227,57 @@ export default function NewExpenseModal() {
           placeholder="Ej: Compra 5 bultos de Cemento Gris Argos..."
         />
 
-        {/* Proveedor / Almacén */}
-        <Input
-          label="Proveedor o Ferretería"
-          value={vendor}
-          onChangeText={setVendor}
-          placeholder="Ej: Homecenter, Ferretería El Punto..."
-        />
+        {/* Proveedor / Almacén con selector rápido */}
+        {suppliers.length > 0 && (
+          <SelectChip
+            label="Proveedores frecuentes"
+            options={suppliers.slice(0, 6).map((s) => ({
+              value: s.id,
+              label: s.name,
+            }))}
+            selectedValue={selectedSupplierId || ''}
+            onSelect={(supId) => {
+              const found = suppliers.find((s) => s.id === supId);
+              if (found) {
+                setSelectedSupplierId(found.id);
+                setVendor(found.name);
+              }
+            }}
+            scrollable
+          />
+        )}
+
+        <View style={{ gap: 6 }}>
+          <Input
+            label="Proveedor o Ferretería"
+            value={vendor}
+            onChangeText={(text) => {
+              setVendor(text);
+              if (selectedSupplierId) {
+                setSelectedSupplierId(null);
+              }
+            }}
+            placeholder="Ej: Homecenter, Ferretería El Punto..."
+          />
+          <TouchableOpacity
+            onPress={() => setQuickSupplierModalOpen(true)}
+            style={{
+              minHeight: 40,
+              alignSelf: 'flex-start',
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 4,
+              paddingHorizontal: 10,
+              borderRadius: 8,
+              backgroundColor: Colors.primaryLight,
+            }}
+          >
+            <Ionicons name="add-circle-outline" size={16} color={Colors.primary} />
+            <Text style={{ ...Typography.caption, fontWeight: '700', color: Colors.primary }}>
+              Crear proveedor rápido
+            </Text>
+          </TouchableOpacity>
+        </View>
 
         {/* Categoría de Gasto */}
         <SelectChip
@@ -265,6 +322,18 @@ export default function NewExpenseModal() {
       </ScrollView>
     </View>
     </ResponsiveModalSurface>
+    <SupplierFormModal
+      visible={quickSupplierModalOpen}
+      onClose={() => setQuickSupplierModalOpen(false)}
+      quickMode
+      canManageFinancials={false}
+      onSubmit={async (payload) => {
+        const created = await createSupplier(payload);
+        setSelectedSupplierId(created.id);
+        setVendor(created.name);
+      }}
+    />
+    </>
   );
 }
 

@@ -47,7 +47,7 @@ export function SearchableSelect({
 
   const open = () => {
     if (disabled) return;
-    setSearch(value ? (selected?.label ?? '') : '');
+    setSearch('');
     setIsOpen(true);
   };
 
@@ -55,8 +55,8 @@ export function SearchableSelect({
     <View style={[styles.group, !label && styles.groupCompact, isOpen && styles.groupOpen]} testID={testID}>
       <Input
         label={label}
-        value={isOpen ? search : (value ? (selected?.label ?? '') : '')}
-        placeholder={placeholder}
+        value={isOpen ? search : (value ? (selected?.label ?? value) : '')}
+        placeholder={isOpen && selected ? selected.label : placeholder}
         editable={!disabled}
         onFocus={open}
         onChangeText={(text) => {

@@ -24,7 +24,11 @@ function NavigationItems({ onSelect, collapsed = false }: { onSelect?: () => voi
   const user = useAuthStore((s) => s.user);
   const activeTenant = useAuthStore((s) => s.activeTenant);
   const hasPermission = useAuthStore((s) => s.hasPermission);
-  const [catalogOpen, setCatalogOpen] = useState(pathname === '/designs/catalog' || (pathname === '/budgets' && view === 'catalog'));
+  const [catalogOpen, setCatalogOpen] = useState(
+    pathname === '/designs/catalog' ||
+      pathname === '/suppliers' ||
+      (pathname === '/budgets' && view === 'catalog')
+  );
   const isPlatformContext = isPlatformSuperAdminContext(user, activeTenant);
   const canViewClients = hasPermission('crm.clients.view');
   const canViewDeals = hasPermission('crm.deals.view') || hasPermission('crm.activities.view');
@@ -35,7 +39,7 @@ function NavigationItems({ onSelect, collapsed = false }: { onSelect?: () => voi
   const canViewDailyLogs = canViewProjects && hasPermission('dailylogs.view');
   const canViewCosting = canViewProjects && hasPermission('costing.view');
   const canViewCatalog = hasPermission('catalog.view');
-  const canViewAnyCatalog = !isPlatformContext && (canViewCatalog || canViewDesigns);
+  const canViewAnyCatalog = !isPlatformContext && (canViewCatalog || canViewDesigns || canViewProjects);
   const items = navigationItems.filter((item) => {
     if (isPlatformContext) return item.name === 'platform';
     if (item.name === 'index') return canViewDeals;
@@ -130,6 +134,22 @@ function NavigationItems({ onSelect, collapsed = false }: { onSelect?: () => voi
             >
               <Ionicons name="color-palette-outline" size={22} color={pathname === '/designs/catalog' ? Colors.primaryHover : Colors.textSecondary} />
               {!collapsed && <Text style={[styles.itemLabel, pathname === '/designs/catalog' && styles.selectedLabel]}>Acabados</Text>}
+            </Pressable>
+          )}
+          {canViewProjects && (
+            <Pressable
+              testID="sidebar-catalog-proveedores"
+              accessibilityRole="button"
+              accessibilityLabel="Directorio de proveedores"
+              accessibilityState={{ selected: pathname === '/suppliers' }}
+              onPress={() => {
+                onSelect?.();
+                router.navigate('/suppliers' as any);
+              }}
+              style={[styles.item, !collapsed && styles.submenuItem, collapsed && styles.collapsedItem, pathname === '/suppliers' && styles.selectedItem]}
+            >
+              <Ionicons name="storefront-outline" size={22} color={pathname === '/suppliers' ? Colors.primaryHover : Colors.textSecondary} />
+              {!collapsed && <Text style={[styles.itemLabel, pathname === '/suppliers' && styles.selectedLabel]}>Proveedores</Text>}
             </Pressable>
           )}
         </>

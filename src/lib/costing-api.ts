@@ -46,6 +46,7 @@ interface ExpenseApiDto {
   registeredBy: string;
   amount: number;
   receiptUrl: string;
+  supplierId?: string;
   vendor: string;
   date: string;
   notes?: string | null;
@@ -131,6 +132,7 @@ function mapExpense(dto: ExpenseApiDto): ExpenseRecord {
     registered_by: dto.registeredBy,
     amount: dto.amount,
     receipt_url: dto.receiptUrl,
+    ...(dto.supplierId ? { supplier_id: dto.supplierId } : {}),
     vendor: dto.vendor,
     date: dto.date,
     ...(dto.notes ? { notes: dto.notes } : {}),
@@ -255,6 +257,7 @@ export const costingApi = {
       registeredBy: string;
       amount: number;
       receiptUrl: string;
+      supplierId?: string;
       vendor: string;
       date: string;
       notes?: string;
@@ -277,6 +280,7 @@ export const costingApi = {
       registeredBy: string;
       amount: number;
       receiptUrl: string;
+      supplierId?: string;
       vendor: string;
       date: string;
       notes?: string;

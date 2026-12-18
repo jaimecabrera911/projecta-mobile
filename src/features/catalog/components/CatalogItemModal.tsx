@@ -4,6 +4,7 @@
 
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { ProductSuppliersSection } from '@/features/suppliers/components/ProductSuppliersSection';
 import type { CatalogCategory, CatalogItem } from '@/stores/catalog-store';
 import { Colors, Radii, Shadows, Spacing, Typography } from '@/theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
@@ -326,6 +327,10 @@ function InnerCatalogForm({ item, onClose, onSave, canEditCost = true, testID }:
           style={{ height: 68 }}
           testID={`${testID}-input-notes`}
         />
+
+        {isEditing && item?.id && (
+          <ProductSuppliersSection itemType="catalog" itemId={item.id} />
+        )}
       </ScrollView>
 
       {/* Barra de Acciones Inferior */}
