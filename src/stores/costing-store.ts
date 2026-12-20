@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { round2 } from '@/lib/budget-math';
-import { costingApi, type UploadedExpenseReceipt } from '@/lib/costing-api';
+import { costingApi, type UploadedExpenseReceipt } from '@/features/costing/api';
 import { UUID_REGEX } from '@/lib/uuid';
 
 export type ExpenseCategory = 'material' | 'labor' | 'equipment' | 'subcontract';

@@ -18,7 +18,9 @@ export interface KanbanCardProps {
   onWhatsApp: (phone: string, clientName: string, projectType: string, address: string) => void;
   onVisit: (leadId: string) => void;
   hasDesign?: boolean;
+  hasProject?: boolean;
   onOpenDesign?: (lead: Lead) => void;
+  onOpenProject?: (lead: Lead) => void;
   assigneeName?: string | null;
   onAssign?: (lead: Lead) => void;
   onEdit: (lead: Lead) => void;
@@ -60,7 +62,9 @@ export function KanbanCard({
   onWhatsApp,
   onVisit,
   hasDesign = false,
+  hasProject = false,
   onOpenDesign,
+  onOpenProject,
   assigneeName,
   onAssign,
   onEdit,
@@ -96,7 +100,14 @@ export function KanbanCard({
     >
       <View style={styles.body}>
         <View style={styles.topRow}>
-          <Badge label={lead.project_type} variant="primary" size="sm" />
+          <View style={styles.badgesLeft}>
+            {lead.code ? (
+              <View style={styles.leadCodePill}>
+                <Text style={styles.leadCodeText}>{lead.code}</Text>
+              </View>
+            ) : null}
+            <Badge label={lead.project_type} variant="primary" size="sm" />
+          </View>
           <View style={styles.topRight}>
             <Text style={styles.timeText}>{timeLabel}</Text>
             <TouchableOpacity
@@ -143,6 +154,33 @@ export function KanbanCard({
             {photosCount > 0 ? `${photosCount} fotos` : hasDesign ? 'Con diseño' : ''}
           </Text>
         </View>
+
+        {onOpenProject && (
+          <TouchableOpacity
+            onPress={() => onOpenProject(lead)}
+            style={[styles.projectBtn, hasProject && styles.projectBtnActive]}
+            accessibilityRole="button"
+            accessibilityLabel={
+              hasProject ? 'Ver proyecto y diseños' : 'Crear proyecto desde el CRM'
+            }
+            testID={`lead-project-btn-${lead.id}`}
+          >
+            <Ionicons
+              name={hasProject ? 'folder-open-outline' : 'add-circle-outline'}
+              size={15}
+              color={hasProject ? Colors.successDark : Colors.primaryHover}
+            />
+            <Text
+              style={[
+                styles.projectBtnText,
+                hasProject && styles.projectBtnTextActive,
+              ]}
+              numberOfLines={1}
+            >
+              {hasProject ? 'Ver Proyecto / Diseños' : 'Crear Proyecto'}
+            </Text>
+          </TouchableOpacity>
+        )}
 
         {onAssign && (
           <TouchableOpacity
@@ -201,6 +239,51 @@ export function KanbanCard({
 }
 
 const styles = StyleSheet.create({
+  badgesLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 1,
+  },
+  leadCodePill: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: Radii.sm,
+    backgroundColor: Colors.background,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  leadCodeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: Colors.secondary,
+    fontVariant: ['tabular-nums'],
+  },
+  projectBtn: {
+    minHeight: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.sm,
+    borderRadius: Radii.md,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+    backgroundColor: Colors.primaryLight,
+    marginTop: 2,
+  },
+  projectBtnActive: {
+    borderColor: Colors.success,
+    backgroundColor: '#ECFDF5',
+  },
+  projectBtnText: {
+    ...Typography.caption,
+    color: Colors.primaryHover,
+    fontWeight: '700',
+  },
+  projectBtnTextActive: {
+    color: Colors.successDark,
+  },
   sellerBtn: {
     minHeight: 36,
     flexDirection: 'row',

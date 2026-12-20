@@ -28,6 +28,7 @@ export interface CreateDesignProjectModalProps {
   visible: boolean;
   leads: Pick<Lead, 'id' | 'name' | 'project_type' | 'phone' | 'address'>[];
   initialLead?: Pick<Lead, 'id' | 'name' | 'project_type' | 'phone' | 'address'> | null;
+  initialSpaces?: string[];
   onClose: () => void;
   onSave: (data: CreateDesignProjectInput) => void;
 }
@@ -35,6 +36,7 @@ export interface CreateDesignProjectModalProps {
 function CreateDesignProjectForm({
   leads,
   initialLead,
+  initialSpaces,
   onClose,
   onSave,
 }: Omit<CreateDesignProjectModalProps, 'visible'>) {
@@ -141,6 +143,25 @@ function CreateDesignProjectForm({
             </View>
           )}
 
+          {initialSpaces && initialSpaces.length > 0 ? (
+            <View style={styles.projectSpacesBox} testID="create-design-project-spaces">
+              <Text style={styles.projectSpacesTitle}>
+                Espacios que se trasladarán del proyecto
+              </Text>
+              <View style={styles.projectSpacesChips}>
+                {initialSpaces.map((spaceName) => (
+                  <View key={spaceName} style={styles.projectSpaceChip}>
+                    <Ionicons name="cube-outline" size={13} color={Colors.primary} />
+                    <Text style={styles.projectSpaceChipText}>{spaceName}</Text>
+                  </View>
+                ))}
+              </View>
+              <Text style={styles.projectSpacesHint}>
+                Podrás agregar más espacios dentro del diseño.
+              </Text>
+            </View>
+          ) : null}
+
           <Text style={styles.inputLabel}>Nombre del Proyecto:</Text>
           <TextInput
             style={styles.modalInput}
@@ -219,6 +240,7 @@ export function CreateDesignProjectModal({
   visible,
   leads,
   initialLead,
+  initialSpaces,
   onClose,
   onSave,
 }: CreateDesignProjectModalProps) {
@@ -229,6 +251,7 @@ export function CreateDesignProjectModal({
           key={initialLead?.id ?? 'new-design-project'}
           leads={leads}
           initialLead={initialLead}
+          initialSpaces={initialSpaces}
           onClose={onClose}
           onSave={onSave}
         />
@@ -299,6 +322,46 @@ const styles = StyleSheet.create({
   },
   presetSection: {
     marginBottom: 10,
+  },
+  projectSpacesBox: {
+    backgroundColor: '#FFF7ED',
+    borderWidth: 1,
+    borderColor: '#FDBA74',
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 10,
+  },
+  projectSpacesTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#9A3412',
+    marginBottom: 6,
+  },
+  projectSpacesChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  projectSpaceChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#FDBA74',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  projectSpaceChipText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#7C2D12',
+  },
+  projectSpacesHint: {
+    fontSize: 11,
+    color: '#9A3412',
+    marginTop: 6,
   },
   leadsPresetScroll: {
     flexDirection: 'row',

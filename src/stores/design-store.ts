@@ -6,7 +6,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { designApi } from '@/lib/design-api';
+import { designApi } from '@/features/designs/api';
 import { UUID_REGEX, generateUuidV4 } from '@/lib/uuid';
 import { useBudgetStore, type Budget, type BudgetChapter, type BudgetItem } from './budget-store';
 
@@ -211,6 +211,7 @@ export interface DesignVersion {
 export interface DesignProject {
   id: string;
   leadId: string;
+  projectId?: string;
   projectName: string;
   clientName: string;
   clientPhone: string;
@@ -451,10 +452,12 @@ interface DesignStoreState {
   // Acciones de Proyecto
   createProject: (data: {
     leadId: string;
+    projectId?: string;
     projectName: string;
     clientName: string;
     clientPhone: string;
     clientAddress: string;
+    initialSpaces?: { name: string; type: SpaceType }[];
   }) => DesignProject;
   updateProject: (
     projectId: string,
@@ -704,27 +707,38 @@ export const useDesignStore = create<DesignStoreState>()(
 
       createProject: (data) => {
         const initialVersionId = `ver_${Date.now()}_v1`;
+        const now = new Date().toISOString();
+        const seededSpaces: DesignSpace[] = (data.initialSpaces || []).map((s, idx) => ({
+          id: `space_${Date.now()}_${idx}`,
+          name: s.name,
+          type: s.type,
+          dimensions: { widthMm: 0, heightMm: 0 },
+          photos: [],
+          modules: [],
+          materials: [],
+        }));
         const initialVersion: DesignVersion = {
           id: initialVersionId,
           versionNumber: 1.0,
           status: 'draft',
-          spaces: [],
+          spaces: seededSpaces,
           changeLog: 'Creación inicial del proyecto de diseño.',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
+          createdAt: now,
+          updatedAt: now,
         };
 
         const newProject: DesignProject = {
           id: generateUuidV4(),
           leadId: data.leadId,
+          ...(data.projectId ? { projectId: data.projectId } : {}),
           projectName: data.projectName,
           clientName: data.clientName,
           clientPhone: data.clientPhone,
           clientAddress: data.clientAddress,
           activeVersionId: initialVersionId,
           versions: [initialVersion],
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
+          createdAt: now,
+          updatedAt: now,
         };
 
         set((state) => ({ projects: [newProject, ...state.projects] }));

@@ -26,6 +26,8 @@ export interface LeadActionMenuModalProps {
   onVisit: (leadId: string) => void;
   onComments?: (lead: Lead) => void;
   onOpenDesign?: (lead: Lead) => void;
+  onOpenProject?: (lead: Lead) => void;
+  hasProject?: boolean;
   onAssign?: (lead: Lead) => void;
   onCreateBudget: (lead: Lead) => void;
   onDelete: (lead: Lead) => void;
@@ -42,6 +44,8 @@ export function LeadActionMenuModal({
   onVisit,
   onComments,
   onOpenDesign,
+  onOpenProject,
+  hasProject = false,
   onAssign,
   onCreateBudget,
   onDelete,
@@ -227,7 +231,41 @@ export function LeadActionMenuModal({
                   </TouchableOpacity>
                 )}
 
-                {/* 5. Módulo de Diseño & Especificaciones Técnicas */}
+                {/* 5. Crear o Abrir Proyecto (CRM -> Proyecto -> Diseños) */}
+                {onOpenProject && (
+                  <TouchableOpacity
+                    style={styles.actionItem}
+                    onPress={() => {
+                      onClose();
+                      onOpenProject(lead);
+                    }}
+                    testID="lead-action-project"
+                    accessibilityLabel={
+                      hasProject ? 'Ver proyecto y diseños' : 'Crear proyecto desde este prospecto'
+                    }
+                  >
+                    <View style={[styles.iconContainer, styles.iconContainerDesign]}>
+                      <Ionicons
+                        name={hasProject ? 'folder-open-outline' : 'add-circle-outline'}
+                        size={18}
+                        color={Colors.primary}
+                      />
+                    </View>
+                    <View style={styles.actionTextGroup}>
+                      <Text style={styles.actionTitle}>
+                        {hasProject ? 'Ver Proyecto / Diseños' : 'Crear Proyecto'}
+                      </Text>
+                      <Text style={styles.actionSubtitle}>
+                        {hasProject
+                          ? 'Abre el expediente del proyecto y sus diseños vinculados'
+                          : 'Crea el proyecto padre y arranca los diseños iniciales'}
+                      </Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
+                  </TouchableOpacity>
+                )}
+
+                {/* 6. Módulo de Diseño & Especificaciones Técnicas */}
                 {onOpenDesign && (
                   <TouchableOpacity
                     style={styles.actionItem}

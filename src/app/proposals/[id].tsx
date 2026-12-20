@@ -189,6 +189,13 @@ export default function ProposalViewScreen() {
             <Ionicons name="business" size={28} color={Colors.primary} />
           </View>
           <Text style={styles.coverTitle}>{budget.title}</Text>
+          {budget.proposal_code || budget.code ? (
+            <Text style={styles.coverDate} testID="proposal-code">
+              {[budget.proposal_code ? `Propuesta ${budget.proposal_code}` : null, budget.code ? `Presupuesto ${budget.code}` : null]
+                .filter(Boolean)
+                .join(' · ')}
+            </Text>
+          ) : null}
           <Text style={styles.coverSubtitle}>
             Contratista General: {companyIdentity.name}
             {companyIdentity.taxId ? ` · NIT ${companyIdentity.taxId}` : ''}

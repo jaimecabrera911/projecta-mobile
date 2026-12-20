@@ -3,16 +3,26 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { costingApi } from '@/lib/costing-api';
+import { costingApi } from '@/features/costing/api';
 import { UUID_REGEX, generateUuidV4 } from '@/lib/uuid';
 
 export interface Project {
   id: string;
+  code?: string;
+  client_id?: string;
   lead_id?: string;
   budget_id: string;
   name: string;
   address: string;
   client_name: string;
+  client_phone?: string;
+  department?: string;
+  city?: string;
+  project_type?: string;
+  assigned_user_id?: string | null;
+  estimated_end_date?: string | null;
+  notes?: string;
+  initial_spaces?: string[];
   status: 'active' | 'completed' | 'paused';
   total_contract_value: number;
   budget_direct_cost: number;
@@ -42,14 +52,44 @@ interface ProjectState {
   fetchProjects: () => Promise<Project[]>;
   createProjectRemote: (input: {
     name: string;
+    clientId?: string;
     address?: string;
     clientName?: string;
+    clientPhone?: string;
+    department?: string;
+    city?: string;
+    projectType?: string;
+    assignedUserId?: string;
+    estimatedEndDate?: string;
+    notes?: string;
+    initialSpaces?: string[];
+    dealId?: string;
     budgetId?: string;
     initialBudget?: number;
   }) => Promise<Project>;
+  updateProjectRemote: (
+    id: string,
+    input: {
+      clientId?: string | null;
+      name?: string;
+      address?: string;
+      clientName?: string;
+      clientPhone?: string;
+      department?: string;
+      city?: string;
+      projectType?: string;
+      assignedUserId?: string | null;
+      status?: Project['status'];
+      initialBudget?: number;
+      estimatedEndDate?: string | null;
+      notes?: string;
+    }
+  ) => Promise<Project>;
+  deleteProjectRemote: (id: string) => Promise<void>;
   addProject: (project: Omit<Project, 'id' | 'created_at'> & { id?: string }) => Project;
   updateProject: (id: string, updates: Partial<Project>) => void;
   getActiveProject: () => Project | undefined;
+  getProjectByLeadId: (leadId: string) => Project | undefined;
   resetProjects: () => void;
 }
 
@@ -103,6 +143,26 @@ export const useProjectStore = create<ProjectState>()(
           throw err;
         }
       },
+      updateProjectRemote: async (id, input) => {
+        const updated = await costingApi.updateProject(id, input);
+        set((state) => ({
+          projects: state.projects.map((p) => (p.id === id ? updated : p)),
+        }));
+        return updated;
+      },
+      deleteProjectRemote: async (id) => {
+        await costingApi.deleteProject(id);
+        set((state) => {
+          const nextProjects = state.projects.filter((p) => p.id !== id);
+          return {
+            projects: nextProjects,
+            activeProjectId:
+              state.activeProjectId === id
+                ? (nextProjects[0]?.id ?? '')
+                : state.activeProjectId,
+          };
+        });
+      },
       addProject: (data) => {
         const newProject: Project = {
           ...data,
@@ -123,6 +183,8 @@ export const useProjectStore = create<ProjectState>()(
         const { projects, activeProjectId } = get();
         return projects.find((p) => p.id === activeProjectId) || projects[0];
       },
+      getProjectByLeadId: (leadId) =>
+        get().projects.find((p) => p.lead_id === leadId),
       resetProjects: () =>
         set((state) => ({
           projects: [],

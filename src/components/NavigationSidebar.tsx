@@ -9,6 +9,7 @@ import { Colors, Radii, Spacing } from '@/theme/tokens';
 const navigationItems = [
   { name: 'index', label: 'CRM', icon: 'people-outline', activeIcon: 'people', href: '/(tabs)' },
   { name: 'clients', label: 'Clientes', icon: 'person-outline', activeIcon: 'person', href: '/clients' },
+  { name: 'projects', label: 'Proyectos', icon: 'folder-outline', activeIcon: 'folder', href: '/projects' },
   { name: 'designs', label: 'Diseño', icon: 'shapes-outline', activeIcon: 'shapes', href: '/(tabs)/designs' },
   { name: 'budgets', label: 'Presupuestos', icon: 'calculator-outline', activeIcon: 'calculator', href: '/(tabs)/budgets' },
   { name: 'payments', label: 'Cobros', icon: 'cash-outline', activeIcon: 'cash', href: '/payments' },
@@ -48,6 +49,7 @@ function NavigationItems({ onSelect, collapsed = false }: { onSelect?: () => voi
     if (isPlatformContext) return item.name === 'platform';
     if (item.name === 'index') return canViewDeals;
     if (item.name === 'clients') return canViewClients;
+    if (item.name === 'projects') return canViewProjects;
     if (item.name === 'designs') return canViewDesigns;
     if (item.name === 'budgets') return canViewBudgets;
     if (item.name === 'payments') return canViewPayments;
@@ -92,7 +94,7 @@ function NavigationItems({ onSelect, collapsed = false }: { onSelect?: () => voi
 
   return (
     <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
-      {items.filter((item) => ['index', 'clients', 'designs'].includes(item.name)).map(renderItem)}
+      {items.filter((item) => ['index', 'clients', 'projects', 'designs'].includes(item.name)).map(renderItem)}
       {canViewAnyCatalog && (
         <Pressable
           testID="sidebar-catalog-toggle"
@@ -159,7 +161,7 @@ function NavigationItems({ onSelect, collapsed = false }: { onSelect?: () => voi
           )}
         </>
       )}
-      {items.filter((item) => !['index', 'clients', 'designs'].includes(item.name)).map(renderItem)}
+      {items.filter((item) => !['index', 'clients', 'projects', 'designs'].includes(item.name)).map(renderItem)}
     </ScrollView>
   );
 }

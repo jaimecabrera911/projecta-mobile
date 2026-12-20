@@ -40,6 +40,8 @@ interface BudgetChapterApiDto {
 
 interface BudgetApiDto {
   id: string;
+  code?: string;
+  proposalCode?: string;
   leadId?: string;
   dealId?: string;
   clientName: string;
@@ -125,6 +127,8 @@ interface SaveBudgetApiPayload {
 function fromDto(dto: BudgetApiDto): Budget {
   return {
     id: dto.id,
+    ...(dto.code ? { code: dto.code } : {}),
+    ...(dto.proposalCode ? { proposal_code: dto.proposalCode } : {}),
     lead_id: dto.leadId ?? dto.dealId,
     client_name: dto.clientName,
     title: dto.title,

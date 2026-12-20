@@ -29,7 +29,7 @@ export default function DailyLogsScreen() {
               {activeProject ? activeProject.name : 'Selecciona una obra para documentar avances'}
             </Text>
           </View>
-          {canCreate && activeProjectId && (
+          {canCreate && Boolean(activeProjectId) && (
             <TouchableOpacity
               onPress={openCreateForm}
               style={styles.addEntryBtn}
@@ -176,7 +176,7 @@ export default function DailyLogsScreen() {
           </View>
 
           <ScrollView style={styles.formScroll} showsVerticalScrollIndicator={false}>
-            {formError && (
+            {Boolean(formError) && (
               <View style={styles.formErrorBanner} testID="daily-log-form-error">
                 <Ionicons name="alert-circle" size={16} color={Colors.danger} />
                 <Text style={styles.errorBannerText}>{formError}</Text>

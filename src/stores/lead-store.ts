@@ -35,6 +35,7 @@ export interface VisitPhoto {
 
 export interface Lead {
   id: string;
+  code?: string;
   clientId?: string;
   branchId?: string;
   branchName?: string;
@@ -245,6 +246,7 @@ export const useLeadStore = create<LeadState>()(
 
           return {
             id: deal.id,
+            ...(deal.code ? { code: deal.code } : {}),
             clientId: deal.clientId,
             branchId: deal.branchId,
             branchName: deal.branch?.name,

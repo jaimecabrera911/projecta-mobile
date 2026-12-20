@@ -16,8 +16,9 @@ import {
 } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors } from '@/theme/tokens';
+import { Colors, Typography } from '@/theme/tokens';
 import { useDesignStore } from '@/stores/design-store';
+import { SignatureImage, SignatureInput } from '@/features/budgets';
 import { safeBack } from '@/lib/navigation';
 import { notify } from '@/lib/notify';
 
@@ -32,7 +33,10 @@ export default function DesignApprovalScreen() {
   const [signerId, setSignerId] = useState('CC. 1.020.345.678');
   const [observations, setObservations] = useState(activeVersion?.clientObservations || '');
   const [termsAccepted, setTermsAccepted] = useState(activeVersion?.status === 'approved');
-  const [hasDrawnSignature, setHasDrawnSignature] = useState(!!activeVersion?.clientSignatureSvg);
+  const [signatureUri, setSignatureUri] = useState<string | null>(
+    activeVersion?.clientSignatureSvg || null
+  );
+  const [isDrawing, setIsDrawing] = useState(false);
 
   if (!project || !activeVersion) {
     return (
@@ -56,13 +60,13 @@ export default function DesignApprovalScreen() {
       notify('Nombre requerido: Ingresa el nombre completo de quien aprueba el diseño.', 'warning');
       return;
     }
-    if (!hasDrawnSignature) {
-      notify('Firma requerida: Toca el lienzo para registrar la firma digital del cliente.', 'warning');
+    if (!signatureUri) {
+      notify('Firma requerida: Dibuja la firma en el recuadro o adjunta una imagen de la firma.', 'warning');
       return;
     }
 
     approveVersion(project.id, activeVersion.id, {
-      clientSignatureSvg: 'M 10 50 Q 50 10 90 50 T 170 50',
+      clientSignatureSvg: signatureUri,
       clientSignerName: signerName.trim(),
       clientObservations: observations.trim(),
     });
@@ -132,6 +136,7 @@ export default function DesignApprovalScreen() {
         style={styles.mainScroll}
         contentContainerStyle={styles.mainContent}
         showsVerticalScrollIndicator={false}
+        scrollEnabled={!isDrawing}
       >
         {/* Resumen del Alcance Técnico */}
         <View style={styles.cardSection}>
@@ -204,45 +209,36 @@ export default function DesignApprovalScreen() {
         <View style={styles.cardSection}>
           <Text style={styles.cardSectionTitle}>Firma Digital en Pantalla</Text>
           <Text style={styles.cardSectionSubtitle}>
-            Rúbrica directa con el dedo en el recuadro inferior.
+            {isApproved
+              ? 'Firma registrada para esta versión aprobada.'
+              : 'Firma con el dedo o el mouse, o adjunta una imagen de la firma.'}
           </Text>
 
-          <TouchableOpacity
-            activeOpacity={0.9}
-            onPress={() => !isApproved && setHasDrawnSignature(true)}
-            style={[
-              styles.signatureCanvas,
-              hasDrawnSignature && styles.signatureCanvasSigned,
-            ]}
-          >
-            {hasDrawnSignature ? (
-              <View style={styles.signaturePreview}>
-                <Ionicons name="checkmark-done-circle" size={32} color="#047857" />
-                <Text style={styles.signaturePreviewText}>
-                  Firma Digital Trazada Correctamente
+          {isApproved ? (
+            activeVersion.clientSignatureSvg ? (
+              <>
+                <SignatureImage
+                  uri={activeVersion.clientSignatureSvg}
+                  height={150}
+                  style={styles.signedSignatureImage}
+                  testID="design-approval-signature-image"
+                />
+                <Text style={styles.signedSignatureMeta}>
+                  {activeVersion.clientSignerName} ·{' '}
+                  {activeVersion.approvedAt
+                    ? new Date(activeVersion.approvedAt).toLocaleDateString('es-CO')
+                    : new Date().toLocaleDateString('es-CO')}
                 </Text>
-                <Text style={styles.signatureSignerText}>
-                  {signerName} · {activeVersion.approvedAt ? new Date(activeVersion.approvedAt).toLocaleDateString('es-CO') : new Date().toLocaleDateString('es-CO')}
-                </Text>
-              </View>
+              </>
             ) : (
-              <View style={styles.signaturePlaceholder}>
-                <Ionicons name="finger-print-outline" size={32} color="#94A3B8" />
-                <Text style={styles.signaturePlaceholderText}>
-                  Toca aquí para firmar con el dedo
-                </Text>
-              </View>
-            )}
-          </TouchableOpacity>
-
-          {!isApproved && hasDrawnSignature && (
-            <TouchableOpacity
-              onPress={() => setHasDrawnSignature(false)}
-              style={styles.clearSignatureBtn}
-            >
-              <Ionicons name="refresh-outline" size={14} color="#EF4444" />
-              <Text style={styles.clearSignatureText}>Borrar y repetir trazo</Text>
-            </TouchableOpacity>
+              <Text style={styles.signatureEmptyText}>Sin firma registrada.</Text>
+            )
+          ) : (
+            <SignatureInput
+              onChange={setSignatureUri}
+              onDrawingChange={setIsDrawing}
+              testID="design-approval-signature"
+            />
           )}
         </View>
 
@@ -445,55 +441,18 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#0F172A',
   },
-  signatureCanvas: {
-    height: 120,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: '#CBD5E1',
-    borderStyle: 'dashed',
-    backgroundColor: '#F8FAFC',
-    alignItems: 'center',
-    justifyContent: 'center',
+  signedSignatureImage: {
     marginTop: 4,
   },
-  signatureCanvasSigned: {
-    borderColor: '#A7F3D0',
-    borderStyle: 'solid',
-    backgroundColor: '#ECFDF5',
+  signedSignatureMeta: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    marginTop: 4,
   },
-  signaturePlaceholder: {
-    alignItems: 'center',
-    gap: 6,
-  },
-  signaturePlaceholderText: {
-    fontSize: 12.5,
-    color: '#94A3B8',
-    fontWeight: '600',
-  },
-  signaturePreview: {
-    alignItems: 'center',
-    gap: 4,
-  },
-  signaturePreviewText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#047857',
-  },
-  signatureSignerText: {
-    fontSize: 11,
-    color: '#065F46',
-  },
-  clearSignatureBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-    paddingVertical: 4,
-  },
-  clearSignatureText: {
-    fontSize: 11.5,
-    color: '#EF4444',
-    fontWeight: '600',
+  signatureEmptyText: {
+    ...Typography.caption,
+    color: Colors.textMuted,
+    marginTop: 4,
   },
   termsRow: {
     flexDirection: 'row',

@@ -4,11 +4,14 @@ import { useCallback, useMemo, useState } from 'react';
 import { Linking } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import type { CreateDesignProjectInput } from '@/features/designs/components/CreateDesignProjectModal';
+import { projectSpacesToDesignSeeds } from '@/features/designs/utils/project-spaces';
 import { isPlatformSuperAdminContext, useAuthStore } from '@/stores/auth-store';
 import type { Budget } from '@/stores/budget-store';
 import { getCrmErrorMessage, useCrmStore } from '@/stores/crm-store';
 import { useCrmAssignees } from './use-crm-assignees';
+import type { CreateProjectFromLeadInput } from '../components/CreateProjectFromLeadModal';
 import { useDesignStore } from '@/stores/design-store';
+import { useProjectStore } from '@/stores/project-store';
 import {
   LEAD_STAGES_CONFIG,
   LEAD_TO_BACKEND_STAGE,
@@ -24,6 +27,11 @@ export function useCrmScreen() {
   const fetchDesigns = useDesignStore((s) => s.fetchDesigns);
   const getDesignByLeadId = useDesignStore((s) => s.getProjectByLeadId);
   const createDesignProject = useDesignStore((s) => s.createProject);
+  const projects = useProjectStore((s) => s.projects);
+  const fetchProjects = useProjectStore((s) => s.fetchProjects);
+  const createProjectRemote = useProjectStore((s) => s.createProjectRemote);
+  const updateProjectRemote = useProjectStore((s) => s.updateProjectRemote);
+  const setActiveProjectId = useProjectStore((s) => s.setActiveProjectId);
   const crmClientsCount = useCrmStore((s) => s.clients.length);
   const fetchCRMData = useCrmStore((s) => s.fetchCRMData);
   const crmLoading = useCrmStore((s) => s.loading);
@@ -55,9 +63,10 @@ export function useCrmScreen() {
           canViewActivities,
         }),
         canViewDeals ? fetchDesigns() : Promise.resolve(),
+        canViewDeals ? fetchProjects() : Promise.resolve(),
       ]);
     },
-    [fetchCRMData, fetchDesigns, canViewBranches, canViewClients, canViewDeals, canViewActivities]
+    [fetchCRMData, fetchDesigns, fetchProjects, canViewBranches, canViewClients, canViewDeals, canViewActivities]
   );
 
   useFocusEffect(
@@ -88,11 +97,25 @@ export function useCrmScreen() {
   const { assignees } = useCrmAssignees();
   const [deleteConfirmLead, setDeleteConfirmLead] = useState<Lead | null>(null);
   const [designModalLead, setDesignModalLead] = useState<Lead | null>(null);
+  const [projectModalLead, setProjectModalLead] = useState<Lead | null>(null);
   const [commentsLead, setCommentsLead] = useState<Lead | null>(null);
+
+  const designModalInitialSpaces = useMemo(
+    () =>
+      designModalLead
+        ? projects.find((p) => p.lead_id === designModalLead.id)?.initial_spaces || []
+        : [],
+    [designModalLead, projects]
+  );
 
   const designLeadIds = useMemo(
     () => new Set(designProjects.map((p) => p.leadId).filter(Boolean)),
     [designProjects]
+  );
+
+  const projectLeadIds = useMemo(
+    () => new Set(projects.map((p) => p.lead_id).filter((id): id is string => Boolean(id))),
+    [projects]
   );
 
   const [toastVisible, setToastVisible] = useState(false);
@@ -139,12 +162,96 @@ export function useCrmScreen() {
       router.push(`/designs/${existing.id}` as any);
       return;
     }
-    setDesignModalLead(lead);
+    const existingProject = projects.find((p) => p.lead_id === lead.id);
+    if (existingProject) {
+      setActiveProjectId(existingProject.id);
+      setDesignModalLead(lead);
+      return;
+    }
+    setProjectModalLead(lead);
+  };
+
+  const handleOpenProject = (lead: Lead) => {
+    const existingProject = projects.find((p) => p.lead_id === lead.id);
+    if (existingProject) {
+      setActiveProjectId(existingProject.id);
+      router.push(`/projects/${existingProject.id}` as any);
+      return;
+    }
+    setProjectModalLead(lead);
+  };
+
+  const handleCreateProjectFromLead = async (input: CreateProjectFromLeadInput) => {
+    const targetLead = leads.find((l) => l.id === input.leadId) || projectModalLead;
+    const estimatedEndIso = input.estimatedEndDate
+      ? `${input.estimatedEndDate}T18:00:00Z`
+      : undefined;
+
+    const createdProject = await createProjectRemote({
+      name: input.name,
+      clientId: input.clientId,
+      address: input.address,
+      clientName: input.clientName,
+      clientPhone: input.clientPhone,
+      department: input.department,
+      city: input.city,
+      projectType: input.projectType,
+      assignedUserId: input.assignedUserId,
+      estimatedEndDate: estimatedEndIso,
+      notes: input.notes,
+      initialSpaces: input.initialSpaces.map((s) => s.name),
+      dealId: input.leadId,
+      initialBudget: input.initialBudget || 0,
+    });
+
+    let project = createdProject;
+    if (input.clientId && createdProject.client_id !== input.clientId) {
+      project = await updateProjectRemote(createdProject.id, {
+        clientId: input.clientId,
+      }).catch(() => createdProject);
+    }
+
+    if (targetLead && targetLead.stage === 'new' && canManageDeals) {
+      await moveDealStage(
+        targetLead.id,
+        LEAD_TO_BACKEND_STAGE.visit_scheduled,
+        `Proyecto creado: ${project.name}`
+      ).catch(() => undefined);
+    }
+
+    setProjectModalLead(null);
+
+    if (input.openDesignsAfter) {
+      const createdDesign = createDesignProject({
+        leadId: input.leadId,
+        projectId: createdProject.id,
+        projectName: `Diseño ${input.name}`,
+        clientName: input.clientName,
+        clientPhone: input.clientPhone || 'Sin registrar',
+        clientAddress: input.address || 'Dirección por confirmar',
+        initialSpaces: input.initialSpaces,
+      });
+      showToast(`Proyecto "${project.name}" y diseño inicial creados`, 'success');
+      setTimeout(() => {
+        router.push(`/designs/${createdDesign.id}` as any);
+      }, 300);
+      return;
+    }
+
+    showToast(`Proyecto "${project.name}" creado correctamente`, 'success');
   };
 
   const handleCreateDesignProject = (data: CreateDesignProjectInput) => {
+    const resolvedLeadId = data.leadId || designModalLead?.id || `lead_gen_${Date.now()}`;
+    const existingProject = projects.find((p) => p.lead_id === resolvedLeadId);
     const created = createDesignProject({
-      leadId: data.leadId || designModalLead?.id || `lead_gen_${Date.now()}`,
+      leadId: resolvedLeadId,
+      ...(existingProject
+        ? {
+            projectId: existingProject.id,
+            initialSpaces: projectSpacesToDesignSeeds(existingProject.initial_spaces),
+          }
+        : {}),
       projectName: data.projectName,
       clientName: data.clientName,
       clientPhone: data.clientPhone || 'Sin registrar',
@@ -381,9 +488,13 @@ export function useCrmScreen() {
     setDeleteConfirmLead,
     designModalLead,
     setDesignModalLead,
+    designModalInitialSpaces,
+    projectModalLead,
+    setProjectModalLead,
     commentsLead,
     setCommentsLead,
     designLeadIds,
+    projectLeadIds,
     toastVisible,
     setToastVisible,
     toastMessage,
@@ -393,6 +504,8 @@ export function useCrmScreen() {
     handleConfirmDeleteLead,
     handleOpenCreateBudget,
     handleOpenDesign,
+    handleOpenProject,
+    handleCreateProjectFromLead,
     handleCreateDesignProject,
     handleBudgetCreated,
     webLeadsCount,

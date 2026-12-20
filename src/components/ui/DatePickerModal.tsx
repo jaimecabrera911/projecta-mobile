@@ -115,14 +115,24 @@ function CalendarDialogContent({
   const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
   const firstDayIndex = (new Date(viewYear, viewMonth, 1).getDay() + 6) % 7; // Lunes = 0 ... Domingo = 6
 
-  // Celdas del calendario (vacías antes del día 1)
-  const calendarCells: (number | null)[] = [];
-  for (let i = 0; i < firstDayIndex; i++) {
-    calendarCells.push(null);
-  }
-  for (let d = 1; d <= daysInMonth; d++) {
-    calendarCells.push(d);
-  }
+  // Semanas del calendario en bloques de 7 (Lunes a Domingo) para alinear con la cabecera
+  const calendarWeeks = useMemo(() => {
+    const cells: (number | null)[] = [];
+    for (let i = 0; i < firstDayIndex; i++) {
+      cells.push(null);
+    }
+    for (let d = 1; d <= daysInMonth; d++) {
+      cells.push(d);
+    }
+    while (cells.length % 7 !== 0) {
+      cells.push(null);
+    }
+    const weeks: (number | null)[][] = [];
+    for (let i = 0; i < cells.length; i += 7) {
+      weeks.push(cells.slice(i, i + 7));
+    }
+    return weeks;
+  }, [daysInMonth, firstDayIndex]);
 
   const handleSelectDay = (day: number) => {
     const formatted = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
@@ -262,44 +272,48 @@ function CalendarDialogContent({
 
           {/* Cuadrícula de Días */}
           <View style={styles.daysGrid}>
-            {calendarCells.map((day, idx) => {
-              if (day === null) {
-                return <View key={`empty-${idx}`} style={styles.dayCellEmpty} />;
-              }
+            {calendarWeeks.map((week, weekIdx) => (
+              <View key={`week-${weekIdx}`} style={styles.weekRow}>
+                {week.map((day, idx) => {
+                  if (day === null) {
+                    return <View key={`empty-${weekIdx}-${idx}`} style={styles.dayCellEmpty} />;
+                  }
 
-              const cellDateStr = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-              const isSelected = cellDateStr === selectedDate;
-              const isToday = cellDateStr === todayStr;
-              const isDisabled = Boolean(minDate && cellDateStr < minDate);
+                  const cellDateStr = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                  const isSelected = cellDateStr === selectedDate;
+                  const isToday = cellDateStr === todayStr;
+                  const isDisabled = Boolean(minDate && cellDateStr < minDate);
 
-              return (
-                <TouchableOpacity
-                  key={`day-${day}`}
-                  onPress={() => handleSelectDay(day)}
-                  disabled={isDisabled}
-                  style={[
-                    styles.dayCell,
-                    isSelected && styles.dayCellSelected,
-                    isToday && !isSelected && styles.dayCellToday,
-                    isDisabled && styles.disabledDate,
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: isDisabled, selected: isSelected }}
-                  accessibilityLabel={`Día ${day} de ${MONTH_NAMES[viewMonth]}`}
-                  testID={`calendar-day-${day}`}
-                >
-                  <Text
-                    style={[
-                      styles.dayCellText,
-                      isSelected && styles.dayCellTextSelected,
-                      isToday && !isSelected && styles.dayCellTextToday,
-                    ]}
-                  >
-                    {day}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
+                  return (
+                    <TouchableOpacity
+                      key={`day-${day}`}
+                      onPress={() => handleSelectDay(day)}
+                      disabled={isDisabled}
+                      style={[
+                        styles.dayCell,
+                        isSelected && styles.dayCellSelected,
+                        isToday && !isSelected && styles.dayCellToday,
+                        isDisabled && styles.disabledDate,
+                      ]}
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled: isDisabled, selected: isSelected }}
+                      accessibilityLabel={`Día ${day} de ${MONTH_NAMES[viewMonth]}`}
+                      testID={`calendar-day-${day}`}
+                    >
+                      <Text
+                        style={[
+                          styles.dayCellText,
+                          isSelected && styles.dayCellTextSelected,
+                          isToday && !isSelected && styles.dayCellTextToday,
+                        ]}
+                      >
+                        {day}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            ))}
           </View>
 
           {/* Botones de Acción Inferiores */}
@@ -493,27 +507,28 @@ const styles = StyleSheet.create({
   },
   weekDaysRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    gap: 4,
     paddingHorizontal: 4,
     marginTop: 4,
   },
   weekDayText: {
-    width: 40,
+    flex: 1,
     textAlign: 'center',
     fontSize: 11,
     fontWeight: '700',
     color: Colors.textMuted,
   },
   daysGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
+    gap: 6,
     paddingHorizontal: 4,
-    rowGap: 6,
     marginTop: 2,
   },
+  weekRow: {
+    flexDirection: 'row',
+    gap: 4,
+  },
   dayCell: {
-    width: 40,
+    flex: 1,
     height: 40,
     borderRadius: Radii.sm,
     justifyContent: 'center',
@@ -521,7 +536,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   dayCellEmpty: {
-    width: 40,
+    flex: 1,
     height: 40,
   },
   disabledDate: { opacity: 0.35 },

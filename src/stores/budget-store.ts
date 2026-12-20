@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { calcTotals, calcTax, type TaxScheme } from '@/lib/budget-math';
-import { budgetApi } from '@/lib/budget-api';
+import { budgetApi } from '@/features/budgets/api';
 import { notify } from '@/lib/notify';
 import { UUID_REGEX, generateUuidV4 } from '@/lib/uuid';
 
@@ -52,6 +52,8 @@ export interface BudgetChapter {
 
 export interface Budget {
   id: string;
+  code?: string;
+  proposal_code?: string;
   lead_id?: string;
   client_name: string;
   title: string;

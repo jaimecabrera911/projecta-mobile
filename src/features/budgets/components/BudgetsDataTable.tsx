@@ -82,6 +82,9 @@ export function BudgetsDataTable({
         <View style={[styles.tableBox, { minWidth: tableMinWidth }]}>
           {/* Cabecera */}
           <View style={styles.headerRow}>
+            <View style={[styles.cell, styles.colCode]}>
+              <Text style={styles.headerCellText}>Consecutivo</Text>
+            </View>
             <View style={[styles.cell, styles.colTitle]}>
               <Text style={styles.headerCellText}>Presupuesto / Cliente</Text>
             </View>
@@ -176,6 +179,20 @@ export function BudgetsDataTable({
                 style={[styles.dataRow, isAlt && styles.dataRowAlt]}
                 testID={`budget-row-${budget.id}`}
               >
+                {/* Consecutivo */}
+                <View style={[styles.cell, styles.colCode]}>
+                  <View style={styles.codePill}>
+                    <Text style={styles.codePillText} numberOfLines={1}>
+                      {budget.code || '—'}
+                    </Text>
+                  </View>
+                  {budget.proposal_code ? (
+                    <Text style={styles.proposalCodeText} numberOfLines={1}>
+                      {budget.proposal_code}
+                    </Text>
+                  ) : null}
+                </View>
+
                 {/* Título + Cliente */}
                 <TouchableOpacity
                   activeOpacity={0.75}
@@ -364,9 +381,35 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.xs + 2,
     justifyContent: 'center',
   },
+  colCode: {
+    flex: 0.9,
+    minWidth: 112,
+  },
   colTitle: {
-    flex: 2.4,
-    minWidth: 230,
+    flex: 2.2,
+    minWidth: 210,
+  },
+  codePill: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 3,
+    borderRadius: Radii.sm,
+    backgroundColor: Colors.background,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  codePillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.secondary,
+    fontVariant: ['tabular-nums'],
+  },
+  proposalCodeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: Colors.primaryHover,
+    marginTop: 2,
+    fontVariant: ['tabular-nums'],
   },
   colScope: {
     flex: 1.3,

@@ -16,6 +16,7 @@ export interface UploadedDesignPhoto {
 export interface SaveDesignProjectPayload {
   id?: string;
   leadId: string;
+  projectId?: string;
   projectName: string;
   clientName: string;
   clientPhone: string;
@@ -25,9 +26,10 @@ export interface SaveDesignProjectPayload {
 }
 
 export const designApi = {
-  listDesigns(params: { dealId?: string; search?: string } = {}) {
+  listDesigns(params: { dealId?: string; projectId?: string; search?: string } = {}) {
     const searchParams = new URLSearchParams();
     if (params.dealId) searchParams.append('dealId', params.dealId);
+    if (params.projectId) searchParams.append('projectId', params.projectId);
     if (params.search?.trim()) searchParams.append('search', params.search.trim());
     const qs = searchParams.toString();
     return apiRequest<{ data: DesignProject[] }>(`/designs${qs ? `?${qs}` : ''}`, {

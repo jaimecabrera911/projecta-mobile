@@ -96,6 +96,8 @@ export default function RootLayout() {
                     headerShown: false,
                   }}
                 />
+                <Stack.Screen name="projects/index" options={{ headerShown: false }} />
+                <Stack.Screen name="projects/[id]" options={{ headerShown: false }} />
                 <Stack.Screen name="designs/index" options={{ headerShown: false }} />
                 <Stack.Screen name="designs/catalog" options={{ headerShown: false }} />
                 <Stack.Screen name="designs/[id]/index" options={{ headerShown: false }} />

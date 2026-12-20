@@ -18,8 +18,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/theme/tokens';
 import { useDesignStore, type DesignProject } from '@/stores/design-store';
 import { useLeadStore } from '@/stores/lead-store';
+import { useProjectStore } from '@/stores/project-store';
 import { useAuthStore } from '@/stores/auth-store';
+import { projectSpacesToDesignSeeds } from '@/features/designs/utils/project-spaces';
 import { CreateDesignProjectModal } from '@/features/designs/components/CreateDesignProjectModal';
+import { DesignsDataTable } from '@/features/designs/components/DesignsDataTable';
 import { EditDesignProjectModal } from '@/features/designs/components/EditDesignProjectModal';
 import { DeleteDesignConfirmModal } from '@/features/designs/components/DeleteDesignConfirmModal';
 import { Toast } from '@/components/ui/Toast';
@@ -28,6 +31,7 @@ export default function TabDesignsScreen() {
   const router = useRouter();
   const { projects, fetchDesigns, createProject, updateProject, deleteProject } = useDesignStore();
   const { leads } = useLeadStore();
+  const obraProjects = useProjectStore((s) => s.projects);
   const canViewDeals = useAuthStore((s) => s.hasPermission('designs.view'));
   const canManageDesigns = useAuthStore((s) => s.hasPermission('designs.manage'));
 
@@ -41,6 +45,8 @@ export default function TabDesignsScreen() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilter, setSelectedFilter] = useState<'all' | 'approved' | 'in_review' | 'draft'>('all');
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
 
   // Modal para nuevo proyecto de diseño
   const [createModalVisible, setCreateModalVisible] = useState(false);
@@ -69,6 +75,10 @@ export default function TabDesignsScreen() {
     return matchesFilter && matchesSearch;
   });
 
+  const totalPages = Math.max(1, Math.ceil(filteredProjects.length / limit));
+  const safePage = Math.min(page, totalPages);
+  const paginatedDesigns = filteredProjects.slice((safePage - 1) * limit, safePage * limit);
+
   const handleCreateProject = (data: {
     leadId?: string;
     projectName: string;
@@ -76,8 +86,17 @@ export default function TabDesignsScreen() {
     clientPhone: string;
     clientAddress: string;
   }) => {
+    const linkedProject = data.leadId
+      ? obraProjects.find((p) => p.lead_id === data.leadId)
+      : undefined;
     const created = createProject({
       leadId: data.leadId || `lead_gen_${Date.now()}`,
+      ...(linkedProject
+        ? {
+            projectId: linkedProject.id,
+            initialSpaces: projectSpacesToDesignSeeds(linkedProject.initial_spaces),
+          }
+        : {}),
       projectName: data.projectName,
       clientName: data.clientName,
       clientPhone: data.clientPhone || 'Sin registrar',
@@ -240,137 +259,22 @@ export default function TabDesignsScreen() {
             </Text>
           </View>
         ) : (
-          filteredProjects.map((project) => {
-            const activeVer =
-              project.versions.find((v) => v.id === project.activeVersionId) ||
-              project.versions[0];
-            const spacesCount = activeVer ? activeVer.spaces.length : 0;
-            const totalModules = activeVer
-              ? activeVer.spaces.reduce((acc, sp) => acc + sp.modules.length, 0)
-              : 0;
-            const isApproved = activeVer?.status === 'approved';
-
-            return (
-              <View
-                key={project.id}
-                style={styles.cardContainer}
-              >
-                {/* Cuerpo clickeable de la tarjeta */}
-                <TouchableOpacity
-                  activeOpacity={0.88}
-                  onPress={() => router.push(`/designs/${project.id}` as any)}
-                  style={styles.cardClickableArea}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Abrir diseño ${project.projectName}`}
-                >
-                  {/* Cabecera de la tarjeta */}
-                  <View style={styles.cardHeader}>
-                    <View style={styles.cardHeaderLeft}>
-                      <Text style={styles.projectTitle} numberOfLines={2}>
-                        {project.projectName}
-                      </Text>
-                      <View style={styles.clientRow}>
-                        <Ionicons name="person-outline" size={13} color="#64748B" />
-                        <Text style={styles.clientName}>{project.clientName}</Text>
-                        <Text style={styles.bulletSeparator}>·</Text>
-                        <View style={styles.versionBadge}>
-                          <Text style={styles.versionBadgeText}>
-                            v{activeVer?.versionNumber.toFixed(1) || '1.0'}
-                          </Text>
-                        </View>
-                      </View>
-                    </View>
-
-                    <View
-                      style={[
-                        styles.statusPill,
-                        isApproved ? styles.statusApproved : styles.statusDraft,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.statusPillText,
-                          isApproved ? styles.statusApprovedText : styles.statusDraftText,
-                        ]}
-                      >
-                        {isApproved ? 'APROBADO' : 'EN CURSO'}
-                      </Text>
-                    </View>
-                  </View>
-
-                  {/* Dirección */}
-                  <View style={styles.addressRow}>
-                    <Ionicons name="location-outline" size={13} color="#94A3B8" />
-                    <Text style={styles.addressText} numberOfLines={1}>
-                      {project.clientAddress}
-                    </Text>
-                  </View>
-
-                  {/* Métricas */}
-                  <View style={styles.metricsBox}>
-                    <View style={styles.metricItem}>
-                      <Ionicons name="cube-outline" size={15} color={Colors.primary} />
-                      <Text style={styles.metricValue}>
-                        {spacesCount} {spacesCount === 1 ? 'Espacio' : 'Espacios'}
-                      </Text>
-                    </View>
-                    <View style={styles.metricSeparator} />
-                    <View style={styles.metricItem}>
-                      <Ionicons name="grid-outline" size={15} color="#047857" />
-                      <Text style={styles.metricValue}>
-                        {totalModules} {totalModules === 1 ? 'Módulo' : 'Módulos'}
-                      </Text>
-                    </View>
-                    <View style={styles.metricSeparator} />
-                    <View style={styles.metricItem}>
-                      <Ionicons name="document-text-outline" size={15} color="#1D4ED8" />
-                      <Text style={styles.metricValue}>
-                        v{activeVer?.versionNumber.toFixed(1) || '1.0'}
-                      </Text>
-                    </View>
-                  </View>
-                </TouchableOpacity>
-
-                {/* Footer con Acciones (Operate Mode: botones táctiles >= 48dp) */}
-                <View style={styles.cardFooter}>
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    onPress={() => router.push(`/designs/${project.id}` as any)}
-                    style={styles.cardFooterLeft}
-                    accessibilityRole="button"
-                    accessibilityLabel="Toca para abrir diseño"
-                  >
-                    <Text style={styles.touchHint}>Toca para abrir diseño</Text>
-                    <Ionicons name="chevron-forward" size={14} color={Colors.primary} />
-                  </TouchableOpacity>
-
-                  {canManageDesigns && (
-                  <View style={styles.cardActionsRow}>
-                    <TouchableOpacity
-                      onPress={() => handleOpenEdit(project)}
-                      style={styles.cardActionIconBtn}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Editar proyecto ${project.projectName}`}
-                    >
-                      <Ionicons name="pencil-outline" size={16} color="#475569" />
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      onPress={() => handleOpenDelete(project)}
-                      style={[styles.cardActionIconBtn, styles.cardActionDeleteBtn]}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Eliminar proyecto ${project.projectName}`}
-                    >
-                      <Ionicons name="trash-outline" size={16} color="#EF4444" />
-                    </TouchableOpacity>
-                  </View>
-                  )}
-                </View>
-              </View>
-            );
-          })
+          <DesignsDataTable
+            designs={paginatedDesigns}
+            canManage={canManageDesigns}
+            page={safePage}
+            limit={limit}
+            total={filteredProjects.length}
+            totalPages={totalPages}
+            onOpenDesign={(design) => router.push(`/designs/${design.id}` as any)}
+            onEditDesign={handleOpenEdit}
+            onDeleteDesign={handleOpenDelete}
+            onPageChange={setPage}
+            onLimitChange={(nextLimit) => {
+              setLimit(nextLimit);
+              setPage(1);
+            }}
+          />
         )}
       </ScrollView>
 

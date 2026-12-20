@@ -119,6 +119,7 @@ export interface DealClientSummary {
 
 export interface CrmDeal {
   id: string;
+  code?: string;
   clientId: string;
   client: DealClientSummary;
   branchId: string;

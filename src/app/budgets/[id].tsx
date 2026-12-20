@@ -487,7 +487,9 @@ export default function BudgetEditorScreen() {
           <Text style={styles.headerSubtitle} numberOfLines={1}>
             {isTemplate
               ? `Plantilla Base · ${templateItem?.project_type}`
-              : `${budget.client_name} · v${budget.version}.0`}
+              : [budget.code, budget.proposal_code, budget.client_name, `v${budget.version}.0`]
+                  .filter(Boolean)
+                  .join(' · ')}
           </Text>
         </View>
 

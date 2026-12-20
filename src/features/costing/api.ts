@@ -12,12 +12,21 @@ import type {
 
 interface ProjectApiDto {
   id: string;
+  clientId?: string | null;
   dealId?: string | null;
   budgetId?: string | null;
   code: string;
   name: string;
   address?: string;
   clientName?: string;
+  clientPhone?: string;
+  department?: string;
+  city?: string;
+  projectType?: string;
+  assignedUserId?: string | null;
+  estimatedEndDate?: string | null;
+  notes?: string;
+  initialSpaces?: string[];
   status: string;
   currency: string;
   initialBudget: number;
@@ -94,11 +103,21 @@ function mapProject(dto: ProjectApiDto): Project {
     dto.status === 'completed' || dto.status === 'paused' ? dto.status : 'active';
   return {
     id: dto.id,
+    ...(dto.code ? { code: dto.code } : {}),
+    ...(dto.clientId ? { client_id: dto.clientId } : {}),
     ...(dto.dealId ? { lead_id: dto.dealId } : {}),
     budget_id: dto.budgetId ?? '',
     name: dto.name,
     address: dto.address || 'Dirección por confirmar',
     client_name: dto.clientName || 'Cliente por confirmar',
+    client_phone: dto.clientPhone || '',
+    department: dto.department || '',
+    city: dto.city || '',
+    project_type: dto.projectType || '',
+    assigned_user_id: dto.assignedUserId ?? null,
+    estimated_end_date: dto.estimatedEndDate ?? null,
+    notes: dto.notes || '',
+    initial_spaces: Array.isArray(dto.initialSpaces) ? dto.initialSpaces : [],
     status,
     total_contract_value: dto.initialBudget || 0,
     budget_direct_cost: dto.initialBudget || 0,
@@ -166,8 +185,18 @@ export const costingApi = {
 
   async createProject(input: {
     name: string;
+    clientId?: string;
     address?: string;
     clientName?: string;
+    clientPhone?: string;
+    department?: string;
+    city?: string;
+    projectType?: string;
+    assignedUserId?: string;
+    estimatedEndDate?: string;
+    notes?: string;
+    initialSpaces?: string[];
+    dealId?: string;
     budgetId?: string;
     initialBudget?: number;
   }): Promise<Project> {
@@ -177,6 +206,39 @@ export const costingApi = {
       body: input,
     });
     return mapProject(dto);
+  },
+
+  async updateProject(
+    projectId: string,
+    input: {
+      clientId?: string | null;
+      name?: string;
+      address?: string;
+      clientName?: string;
+      clientPhone?: string;
+      department?: string;
+      city?: string;
+      projectType?: string;
+      assignedUserId?: string | null;
+      status?: Project['status'];
+      initialBudget?: number;
+      estimatedEndDate?: string | null;
+      notes?: string;
+    }
+  ): Promise<Project> {
+    const dto = await apiRequest<ProjectApiDto>(`/crm/projects/${projectId}`, {
+      method: 'PATCH',
+      requiresAuth: true,
+      body: input,
+    });
+    return mapProject(dto);
+  },
+
+  async deleteProject(projectId: string): Promise<void> {
+    await apiRequest<void>(`/crm/projects/${projectId}`, {
+      method: 'DELETE',
+      requiresAuth: true,
+    });
   },
 
   async getProjectCosting(projectId: string): Promise<ProjectCostingDto> {

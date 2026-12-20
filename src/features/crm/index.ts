@@ -5,6 +5,7 @@ export * from './hooks/use-crm-screen';
 export * from './hooks/use-crm-assignees';
 export * from './hooks/use-kanban-native-drag';
 export * from './components/AssigneePickerModal';
+export * from './components/CreateProjectFromLeadModal';
 export * from './components/EditLeadModal';
 export * from './components/KanbanCard';
 export * from './components/KanbanDragGhost';

@@ -32,6 +32,7 @@ function getInitials(fullName: string): string {
 export interface LeadsDataTableProps {
   leads: Lead[];
   designLeadIds?: Set<string>;
+  projectLeadIds?: Set<string>;
   page: number;
   limit: number;
   total: number;
@@ -45,6 +46,7 @@ export interface LeadsDataTableProps {
   ) => void;
   onVisit: (leadId: string) => void;
   onOpenDesign?: (lead: Lead) => void;
+  onOpenProject?: (lead: Lead) => void;
   onEdit: (lead: Lead) => void;
   onChangeStage: (lead: Lead) => void;
   onDelete: (lead: Lead) => void;
@@ -56,6 +58,7 @@ export interface LeadsDataTableProps {
 export function LeadsDataTable({
   leads,
   designLeadIds,
+  projectLeadIds,
   page,
   limit,
   total,
@@ -64,6 +67,7 @@ export function LeadsDataTable({
   onWhatsApp,
   onVisit,
   onOpenDesign,
+  onOpenProject,
   onEdit,
   onChangeStage,
   onDelete,
@@ -140,7 +144,7 @@ export function LeadsDataTable({
                   </View>
                   <View style={styles.leadInfo}>
                     <Text style={styles.leadName} numberOfLines={1}>
-                      {lead.name}
+                      {lead.code ? `${lead.code} · ${lead.name}` : lead.name}
                     </Text>
                     <Text style={styles.leadAddress} numberOfLines={1}>
                       {lead.address}
@@ -227,6 +231,24 @@ export function LeadsDataTable({
                         badgeCount: photosCount,
                         onPress: () => onVisit(lead.id),
                       },
+                      ...(onOpenProject
+                        ? [
+                            {
+                              key: 'project',
+                              label: projectLeadIds?.has(lead.id)
+                                ? 'Ver Proyecto / Diseños'
+                                : 'Crear Proyecto',
+                              icon: (projectLeadIds?.has(lead.id)
+                                ? 'folder-open-outline'
+                                : 'add-circle-outline') as
+                                | 'folder-open-outline'
+                                | 'add-circle-outline',
+                              iosIcon: 'folder' as const,
+                              tone: 'primary' as const,
+                              onPress: () => onOpenProject(lead),
+                            },
+                          ]
+                        : []),
                       ...(onOpenDesign
                         ? [
                             {
