@@ -11,6 +11,7 @@ const navigationItems = [
   { name: 'clients', label: 'Clientes', icon: 'person-outline', activeIcon: 'person', href: '/clients' },
   { name: 'designs', label: 'Diseño', icon: 'shapes-outline', activeIcon: 'shapes', href: '/(tabs)/designs' },
   { name: 'budgets', label: 'Presupuestos', icon: 'calculator-outline', activeIcon: 'calculator', href: '/(tabs)/budgets' },
+  { name: 'payments', label: 'Cobros', icon: 'cash-outline', activeIcon: 'cash', href: '/payments' },
   { name: 'schedule', label: 'Cronograma', icon: 'calendar-outline', activeIcon: 'calendar', href: '/(tabs)/schedule' },
   { name: 'daily-logs', label: 'Bitácora', icon: 'camera-outline', activeIcon: 'camera', href: '/(tabs)/daily-logs' },
   { name: 'timeclock', label: 'Horas', icon: 'time-outline', activeIcon: 'time', href: '/(tabs)/timeclock' },
@@ -36,6 +37,7 @@ function NavigationItems({ onSelect, collapsed = false }: { onSelect?: () => voi
   const canViewDeals = hasPermission('crm.deals.view') || hasPermission('crm.activities.view');
   const canViewDesigns = hasPermission('designs.view');
   const canViewBudgets = hasPermission('budgets.view');
+  const canViewPayments = hasPermission('payments.view');
   const canViewProjects = hasPermission('projects.view');
   const canViewSchedule = canViewProjects && hasPermission('schedule.view');
   const canViewDailyLogs = canViewProjects && hasPermission('dailylogs.view');
@@ -48,6 +50,7 @@ function NavigationItems({ onSelect, collapsed = false }: { onSelect?: () => voi
     if (item.name === 'clients') return canViewClients;
     if (item.name === 'designs') return canViewDesigns;
     if (item.name === 'budgets') return canViewBudgets;
+    if (item.name === 'payments') return canViewPayments;
     if (item.name === 'schedule') return canViewSchedule;
     if (item.name === 'daily-logs') return canViewDailyLogs;
     if (item.name === 'timeclock') return hasPermission('timeclock.clock') || hasPermission('timeclock.approve');

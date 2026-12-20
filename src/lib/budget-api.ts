@@ -5,6 +5,7 @@ import type {
   Budget,
   BudgetChapter,
   BudgetItem,
+  BudgetPaymentAgreement,
   BudgetSignature,
   BudgetStatus,
 } from '@/stores/budget-store';
@@ -54,6 +55,8 @@ interface BudgetApiDto {
   sellerCommissionPercentage: number;
   sellerName?: string;
   chapters: (BudgetChapterApiDto | BudgetChapter)[];
+  paymentAgreements?: BudgetPaymentAgreement[];
+  payment_agreements?: BudgetPaymentAgreement[];
   signature?: BudgetSignature;
   createdAt: string;
   updatedAt: string;
@@ -119,6 +122,7 @@ interface SaveBudgetApiPayload {
       marginPercentage: number;
     }[];
   }[];
+  paymentAgreements?: BudgetPaymentAgreement[];
   signature?: BudgetSignature;
 }
 
@@ -138,6 +142,9 @@ function fromDto(dto: BudgetApiDto): Budget {
     seller_commission_percentage: dto.sellerCommissionPercentage,
     seller_name: dto.sellerName,
     chapters: (dto.chapters || []).map(fromChapterDto),
+    ...(dto.paymentAgreements ?? dto.payment_agreements
+      ? { payment_agreements: dto.paymentAgreements ?? dto.payment_agreements }
+      : {}),
     created_at: dto.createdAt,
     updated_at: dto.updatedAt,
     signature: dto.signature,
@@ -176,6 +183,7 @@ function toPayload(budget: Budget, includeId: boolean): SaveBudgetApiPayload {
         marginPercentage: item.margin_percentage,
       })),
     })),
+    ...(budget.payment_agreements ? { paymentAgreements: budget.payment_agreements } : {}),
     ...(budget.signature ? { signature: budget.signature } : {}),
   };
 }

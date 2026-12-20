@@ -9,6 +9,9 @@ import { BudgetFinancialSummary } from '@/features/budgets/components/BudgetFina
 import { BudgetFiscalSchemeCard } from '@/features/budgets/components/BudgetFiscalSchemeCard';
 import { EditPartidaModal } from '@/features/budgets/components/EditPartidaModal';
 import { GlobalMarginModal } from '@/features/budgets/components/GlobalMarginModal';
+import { PaymentAgreementsCard } from '@/features/budgets/components/PaymentAgreementsCard';
+import { PaymentAgreementsModal } from '@/features/budgets/components/PaymentAgreementsModal';
+import { resolvePaymentAgreements, getAgreementBaseDate } from '@/lib/payment-agreements';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -104,6 +107,18 @@ export default function BudgetEditorScreen() {
     };
   }, [budgetItem, templateItem]);
 
+  const paymentAgreements = useMemo(
+    () => resolvePaymentAgreements(budgetItem?.payment_agreements),
+    [budgetItem?.payment_agreements]
+  );
+
+  const agreementBaseDate = useMemo(
+    () => getAgreementBaseDate(budgetItem?.signature?.signed_at),
+    [budgetItem?.signature?.signed_at]
+  );
+
+  const isBudgetSigned = Boolean(budgetItem?.signature);
+
   // Estados de Partidas
   const [modalAddItemVisible, setModalAddItemVisible] = useState(false);
   const [targetChapterId, setTargetChapterId] = useState(budget?.chapters[0]?.id || 'ch_01');
@@ -123,6 +138,7 @@ export default function BudgetEditorScreen() {
 
   // Estados para Margen Global y Edición de Partida
   const [globalMarginModalVisible, setGlobalMarginModalVisible] = useState(false);
+  const [paymentAgreementsModalVisible, setPaymentAgreementsModalVisible] = useState(false);
   const [editingItemData, setEditingItemData] = useState<{
     item: BudgetItem;
     chapterId: string;
@@ -415,6 +431,18 @@ export default function BudgetEditorScreen() {
         canViewFinancials={canViewMargins}
       />
 
+      {!isTemplate && (
+        <View style={{ marginBottom: Spacing.md }}>
+          <PaymentAgreementsCard
+            agreements={paymentAgreements}
+            grandTotal={taxCalculations.grandTotal}
+            baseDate={agreementBaseDate}
+            canEdit={canEditContent}
+            onEdit={() => setPaymentAgreementsModalVisible(true)}
+          />
+        </View>
+      )}
+
       {!isTemplate && budgetItem && (
         <TouchableOpacity
           onPress={() => pdf.run(() => downloadProposalPdf(budgetItem.id, budgetItem.title))}
@@ -602,6 +630,24 @@ export default function BudgetEditorScreen() {
         onApplyMargin={handleApplyGlobalMargin}
         testID="budget-global-margin-modal"
       />
+
+      {/* Modal para Editar Acuerdos de Pago del Presupuesto */}
+      {!isTemplate && (
+        <PaymentAgreementsModal
+          visible={paymentAgreementsModalVisible}
+          agreements={paymentAgreements}
+          grandTotal={taxCalculations.grandTotal}
+          baseDate={agreementBaseDate}
+          isSigned={isBudgetSigned}
+          onClose={() => setPaymentAgreementsModalVisible(false)}
+          onSave={(agreements) => {
+            updateBudget(budget.id, { payment_agreements: agreements });
+            setPaymentAgreementsModalVisible(false);
+            showToast('Acuerdos de pago actualizados', 'success');
+          }}
+          testID="budget-payment-agreements-modal"
+        />
+      )}
 
       {/* Modal para Editar Ítem Específico y su Margen de Utilidad */}
       <EditPartidaModal

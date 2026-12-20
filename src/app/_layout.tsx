@@ -103,6 +103,8 @@ export default function RootLayout() {
                 <Stack.Screen name="designs/[id]/space/[spaceId]" options={{ headerShown: false }} />
                 <Stack.Screen name="clients/index" options={{ headerShown: false }} />
                 <Stack.Screen name="clients/[id]" options={{ headerShown: false }} />
+                <Stack.Screen name="payments/index" options={{ headerShown: false }} />
+                <Stack.Screen name="payments/[projectId]" options={{ headerShown: false }} />
               </Stack.Protected>
 
               {/* Portal público del cliente sin contraseña (RN-007) */}

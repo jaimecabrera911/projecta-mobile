@@ -19,6 +19,17 @@ export interface BudgetSignature {
   terms_accepted: boolean;
 }
 
+export type PaymentAgreementDueMode = 'none' | 'signing' | 'date' | 'calendar_days';
+
+export interface BudgetPaymentAgreement {
+  id: string;
+  description: string;
+  percentage: number;
+  due_mode?: PaymentAgreementDueMode;
+  due_date?: string;
+  calendar_days?: number;
+}
+
 export interface BudgetItem {
   id: string;
   chapter_id: string;
@@ -54,6 +65,7 @@ export interface Budget {
   seller_commission_percentage: number;
   seller_name?: string;
   chapters: BudgetChapter[];
+  payment_agreements?: BudgetPaymentAgreement[];
   created_at: string;
   updated_at?: string;
   signature?: BudgetSignature;

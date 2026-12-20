@@ -23,11 +23,15 @@ import { useCostingStore } from '@/stores/costing-store';
 import { useAuthStore } from '@/stores/auth-store';
 import { formatMoney } from '@/lib/budget-math';
 import { Toast } from '@/components/ui/Toast';
-import { downloadAccountStatementPdf } from '@/features/documents/api';
+import {
+  createPayment,
+  downloadProjectStatementPdf,
+  getProjectPaymentsDetail,
+  type PaymentRecord,
+} from '@/features/payments';
 import { usePdfDownload } from '@/features/documents/use-pdf-download';
 import { safeBack } from '@/lib/navigation';
 import { notify } from '@/lib/notify';
-import { projectPaymentsApi, type ProjectPayment } from '@/lib/project-payments-api';
 import { UUID_REGEX } from '@/lib/uuid';
 
 export default function ClientPortalScreen() {
@@ -40,15 +44,19 @@ export default function ClientPortalScreen() {
   const project = projects.find((p) => p.id === id) || projects[0];
 
   const [activeTab, setActiveTab] = useState<'finances' | 'documents' | 'progress'>('finances');
-  const [payments, setPayments] = useState<ProjectPayment[]>([]);
+  const [payments, setPayments] = useState<PaymentRecord[]>([]);
+  const [contractTotal, setContractTotal] = useState<number | null>(null);
   const [savingPayment, setSavingPayment] = useState(false);
   const projectId = project?.id;
   useEffect(() => {
     if (!projectId || !UUID_REGEX.test(projectId)) return;
     let alive = true;
-    projectPaymentsApi
-      .list(projectId)
-      .then((items) => alive && setPayments(items))
+    getProjectPaymentsDetail(projectId)
+      .then((detail) => {
+        if (!alive) return;
+        setPayments(detail.payments);
+        setContractTotal(detail.contractTotal);
+      })
       .catch((e) => alive && notify(e instanceof Error ? e.message : 'No se pudieron cargar los abonos', 'danger'));
     return () => {
       alive = false;
@@ -68,8 +76,10 @@ export default function ClientPortalScreen() {
     );
   }
 
-  const totalPaid = payments.reduce((acc, p) => acc + p.amount, 0);
-  const pendingBalance = Math.max(0, project.total_contract_value - totalPaid);
+  const activePayments = payments.filter((p) => !p.voidedAt);
+  const totalPaid = activePayments.reduce((acc, p) => acc + p.amount, 0);
+  const effectiveContractTotal = contractTotal ?? project.total_contract_value;
+  const pendingBalance = Math.max(0, effectiveContractTotal - totalPaid);
 
   // Filtrar solo bitácoras públicas para cliente (RN-007 / HU-18)
   const clientVisibleLogs = logs.filter((l) => l.visible_to_client);
@@ -86,7 +96,7 @@ export default function ClientPortalScreen() {
     if (savingPayment) return;
     setSavingPayment(true);
     try {
-      const created = await projectPaymentsApi.add(project.id, { amount: clean, method: newPayMethod });
+      const created = await createPayment(project.id, { amount: clean, method: newPayMethod });
       setPayments((prev) => [...prev, created]);
       setNewPayAmount('');
       setModalPaymentVisible(false);
@@ -99,16 +109,7 @@ export default function ClientPortalScreen() {
   };
 
   const handleExportPdf = () =>
-    pdf.run(() =>
-      downloadAccountStatementPdf({
-        projectName: project.name,
-        projectCode: '',
-        address: project.address ?? '',
-        clientName: project.client_name,
-        contractValue: project.total_contract_value,
-        payments: payments.map((p) => ({ date: p.date, method: p.method, amount: p.amount })),
-      }),
-    );
+    pdf.run(() => downloadProjectStatementPdf(project.id, project.name));
 
   return (
     <View style={styles.container}>
@@ -209,7 +210,7 @@ export default function ClientPortalScreen() {
               <View style={styles.balanceSplitRow}>
                 <View style={styles.balanceSplitItem}>
                   <Text style={styles.splitLabel}>TOTAL CONTRATADO</Text>
-                  <Text style={styles.splitVal}>{formatMoney(project.total_contract_value)}</Text>
+                  <Text style={styles.splitVal}>{formatMoney(effectiveContractTotal)}</Text>
                 </View>
                 <View style={styles.balanceSplitItem}>
                   <Text style={styles.splitLabel}>ABONADO A LA FECHA</Text>
@@ -239,12 +240,18 @@ export default function ClientPortalScreen() {
             </View>
 
             <Text style={styles.sectionHeaderTitle}>Histórico de Pagos y Anticipos</Text>
-            {payments.map((p) => (
+            {activePayments.map((p) => (
               <Card key={p.id} style={styles.paymentCard}>
                 <View style={styles.paymentRow}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.paymentMethod}>{p.method}</Text>
-                    <Text style={styles.paymentDate}>{p.date}</Text>
+                    <Text style={styles.paymentMethod}>
+                      {p.method}
+                      {p.bankName ? ` · ${p.bankName}` : ''}
+                    </Text>
+                    <Text style={styles.paymentDate}>
+                      {p.date}
+                      {p.reference ? ` · ${p.reference}` : ''}
+                    </Text>
                   </View>
                   <Text style={styles.paymentAmount}>{formatMoney(p.amount)}</Text>
                 </View>

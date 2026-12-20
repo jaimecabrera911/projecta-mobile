@@ -24,6 +24,12 @@ import { useAuthStore } from '@/stores/auth-store';
 import { useLeadStore } from '@/stores/lead-store';
 import { useCrmStore } from '@/stores/crm-store';
 import { formatMoney, calcTotals, calcTax } from '@/lib/budget-math';
+import {
+  describeAgreementSchedule,
+  getAgreementBaseDate,
+  paymentAgreementAmount,
+  resolvePaymentAgreements,
+} from '@/lib/payment-agreements';
 import { Toast } from '@/components/ui/Toast';
 import { downloadProposalPdf } from '@/features/documents/api';
 import { usePdfDownload } from '@/features/documents/use-pdf-download';
@@ -79,6 +85,8 @@ export default function ProposalViewScreen() {
   });
 
   const isAlreadySigned = budget.status === 'approved' && budget.signature;
+  const paymentAgreements = resolvePaymentAgreements(budget.payment_agreements);
+  const agreementBaseDate = getAgreementBaseDate(budget.signature?.signed_at);
 
   // Vendedor: el responsable actual del prospecto; si no se puede resolver, el registrado en el presupuesto.
   const leadAssigneeId = budget.lead_id
@@ -266,18 +274,24 @@ export default function ProposalViewScreen() {
         {/* Condiciones de Pago */}
         <Card style={styles.termsCard}>
           <Text style={styles.termsTitle}>Condiciones de Pago y Ejecución</Text>
-          <View style={styles.termStep}>
-            <Text style={styles.termStepNum}>1.</Text>
-            <Text style={styles.termStepText}>Anticipo del 40% al firmar para compra y acopio de materiales.</Text>
-          </View>
-          <View style={styles.termStep}>
-            <Text style={styles.termStepNum}>2.</Text>
-            <Text style={styles.termStepText}>40% contra avance al terminar mampostería y cielos rasos.</Text>
-          </View>
-          <View style={styles.termStep}>
-            <Text style={styles.termStepNum}>3.</Text>
-            <Text style={styles.termStepText}>20% final a la entrega a satisfacción y firma de acta de entrega.</Text>
-          </View>
+          {paymentAgreements.map((agreement, index) => {
+            const schedule = describeAgreementSchedule(agreement, agreementBaseDate);
+            return (
+              <View key={agreement.id} style={styles.termStep}>
+                <Text style={styles.termStepNum}>{index + 1}.</Text>
+                <View style={styles.termStepBody}>
+                  <Text style={styles.termStepText}>{agreement.description}</Text>
+                  <Text style={styles.termStepMeta}>
+                    {agreement.percentage}% ·{' '}
+                    {formatMoney(paymentAgreementAmount(agreement.percentage, taxCalculations.grandTotal))}
+                  </Text>
+                  {schedule ? (
+                    <Text style={styles.termStepSchedule}>{schedule}</Text>
+                  ) : null}
+                </View>
+              </View>
+            );
+          })}
         </Card>
 
         {/* ================= SECCIÓN DE FIRMA ELECTRÓNICA ================= */}
@@ -541,11 +555,24 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: Colors.primary,
   },
+  termStepBody: {
+    flex: 1,
+    gap: 2,
+  },
   termStepText: {
     ...Typography.body,
     fontSize: 13,
     color: Colors.textSecondary,
-    flex: 1,
+  },
+  termStepMeta: {
+    ...Typography.caption,
+    fontWeight: '700',
+    color: Colors.textMuted,
+  },
+  termStepSchedule: {
+    ...Typography.caption,
+    fontSize: 11,
+    color: Colors.infoHover,
   },
   signatureBox: {
     padding: Spacing.lg,
