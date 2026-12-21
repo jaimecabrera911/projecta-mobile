@@ -11,7 +11,13 @@ import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography } from '@/theme/tokens';
-import { formatMoney } from '@/lib/budget-math';
+import {
+  calcSchemeLine,
+  effectiveMarkupPercentage,
+  formatMoney,
+  round2,
+  type BudgetPricingConfig,
+} from '@/lib/budget-math';
 import type { Budget, BudgetItem } from '@/stores/budget-store';
 import type { CatalogItem } from '@/stores/catalog-store';
 
@@ -20,6 +26,7 @@ export interface BudgetChaptersAccordionProps {
   expandedChapterIds: string[];
   canEdit: boolean;
   canViewFinancials: boolean;
+  pricing?: BudgetPricingConfig;
   catalogItems: CatalogItem[];
   onToggleChapter: (chapterId: string) => void;
   onRenameChapter: (chapterId: string) => void;
@@ -46,6 +53,7 @@ export function BudgetChaptersAccordion({
   expandedChapterIds,
   canEdit,
   canViewFinancials,
+  pricing,
   catalogItems,
   onToggleChapter,
   onRenameChapter,
@@ -59,6 +67,8 @@ export function BudgetChaptersAccordion({
 }: BudgetChaptersAccordionProps) {
   const { width } = useWindowDimensions();
   const isTableLayout = width >= TABLE_BREAKPOINT;
+  const isAiu = pricing?.taxScheme === 'aiu';
+  const markupLabel = isAiu ? 'A+I+U' : 'Margen';
 
   const catalogById = React.useMemo(
     () => new Map(catalogItems.map((c) => [c.id, c])),
@@ -144,10 +154,12 @@ export function BudgetChaptersAccordion({
         let directCost = 0;
         let subtotal = 0;
         for (const item of chapter.items) {
-          const unitSale = item.unit_cost_internal * (1 + item.margin_percentage / 100);
-          directCost += item.quantity * item.unit_cost_internal;
-          subtotal += item.quantity * unitSale;
+          const line = calcSchemeLine(item, pricing);
+          directCost += line.directSubtotal;
+          subtotal += line.saleSubtotal;
         }
+        directCost = round2(directCost);
+        subtotal = round2(subtotal);
 
         return (
           <View key={chapter.id} style={styles.chapterBox} testID={`chapter-${chapter.id}`}>
@@ -262,7 +274,9 @@ export function BudgetChaptersAccordion({
                         {canViewFinancials && (
                           <>
                             <Text style={[styles.headCell, styles.colCost]}>Costo Unit.</Text>
-                            <Text style={[styles.headCell, styles.colMargin]}>Margen</Text>
+                            <Text style={[styles.headCell, styles.colMargin]}>
+                              {markupLabel}
+                            </Text>
                             <Text style={[styles.headCell, styles.colTotal]}>Total ítem</Text>
                           </>
                         )}
@@ -270,15 +284,28 @@ export function BudgetChaptersAccordion({
                       </View>
 
                       {chapter.items.map((item, itemIdx) => {
-                        const unitSale = item.unit_cost_internal * (1 + item.margin_percentage / 100);
-                        const lineDirect = item.quantity * item.unit_cost_internal;
-                        const lineTotal = item.quantity * unitSale;
+                        const line = calcSchemeLine(item, pricing);
+                        const lineDirect = line.directSubtotal;
+                        const lineTotal = line.saleSubtotal;
+                        const markupPct = effectiveMarkupPercentage(
+                          pricing,
+                          item.margin_percentage
+                        );
                         const catalogItem = item.catalog_item_id
                           ? catalogById.get(item.catalog_item_id)
                           : undefined;
 
                         const specParts: string[] = [];
                         if (item.code) specParts.push(item.code);
+                        if (item.kind) specParts.push(item.kind === 'acabado' ? 'Acabado' : 'Insumo');
+                        if (item.suppliers?.length) {
+                          const names = item.suppliers.map((s) => s.name);
+                          specParts.push(
+                            names.length > 2
+                              ? `${names.slice(0, 2).join(', ')} +${names.length - 2}`
+                              : names.join(', ')
+                          );
+                        }
                         if (catalogItem?.suggested_supplier) {
                           specParts.push(`Marca: ${catalogItem.suggested_supplier}`);
                         }
@@ -326,7 +353,7 @@ export function BudgetChaptersAccordion({
                                 <View style={styles.colMargin}>
                                   <View style={styles.marginPillBadge}>
                                     <Ionicons name="trending-up" size={11} color={Colors.info} />
-                                    <Text style={styles.itemMarginText}>{item.margin_percentage} %</Text>
+                                    <Text style={styles.itemMarginText}>{markupPct} %</Text>
                                   </View>
                                 </View>
 
@@ -356,15 +383,28 @@ export function BudgetChaptersAccordion({
                 /* ---------- Layout de tarjetas (pantallas estrechas) ---------- */
                 <View style={styles.cardsWrap}>
                   {chapter.items.map((item, itemIdx) => {
-                    const unitSale = item.unit_cost_internal * (1 + item.margin_percentage / 100);
-                    const lineDirect = item.quantity * item.unit_cost_internal;
-                    const lineTotal = item.quantity * unitSale;
+                    const line = calcSchemeLine(item, pricing);
+                    const lineDirect = line.directSubtotal;
+                    const lineTotal = line.saleSubtotal;
+                    const markupPct = effectiveMarkupPercentage(
+                      pricing,
+                      item.margin_percentage
+                    );
                     const catalogItem = item.catalog_item_id
                       ? catalogById.get(item.catalog_item_id)
                       : undefined;
 
                     const specParts: string[] = [];
                     if (item.code) specParts.push(item.code);
+                    if (item.kind) specParts.push(item.kind === 'acabado' ? 'Acabado' : 'Insumo');
+                    if (item.suppliers?.length) {
+                      const names = item.suppliers.map((s) => s.name);
+                      specParts.push(
+                        names.length > 2
+                          ? `${names.slice(0, 2).join(', ')} +${names.length - 2}`
+                          : names.join(', ')
+                      );
+                    }
                     if (catalogItem?.suggested_supplier) {
                       specParts.push(`Marca: ${catalogItem.suggested_supplier}`);
                     }
@@ -403,10 +443,10 @@ export function BudgetChaptersAccordion({
                               <Text style={styles.itemStatSub}>Dir: {formatMoney(lineDirect)}</Text>
                             </View>
                             <View style={styles.itemStat}>
-                              <Text style={styles.itemStatLabel}>Margen</Text>
+                              <Text style={styles.itemStatLabel}>{markupLabel}</Text>
                               <View style={styles.marginPillBadge}>
                                 <Ionicons name="trending-up" size={11} color={Colors.info} />
-                                <Text style={styles.itemMarginText}>{item.margin_percentage} %</Text>
+                                <Text style={styles.itemMarginText}>{markupPct} %</Text>
                               </View>
                             </View>
                             <View style={styles.itemStat}>

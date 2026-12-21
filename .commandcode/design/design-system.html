@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ObraFlow Mobile · Design System</title>
+<style>
+  /* Vista previa de documentación. Los valores replican los tokens reales de
+     src/theme/tokens.ts y src/features/catalog/components/hub/hub-theme.ts. */
+  :root {
+    --c-primary: #F97316;
+    --c-primary-hover: #EA580C;
+    --c-primary-light: #FFF7ED;
+    --c-primary-subtle: #FFEDD5;
+    --c-secondary: #0F172A;
+    --c-secondary-light: #1E293B;
+    --c-background: #F8FAFC;
+    --c-surface: #FFFFFF;
+    --c-surface-subtle: #F1F5F9;
+    --c-border: #E2E8F0;
+    --c-border-medium: #CBD5E1;
+    --c-text: #0F172A;
+    --c-text-secondary: #475569;
+    --c-text-muted: #64748B;
+    --c-text-light: #94A3B8;
+    --c-text-inverse: #FFFFFF;
+    --c-info: #2563EB;
+    --c-info-hover: #1D4ED8;
+    --c-info-light: #EFF6FF;
+    --c-success: #10B981;
+    --c-success-dark: #047857;
+    --c-success-light: #ECFDF5;
+    --c-warning: #F59E0B;
+    --c-warning-dark: #B45309;
+    --c-warning-light: #FEF3C7;
+    --c-danger: #EF4444;
+    --c-danger-dark: #DC2626;
+    --c-danger-light: #FEE2E2;
+    --c-accent-purple: #7C3AED;
+    --c-info-sky: #0284C7;
+    --c-backdrop: rgba(15, 23, 42, 0.65);
+    --hub-clay: #C2410C;
+    --hub-clay-tint: #FFEDD5;
+    --hub-clay-text: #9A3412;
+    --hub-ink: #0F172A;
+    --hub-ink-text: #E2E8F0;
+    --hub-insumo-bg: #DBEAFE;
+    --hub-insumo-text: #1E40AF;
+    --hub-stock-bg: #DCFCE7;
+    --hub-stock-text: #166534;
+    --hub-low-bg: #FEF3C7;
+    --hub-low-text: #92400E;
+    --hub-out-bg: #FEE2E2;
+    --hub-out-text: #991B1B;
+    --hub-best: #15803D;
+    --s-xs: 4px;
+    --s-sm: 8px;
+    --s-md: 12px;
+    --s-lg: 16px;
+    --s-xl: 24px;
+    --s-xxl: 32px;
+    --r-xs: 4px;
+    --r-sm: 6px;
+    --r-md: 8px;
+    --r-lg: 10px;
+    --r-xl: 14px;
+    --r-xxl: 20px;
+    --r-full: 9999px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px 16px; background: var(--c-background); color: var(--c-text); font-family: var(--font); font-size: 14px; line-height: 20px; }
+  main { max-width: 1040px; margin: 0 auto; display: grid; gap: 24px; }
+  header h1 { margin: 0 0 4px; font-size: 20px; line-height: 26px; font-weight: 700; letter-spacing: -0.4px; }
+  header p { margin: 0; color: var(--c-text-secondary); font-size: 12px; line-height: 16px; }
+  .meta { font-family: var(--mono); font-size: 12px; color: var(--c-text-secondary); }
+  section { background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--r-xl); padding: 24px; display: grid; gap: 16px; }
+  .section-title { margin: 0; font-size: 16px; line-height: 22px; font-weight: 700; letter-spacing: -0.2px; }
+  .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+  .swatch { border: 1px solid var(--c-border); border-radius: var(--r-md); overflow: hidden; background: var(--c-surface); }
+  .swatch .chip { height: 64px; border-bottom: 1px solid var(--c-border); }
+  .swatch .info { padding: 8px; display: grid; gap: 2px; }
+  .swatch .name { font-family: var(--mono); font-size: 11px; color: var(--c-text); }
+  .swatch .role { font-size: 11px; color: var(--c-text-secondary); }
+  .type-row { display: grid; grid-template-columns: 160px 1fr; gap: 12px; align-items: baseline; border-top: 1px solid var(--c-border); padding-top: 12px; }
+  .type-row:first-child { border-top: 0; padding-top: 0; }
+  .type-label { font-family: var(--mono); font-size: 11px; color: var(--c-text-secondary); }
+  .t-display { font-size: 26px; line-height: 32px; font-weight: 800; letter-spacing: -0.5px; }
+  .t-headline { font-size: 20px; line-height: 26px; font-weight: 700; letter-spacing: -0.4px; }
+  .t-title { font-size: 16px; line-height: 22px; font-weight: 700; letter-spacing: -0.2px; }
+  .t-body { font-size: 14px; line-height: 20px; font-weight: 400; }
+  .t-body-bold { font-size: 14px; line-height: 20px; font-weight: 600; }
+  .t-caption { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--c-text-secondary); }
+  .t-mono { font-size: 13px; line-height: 18px; font-weight: 600; font-family: var(--mono); }
+  .spacing-row { display: flex; align-items: center; gap: 12px; }
+  .spacing-label { width: 120px; font-family: var(--mono); font-size: 11px; color: var(--c-text-secondary); }
+  .spacing-bar { height: 12px; background: var(--hub-clay); border-radius: 2px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .btn { min-height: 48px; padding: 0 16px; border-radius: var(--r-md); font-family: var(--font); font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid transparent; cursor: pointer; }
+  .btn-primary { background: var(--hub-clay); color: var(--c-text-inverse); }
+  .btn-brand { background: var(--c-primary); color: var(--c-text-inverse); }
+  .btn-outline { background: var(--c-surface); color: var(--c-text-secondary); border-color: var(--c-border-medium); }
+  .btn-disabled { background: var(--c-surface-subtle); color: var(--c-text-secondary); border-color: var(--c-border); cursor: default; }
+  .field { min-height: 48px; border: 1.5px solid var(--c-border); border-radius: var(--r-md); background: var(--c-surface); padding: 0 12px; display: flex; align-items: center; color: var(--c-text-muted); font-size: 14px; }
+  .field-focus { border-color: var(--hub-clay); }
+  .tag { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: var(--r-xs); font-size: 11px; font-weight: 700; }
+  .tag-insumo { background: var(--hub-insumo-bg); color: var(--hub-insumo-text); }
+  .tag-acabado { background: var(--hub-clay-tint); color: var(--hub-clay-text); }
+  .tag-stock { background: var(--hub-stock-bg); color: var(--hub-stock-text); }
+  .tag-out { background: var(--hub-out-bg); color: var(--hub-out-text); }
+  .modal-sample { max-width: 420px; border-radius: var(--r-xl); border: 1px solid var(--c-border); background: var(--c-surface); box-shadow: 0 8px 18px rgba(15, 23, 42, 0.15); overflow: hidden; }
+  .modal-head { padding: 16px; border-bottom: 1px solid var(--c-border); display: flex; gap: 12px; align-items: center; }
+  .modal-icon { width: 40px; height: 40px; border-radius: var(--r-md); background: var(--hub-clay-tint); display: flex; align-items: center; justify-content: center; color: var(--hub-clay-text); font-weight: 700; }
+  .modal-body { padding: 16px; display: grid; gap: 12px; background: var(--c-surface-subtle); }
+  .segment { display: flex; gap: 4px; padding: 4px; border-radius: var(--r-md); background: var(--c-surface-subtle); }
+  .segment button { flex: 1; min-height: 48px; border-radius: var(--r-sm); border: 1px solid transparent; background: transparent; color: var(--c-text-secondary); font-weight: 600; font-size: 13px; }
+  .segment button.active { background: var(--hub-clay-tint); border-color: var(--hub-clay); color: var(--hub-clay-text); }
+  .footer-sample { padding: 12px 16px; border-top: 1px solid var(--c-border); display: flex; gap: 12px; align-items: center; justify-content: space-between; background: var(--c-surface); }
+  .radius-demo { width: 72px; height: 48px; background: var(--c-surface-subtle); border: 1px solid var(--c-border); display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 11px; }
+  ul { margin: 0; padding-left: 20px; color: var(--c-text-secondary); display: grid; gap: 4px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>ObraFlow Mobile · Design System</h1>
+    <p>Registro Product · Operate Mode. Tokens reales de <span class="meta">src/theme/tokens.ts</span> y <span class="meta">hub-theme.ts</span>.</p>
+  </header>
+
+  <section>
+    <h2 class="section-title">Color · superficies y texto</h2>
+    <div class="swatches">
+      <div class="swatch"><div class="chip" style="background: var(--c-background)"></div><div class="info"><span class="name">background</span><span class="role">#F8FAFC</span></div></div>
+      <div class="swatch"><div class="chip" style="background: var(--c-surface)"></div><div class="info"><span class="name">surface</span><span class="role">#FFFFFF</span></div></div>
+      <div class="swatch"><div class="chip" style="background: var(--c-surface-subtle)"></div><div class="info"><span class="name">surfaceSubtle</span><span class="role">#F1F5F9</span></div></div>
+      <div class="swatch"><div class="chip" style="background: var(--c-border)"></div><div class="info"><span class="name">border</span><span class="role">#E2E8F0</span></div></div>
+      <div class="swatch"><div class="chip" style="background: var(--c-border-medium)"></div><div class="info"><span class="name">borderMedium</span><span class="role">#CBD5E1</span></div></div>
+      <div class="swatch"><div class="chip" style="background: var(--c-text)"></div><div class="info"><span class="name">text</span><span class="role">#0F172A</span></div></div>
+      <div class="swatch"><div class="chip" style="background: var(--c-text-secondary)"></div><div class="info"><span class="name">textSecondary</span><span class="role">#475569</span></div></div>
+      <div class="swatch"><div class="chip" style="background: var(--c-text-muted)"></div><div class="info"><span class="name">textMuted</span><span class="role">#64748B</span></div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="section-title">Color · marca, estado y catálogo</h2>
+    <div class="swatches">
+      <div class="swatch"><div class="chip" style="background: var(--c-primary)"></div><div class="info"><span class="name">primary</span><span class="role">#F97316</span></div></div>
+      <div class="swatch"><div class="chip" style="background: var(--hub-clay)"></div><div class="info"><span class="name">Hub.clay</span><span class="role">#C2410C · CTA AA 5.18:1</span></div></div>
+      <div class="swatch"><div class="chip" style="background: var(--hub-clay-tint)"></div><div class="info"><span class="name">Hub.clayTint</span><span class="role">#FFEDD5</span></div></div>
+      <div class="swatch"><div class="chip" style="background: var(--hub-insumo-bg)"></div><div class="info"><span class="name">Hub.insumoBg</span><span class="role">#DBEAFE</span></div></div>
+      <div class="swatch"><div class="chip" style="background: var(--hub-clay-text)"></div><div class="info"><span class="name">Hub.clayText</span><span class="role">#9A3412</span></div></div>
+      <div class="swatch"><div class="chip" style="background: var(--hub-insumo-text)"></div><div class="info"><span class="name">Hub.insumoText</span><span class="role">#1E40AF</span></div></div>
+      <div class="swatch"><div class="chip" style="background: var(--c-success)"></div><div class="info"><span class="name">success</span><span class="role">#10B981</span></div></div>
+      <div class="swatch"><div class="chip" style="background: var(--c-warning)"></div><div class="info"><span class="name">warning</span><span class="role">#F59E0B</span></div></div>
+      <div class="swatch"><div class="chip" style="background: var(--c-danger)"></div><div class="info"><span class="name">danger</span><span class="role">#EF4444</span></div></div>
+      <div class="swatch"><div class="chip" style="background: var(--c-info)"></div><div class="info"><span class="name">info</span><span class="role">#2563EB</span></div></div>
+      <div class="swatch"><div class="chip" style="background: var(--hub-out-bg)"></div><div class="info"><span class="name">Hub.outBg</span><span class="role">#FEE2E2 · texto #991B1B</span></div></div>
+      <div class="swatch"><div class="chip" style="background: var(--hub-stock-bg)"></div><div class="info"><span class="name">Hub.stockBg</span><span class="role">#DCFCE7 · texto #166534</span></div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="section-title">Tipografía</h2>
+    <div>
+      <div class="type-row"><span class="type-label">display · 26/32 · 800</span><span class="t-display">Agregar ítem</span></div>
+      <div class="type-row"><span class="type-label">headline · 20/26 · 700</span><span class="t-headline">Agregar ítem al presupuesto</span></div>
+      <div class="type-row"><span class="type-label">title · 16/22 · 700</span><span class="t-title">Total venta del ítem</span></div>
+      <div class="type-row"><span class="type-label">body · 14/20 · 400</span><span class="t-body">Cemento gris 50 kg para mortero de pega.</span></div>
+      <div class="type-row"><span class="type-label">bodyBold · 14/20 · 600</span><span class="t-body-bold">Cemento gris 50 kg</span></div>
+      <div class="type-row"><span class="type-label">caption · 12/16 · 500</span><span class="t-caption">Opcional. Un ítem puede quedar sin proveedor o tener varios.</span></div>
+      <div class="type-row"><span class="type-label">mono · 13/18 · 600</span><span class="t-mono">M-11</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="section-title">Espaciado (base 4) y radios</h2>
+    <div>
+      <div class="spacing-row"><span class="spacing-label">xs · 4</span><span class="spacing-bar" style="width: var(--s-xs)"></span></div>
+      <div class="spacing-row"><span class="spacing-label">sm · 8</span><span class="spacing-bar" style="width: var(--s-sm)"></span></div>
+      <div class="spacing-row"><span class="spacing-label">md · 12</span><span class="spacing-bar" style="width: var(--s-md)"></span></div>
+      <div class="spacing-row"><span class="spacing-label">lg · 16</span><span class="spacing-bar" style="width: var(--s-lg)"></span></div>
+      <div class="spacing-row"><span class="spacing-label">xl · 24</span><span class="spacing-bar" style="width: var(--s-xl)"></span></div>
+      <div class="spacing-row"><span class="spacing-label">xxl · 32</span><span class="spacing-bar" style="width: var(--s-xxl)"></span></div>
+    </div>
+    <div class="row">
+      <span class="radius-demo" style="border-radius: var(--r-sm)">sm 6</span>
+      <span class="radius-demo" style="border-radius: var(--r-md)">md 8</span>
+      <span class="radius-demo" style="border-radius: var(--r-xl)">xl 14</span>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="section-title">Controles</h2>
+    <div class="row">
+      <button class="btn btn-primary">Agregar a la sección</button>
+      <button class="btn btn-brand">Button primary</button>
+      <button class="btn btn-outline">Reintentar</button>
+      <button class="btn btn-disabled" disabled>Agregar a la sección</button>
+    </div>
+    <div class="row">
+      <div class="field" style="min-width: 240px">Buscar insumo por nombre o código</div>
+      <div class="field field-focus" style="min-width: 200px">Cantidad (m²)</div>
+    </div>
+    <div class="row">
+      <span class="tag tag-insumo">Insumo</span>
+      <span class="tag tag-acabado">Acabado</span>
+      <span class="tag tag-stock">En stock</span>
+      <span class="tag tag-out">Agotado</span>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="section-title">Muestra de modal (Referencia visual)</h2>
+    <div class="modal-sample">
+      <div class="modal-head">
+        <div class="modal-icon">+</div>
+        <div>
+          <div class="t-title">Agregar ítem</div>
+          <div class="t-caption">Sección: Acabados y Enchapes</div>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div class="segment">
+          <button class="active">Insumo</button>
+          <button>Acabado</button>
+        </div>
+        <div class="field">Buscar insumo por nombre, código o grupo</div>
+      </div>
+      <div class="footer-sample">
+        <div><div class="t-caption">Total venta del ítem</div><div class="t-title">$ 1.250.000</div></div>
+        <button class="btn btn-primary">Agregar a la sección</button>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="section-title">Tabla de documento (propuesta comercial)</h2>
+    <div style="border: 1px solid var(--c-border); border-radius: var(--r-lg); overflow: hidden; background: var(--c-surface)">
+      <div style="display: flex; justify-content: space-between; gap: 8px; padding: 10px 12px; background: var(--c-secondary); color: var(--c-text-inverse); font-size: 12px; font-weight: 700">
+        <span style="flex: 1">Descripción</span><span style="width: 80px; text-align: right">Cantidad</span><span style="width: 120px; text-align: right">Valor unitario</span><span style="width: 120px; text-align: right">Total</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: var(--c-surface-subtle); border-top: 1px solid var(--c-border)">
+        <span style="font-family: var(--mono); font-size: 12px; color: var(--hub-clay-text); width: 22px">01</span>
+        <span style="flex: 1"><span class="t-body-bold" style="font-size: 13.5px">Cocina integral</span><br /><span class="t-caption">4 partidas</span></span>
+        <span class="t-body-bold" style="color: var(--hub-clay-text); font-variant-numeric: tabular-nums">$ 18.400.000</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--c-border); background: var(--c-surface)">
+        <span style="flex: 1"><span class="t-body" style="font-size: 13px">Mueble bajo 3 puertas</span><br /><span class="t-caption">M-04 · Insumo</span></span>
+        <span style="width: 80px; text-align: right"><span class="t-body-bold" style="font-size: 13px">2</span><br /><span class="t-caption" style="font-size: 11px">un</span></span>
+        <span class="t-body" style="width: 120px; text-align: right; color: var(--c-text-secondary); font-variant-numeric: tabular-nums">$ 1.250.000</span>
+        <span class="t-body-bold" style="width: 120px; text-align: right; font-variant-numeric: tabular-nums">$ 2.500.000</span>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="section-title">Anti-referencias</h2>
+    <ul>
+      <li>Sin gradientes morado/azul, glassmorphism, neón ni sombras teatrales.</li>
+      <li>Sin emojis: solo Ionicons; sin alertas nativas del navegador.</li>
+      <li>Sin tarjetas anidadas; divisores y bloques tonales para agrupar.</li>
+      <li>Radios por rol: nunca un radio global único; áreas táctiles de 48 dp.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

@@ -50,7 +50,7 @@ export function useBudgetsScreen() {
   };
 
   const [budgetSearch, setBudgetSearch] = useState<string>('');
-  const [budgetViewMode, setBudgetViewMode] = useState<'cards' | 'list'>('cards');
+  const [budgetViewMode, setBudgetViewMode] = useState<'cards' | 'list'>('list');
   const [budgetPage, setBudgetPage] = useState<number>(1);
   const [budgetLimit, setBudgetLimit] = useState<number>(10);
   const [catalogFilter, setCatalogFilter] = useState<string>('all');

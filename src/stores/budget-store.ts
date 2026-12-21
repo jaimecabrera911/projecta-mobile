@@ -3,12 +3,18 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { calcTotals, calcTax, type TaxScheme } from '@/lib/budget-math';
+import {
+  calcBudgetSummary,
+  pricingConfigFromBudget,
+  type TaxScheme,
+  type TaxTotals,
+} from '@/lib/budget-math';
 import { budgetApi } from '@/features/budgets/api';
 import { notify } from '@/lib/notify';
 import { UUID_REGEX, generateUuidV4 } from '@/lib/uuid';
 
 export type BudgetCategory = 'material' | 'labor' | 'subcontract' | 'equipment';
+export type BudgetItemKind = 'insumo' | 'acabado';
 export type BudgetStatus = 'draft' | 'sent' | 'approved' | 'frozen';
 
 export interface BudgetSignature {
@@ -41,6 +47,8 @@ export interface BudgetItem {
   quantity: number;
   unit_cost_internal: number;
   margin_percentage: number;
+  kind?: BudgetItemKind;
+  suppliers?: { id: string; name: string }[];
 }
 
 export interface BudgetChapter {
@@ -416,13 +424,13 @@ interface BudgetState {
     direction: 'up' | 'down'
   ) => void;
   signBudget: (budgetId: string, signature: BudgetSignature) => void;
-  getBudgetTotals: (budgetId: string) => ReturnType<typeof calcTax> | null;
+  getBudgetTotals: (budgetId: string) => TaxTotals | null;
 
   // Gestión de Plantillas
   addTemplate: (template: Omit<BudgetTemplate, 'id' | 'created_at'>) => BudgetTemplate;
   updateTemplate: (id: string, updates: Partial<BudgetTemplate>) => void;
   deleteTemplate: (id: string) => void;
-  getTemplateTotals: (templateId: string) => ReturnType<typeof calcTax> | null;
+  getTemplateTotals: (templateId: string) => TaxTotals | null;
   createBudgetFromTemplate: (params: {
     templateId?: string;
     clientName: string;
@@ -892,31 +900,11 @@ export const useBudgetStore = create<BudgetState>()(
           const tpl = get().templates.find((t) => t.id === budgetId);
           if (!tpl) return null;
           const allItems = tpl.chapters.flatMap((ch) => ch.items);
-          const { directCost, saleTotal } = calcTotals(allItems);
-          return calcTax({
-            taxScheme: tpl.tax_scheme,
-            directCost,
-            saleSubtotal: saleTotal,
-            adminPercentage: tpl.admin_percentage,
-            contingencyPercentage: tpl.contingency_percentage,
-            utilityPercentage: tpl.utility_percentage,
-            vatPercentage: tpl.vat_percentage,
-            commissionPercentage: tpl.seller_commission_percentage,
-          });
+          return calcBudgetSummary(allItems, pricingConfigFromBudget(tpl)).taxTotals;
         }
 
         const allItems = budget.chapters.flatMap((ch) => ch.items);
-        const { directCost, saleTotal } = calcTotals(allItems);
-        return calcTax({
-          taxScheme: budget.tax_scheme,
-          directCost,
-          saleSubtotal: saleTotal,
-          adminPercentage: budget.admin_percentage,
-          contingencyPercentage: budget.contingency_percentage,
-          utilityPercentage: budget.utility_percentage,
-          vatPercentage: budget.vat_percentage,
-          commissionPercentage: budget.seller_commission_percentage,
-        });
+        return calcBudgetSummary(allItems, pricingConfigFromBudget(budget)).taxTotals;
       },
 
       // Métodos de Plantillas
@@ -945,17 +933,7 @@ export const useBudgetStore = create<BudgetState>()(
         const tpl = get().templates.find((t) => t.id === templateId);
         if (!tpl) return null;
         const allItems = tpl.chapters.flatMap((ch) => ch.items);
-        const { directCost, saleTotal } = calcTotals(allItems);
-        return calcTax({
-          taxScheme: tpl.tax_scheme,
-          directCost,
-          saleSubtotal: saleTotal,
-          adminPercentage: tpl.admin_percentage,
-          contingencyPercentage: tpl.contingency_percentage,
-          utilityPercentage: tpl.utility_percentage,
-          vatPercentage: tpl.vat_percentage,
-          commissionPercentage: tpl.seller_commission_percentage,
-        });
+        return calcBudgetSummary(allItems, pricingConfigFromBudget(tpl)).taxTotals;
       },
 
       createBudgetFromTemplate: ({ templateId, clientName, title, leadId, taxScheme = 'aiu', sellerName }) => {

@@ -15,6 +15,7 @@ export * from './components/CreateTemplateModal';
 export * from './components/EditPartidaModal';
 export * from './components/GlobalMarginModal';
 export * from './components/PaymentAgreementsCard';
+export * from './components/ProposalScopeTable';
 export * from './components/PaymentAgreementsModal';
 export * from './components/SignatureImage';
 export * from './components/SignatureInput';

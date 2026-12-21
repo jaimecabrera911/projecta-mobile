@@ -58,6 +58,118 @@ export function calcTotals(lines: BudgetLine[]): BudgetTotals {
   return { directCost, saleTotal, profit, marginPercentage, itemCount: lines.length };
 }
 
+/**
+ * Regla única de precio según el esquema fiscal:
+ * - IVA / Exento: cada ítem usa su margin_percentage.
+ * - AIU: el precio de venta usa el % global A + I + U sobre el costo directo
+ *   y el margen por ítem no aplica.
+ */
+export interface BudgetPricingConfig {
+  taxScheme: TaxScheme;
+  adminPercentage?: number;
+  contingencyPercentage?: number;
+  utilityPercentage?: number;
+  vatPercentage?: number;
+  commissionPercentage?: number;
+}
+
+export interface BudgetPricingSource {
+  tax_scheme: TaxScheme;
+  admin_percentage?: number;
+  contingency_percentage?: number;
+  utility_percentage?: number;
+  vat_percentage?: number;
+  seller_commission_percentage?: number;
+}
+
+export function pricingConfigFromBudget(source: BudgetPricingSource): BudgetPricingConfig {
+  return {
+    taxScheme: source.tax_scheme,
+    adminPercentage: source.admin_percentage ?? 0,
+    contingencyPercentage: source.contingency_percentage ?? 0,
+    utilityPercentage: source.utility_percentage ?? 0,
+    vatPercentage: source.vat_percentage ?? 0,
+    commissionPercentage: source.seller_commission_percentage ?? 0,
+  };
+}
+
+export function aiuMarkupPercentage(
+  config?: Pick<
+    BudgetPricingConfig,
+    'adminPercentage' | 'contingencyPercentage' | 'utilityPercentage'
+  >
+): number {
+  if (!config) return 0;
+  return round2(
+    safeNumber(config.adminPercentage) +
+      safeNumber(config.contingencyPercentage) +
+      safeNumber(config.utilityPercentage)
+  );
+}
+
+export function effectiveMarkupPercentage(
+  config: BudgetPricingConfig | undefined,
+  itemMarginPercentage: number
+): number {
+  if (config?.taxScheme === 'aiu') return aiuMarkupPercentage(config);
+  return safeNumber(itemMarginPercentage);
+}
+
+export function calcSchemeLine(
+  line: BudgetLine,
+  config?: BudgetPricingConfig
+): LineTotals {
+  return calcLine({
+    quantity: line.quantity,
+    unit_cost_internal: line.unit_cost_internal,
+    margin_percentage: effectiveMarkupPercentage(config, line.margin_percentage),
+  });
+}
+
+export function calcSchemeTotals(
+  lines: BudgetLine[],
+  config?: BudgetPricingConfig
+): BudgetTotals {
+  let directCost = 0;
+  let saleTotal = 0;
+
+  for (const line of lines) {
+    const totals = calcSchemeLine(line, config);
+    directCost += totals.directSubtotal;
+    saleTotal += totals.saleSubtotal;
+  }
+
+  directCost = round2(directCost);
+  saleTotal = round2(saleTotal);
+  const profit = round2(saleTotal - directCost);
+  const marginPercentage = saleTotal > 0 ? round2((profit / saleTotal) * 100) : 0;
+
+  return { directCost, saleTotal, profit, marginPercentage, itemCount: lines.length };
+}
+
+export interface BudgetSummary {
+  lineTotals: BudgetTotals;
+  taxTotals: TaxTotals;
+}
+
+export function calcBudgetSummary(
+  lines: BudgetLine[],
+  config: BudgetPricingConfig
+): BudgetSummary {
+  const lineTotals = calcSchemeTotals(lines, config);
+  const taxTotals = calcTax({
+    taxScheme: config.taxScheme,
+    directCost: lineTotals.directCost,
+    saleSubtotal: lineTotals.saleTotal,
+    adminPercentage: config.adminPercentage ?? 0,
+    contingencyPercentage: config.contingencyPercentage ?? 0,
+    utilityPercentage: config.utilityPercentage ?? 0,
+    vatPercentage: config.vatPercentage ?? 0,
+    commissionPercentage: config.commissionPercentage ?? 0,
+  });
+  return { lineTotals, taxTotals };
+}
+
 export function formatMoney(amount: number): string {
   const safe = safeNumber(amount);
   const hasCents = Math.abs(safe % 1) > 0.004;

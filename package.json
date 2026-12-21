@@ -57,6 +57,7 @@
   "scripts": {
     "build:gantt": "node scripts/build-gantt.cjs",
     "test:schedule-progress": "node scripts/test-schedule-progress.cjs && node scripts/test-schedule-store.cjs",
+    "test:budget-math": "node scripts/test-budget-math.cjs",
     "start": "expo start",
     "reset-project": "node ./scripts/reset-project.js",
     "android": "expo run:android",

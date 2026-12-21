@@ -18,12 +18,17 @@ import { Input } from '@/components/ui/Input';
 import { useCrmAssignees } from '@/features/crm/hooks/use-crm-assignees';
 import { SignatureImage } from '@/features/budgets/components/SignatureImage';
 import { SignatureInput } from '@/features/budgets/components/SignatureInput';
+import { ProposalScopeTable } from '@/features/budgets/components/ProposalScopeTable';
 import { useBudgetStore } from '@/stores/budget-store';
 import { useProjectStore } from '@/stores/project-store';
 import { useAuthStore } from '@/stores/auth-store';
 import { useLeadStore } from '@/stores/lead-store';
 import { useCrmStore } from '@/stores/crm-store';
-import { formatMoney, calcTotals, calcTax } from '@/lib/budget-math';
+import {
+  formatMoney,
+  calcBudgetSummary,
+  pricingConfigFromBudget,
+} from '@/lib/budget-math';
 import {
   describeAgreementSchedule,
   getAgreementBaseDate,
@@ -73,16 +78,8 @@ export default function ProposalViewScreen() {
   }
 
   const allItems = budget.chapters.flatMap((c) => c.items);
-  const lineTotals = calcTotals(allItems);
-  const taxCalculations = calcTax({
-    taxScheme: budget.tax_scheme,
-    directCost: lineTotals.directCost,
-    saleSubtotal: lineTotals.saleTotal,
-    adminPercentage: budget.admin_percentage,
-    contingencyPercentage: budget.contingency_percentage,
-    utilityPercentage: budget.utility_percentage,
-    vatPercentage: budget.vat_percentage,
-  });
+  const pricingConfig = pricingConfigFromBudget(budget);
+  const { taxTotals: taxCalculations } = calcBudgetSummary(allItems, pricingConfig);
 
   const isAlreadySigned = budget.status === 'approved' && budget.signature;
   const paymentAgreements = resolvePaymentAgreements(budget.payment_agreements);
@@ -210,35 +207,17 @@ export default function ProposalViewScreen() {
           </Text>
         </Card>
 
-        {/* Desglose por Secciones (Precios de Venta al Cliente) */}
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Alcance y Desglose por Secciones</Text>
-        </View>
-
-        {budget.chapters.map((chapter) => {
-          const chapterTotal = chapter.items.reduce(
-            (acc, it) => acc + it.quantity * it.unit_cost_internal * (1 + it.margin_percentage / 100),
-            0
-          );
-          return (
-            <Card key={chapter.id} style={styles.chapterCard}>
-              <View style={styles.chapterTop}>
-                <Text style={styles.chapterName}>{chapter.name}</Text>
-                <Text style={styles.chapterSaleTotal}>{formatMoney(chapterTotal)}</Text>
-              </View>
-              {chapter.items.map((it) => (
-                <View key={it.id} style={styles.itemBulletRow}>
-                  <Ionicons name="ellipse" size={5} color={Colors.primary} style={{ marginTop: 6 }} />
-                  <Text style={styles.itemBulletText}>
-                    {it.description} ({it.quantity} {it.unit})
-                  </Text>
-                </View>
-              ))}
-            </Card>
-          );
-        })}
+        {/* Alcance y Desglose por Secciones (Precios de Venta al Cliente) */}
+        <ProposalScopeTable
+          chapters={budget.chapters}
+          pricing={pricingConfig}
+          testID="proposal-scope"
+        />
 
         {/* Liquidación Económica */}
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>Liquidación económica</Text>
+        </View>
         <Card style={styles.totalBox}>
           <View style={styles.priceRow}>
             <Text style={styles.priceLabel}>Subtotal de la Obra:</Text>
@@ -427,6 +406,9 @@ const styles = StyleSheet.create({
   content: {
     padding: Spacing.md,
     paddingBottom: 40,
+    width: '100%',
+    maxWidth: 960,
+    alignSelf: 'center',
   },
   notFoundContainer: {
     flex: 1,
@@ -475,40 +457,6 @@ const styles = StyleSheet.create({
     ...Typography.title,
     fontSize: 15,
     color: Colors.secondary,
-  },
-  chapterCard: {
-    marginBottom: Spacing.sm,
-  },
-  chapterTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: Spacing.xs,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-    paddingBottom: 4,
-  },
-  chapterName: {
-    ...Typography.bodyBold,
-    color: Colors.text,
-    flex: 1,
-    marginRight: Spacing.sm,
-  },
-  chapterSaleTotal: {
-    ...Typography.bodyBold,
-    color: Colors.primaryHover,
-  },
-  itemBulletRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: Spacing.xs,
-    marginVertical: 2,
-  },
-  itemBulletText: {
-    ...Typography.body,
-    fontSize: 13,
-    color: Colors.textSecondary,
-    flex: 1,
   },
   totalBox: {
     marginVertical: Spacing.md,

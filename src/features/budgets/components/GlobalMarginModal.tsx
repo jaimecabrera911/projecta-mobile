@@ -16,12 +16,18 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography, Shadows } from '@/theme/tokens';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
-import { formatMoney, type BudgetLine, calcTotals } from '@/lib/budget-math';
+import {
+  formatMoney,
+  calcSchemeTotals,
+  type BudgetLine,
+  type BudgetPricingConfig,
+} from '@/lib/budget-math';
 import type { BudgetChapter } from '@/stores/budget-store';
 
 export interface GlobalMarginModalProps {
   visible: boolean;
   chapters: BudgetChapter[];
+  pricing?: BudgetPricingConfig;
   onClose: () => void;
   onApplyMargin: (newMargin: number) => void;
   testID?: string;
@@ -32,6 +38,7 @@ const QUICK_MARGIN_PRESETS = [15, 20, 25, 30, 35, 40, 45, 50];
 export function GlobalMarginModal({
   visible,
   chapters,
+  pricing,
   onClose,
   onApplyMargin,
   testID = 'global-margin-modal',
@@ -52,7 +59,7 @@ export function GlobalMarginModal({
     unit_cost_internal: it.unit_cost_internal,
     margin_percentage: currentMarginNum,
   }));
-  const simulatedTotals = calcTotals(simulatedLines);
+  const simulatedTotals = calcSchemeTotals(simulatedLines, pricing);
 
   const handleSelectPreset = (pct: number) => {
     setSelectedMargin(String(pct));

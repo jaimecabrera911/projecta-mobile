@@ -2,7 +2,7 @@
 // Editor de Presupuestos de ObraFlow: Capítulos, Partidas del Catálogo y Motor IVA / AIU.
 // Layout responsive: en pantallas anchas (tablet / web) se divide en dos columnas
 // (esquema fiscal + capítulos a la izquierda, resumen financiero a la derecha).
-import { AddPartidaModal } from '@/features/budgets/components/AddPartidaModal';
+import { AddPartidaModal, type AddPartidaInput } from '@/features/budgets/components/AddPartidaModal';
 import { BudgetChaptersAccordion } from '@/features/budgets/components/BudgetChaptersAccordion';
 import { BudgetCostDistribution } from '@/features/budgets/components/BudgetCostDistribution';
 import { BudgetFinancialSummary } from '@/features/budgets/components/BudgetFinancialSummary';
@@ -16,7 +16,11 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Toast } from '@/components/ui/Toast';
-import { calcTax, calcTotals, type TaxScheme } from '@/lib/budget-math';
+import {
+  calcBudgetSummary,
+  pricingConfigFromBudget,
+  type TaxScheme,
+} from '@/lib/budget-math';
 import { downloadProposalPdf } from '@/features/documents/api';
 import { usePdfDownload } from '@/features/documents/use-pdf-download';
 import { safeBack } from '@/lib/navigation';
@@ -180,20 +184,23 @@ export default function BudgetEditorScreen() {
     () => (budget ? budget.chapters.flatMap((c) => c.items) : []),
     [budget]
   );
-  const lineTotals = useMemo(() => calcTotals(allItems), [allItems]);
-  const taxCalculations = useMemo(
+  const pricingConfig = useMemo(
     () =>
-      calcTax({
-        taxScheme: budget?.tax_scheme ?? 'aiu',
-        directCost: lineTotals.directCost,
-        saleSubtotal: lineTotals.saleTotal,
-        adminPercentage: budget?.admin_percentage ?? 0,
-        contingencyPercentage: budget?.contingency_percentage ?? 0,
-        utilityPercentage: budget?.utility_percentage ?? 0,
-        vatPercentage: budget?.vat_percentage ?? 0,
-        commissionPercentage: budget?.seller_commission_percentage ?? 0,
-      }),
-    [budget, lineTotals]
+      budget
+        ? pricingConfigFromBudget(budget)
+        : {
+            taxScheme: 'aiu' as TaxScheme,
+            adminPercentage: 0,
+            contingencyPercentage: 0,
+            utilityPercentage: 0,
+            vatPercentage: 0,
+            commissionPercentage: 0,
+          },
+    [budget]
+  );
+  const { lineTotals, taxTotals: taxCalculations } = useMemo(
+    () => calcBudgetSummary(allItems, pricingConfig),
+    [allItems, pricingConfig]
   );
 
   const toggleChapter = (chapterId: string) => {
@@ -216,16 +223,7 @@ export default function BudgetEditorScreen() {
 
   const targetChapter = budget.chapters.find((c) => c.id === targetChapterId);
 
-  const handleAddPartida = (partidaData: {
-    code?: string;
-    catalog_item_id?: string;
-    description: string;
-    unit: string;
-    quantity: number;
-    unit_cost_internal: number;
-    margin_percentage: number;
-    category: 'material' | 'labor' | 'equipment' | 'subcontract';
-  }) => {
+  const handleAddPartida = (partidaData: AddPartidaInput) => {
     addItemToChapter(budget.id, targetChapterId, partidaData);
     setModalAddItemVisible(false);
     showToast(`Ítem "${partidaData.description}" agregado`, 'success');
@@ -241,6 +239,8 @@ export default function BudgetEditorScreen() {
       unit_cost_internal: item.unit_cost_internal,
       margin_percentage: item.margin_percentage,
       category: item.category,
+      ...(item.kind ? { kind: item.kind } : {}),
+      ...(item.suppliers?.length ? { suppliers: item.suppliers } : {}),
     });
     showToast(`Ítem "${item.description}" duplicado`, 'success');
   };
@@ -347,7 +347,10 @@ export default function BudgetEditorScreen() {
       taxCalculations={taxCalculations}
       canEdit={canEditContent}
       isWide={isWide}
-      onSelectScheme={(scheme: TaxScheme) => updateBudget(budget.id, { tax_scheme: scheme })}
+      onSelectScheme={(scheme: TaxScheme) => {
+        updateBudget(budget.id, { tax_scheme: scheme });
+        if (scheme === 'aiu') setGlobalMarginModalVisible(false);
+      }}
       onToggleTaxes={handleToggleTaxes}
       onOpenTaxSettings={handleOpenTaxSettings}
     />
@@ -364,7 +367,7 @@ export default function BudgetEditorScreen() {
           </Text>
         </View>
         <View style={styles.chaptersHeaderActions}>
-          {canViewMargins && canEditContent && (
+          {canViewMargins && canEditContent && budget.tax_scheme !== 'aiu' && (
             <TouchableOpacity
               onPress={() => setGlobalMarginModalVisible(true)}
               style={styles.globalMarginHeaderBtn}
@@ -395,6 +398,7 @@ export default function BudgetEditorScreen() {
         expandedChapterIds={expandedChapterIds ?? (budget.chapters[0] ? [budget.chapters[0].id] : [])}
         canEdit={canEditContent}
         canViewFinancials={canViewMargins}
+        pricing={pricingConfig}
         catalogItems={catalogItems}
         onToggleChapter={toggleChapter}
         onRenameChapter={openRenameChapterModal}
@@ -619,6 +623,7 @@ export default function BudgetEditorScreen() {
       <AddPartidaModal
         visible={modalAddItemVisible}
         chapterName={targetChapter?.name || 'Sección'}
+        pricing={pricingConfig}
         onClose={() => setModalAddItemVisible(false)}
         onAddPartida={handleAddPartida}
         testID="add-partida-modal"
@@ -628,6 +633,7 @@ export default function BudgetEditorScreen() {
       <GlobalMarginModal
         visible={globalMarginModalVisible}
         chapters={budget.chapters}
+        pricing={pricingConfig}
         onClose={() => setGlobalMarginModalVisible(false)}
         onApplyMargin={handleApplyGlobalMargin}
         testID="budget-global-margin-modal"
@@ -656,6 +662,7 @@ export default function BudgetEditorScreen() {
         visible={Boolean(editingItemData)}
         item={editingItemData?.item || null}
         chapterName={editingItemData?.chapterName || 'Sección'}
+        pricing={pricingConfig}
         onClose={() => setEditingItemData(null)}
         onSave={handleSaveEditedPartida}
         canEditCost={canViewMargins}

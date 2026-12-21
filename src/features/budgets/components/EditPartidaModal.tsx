@@ -16,13 +16,21 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radii, Typography, Shadows } from '@/theme/tokens';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
-import { formatMoney } from '@/lib/budget-math';
+import {
+  aiuMarkupPercentage,
+  calcLine,
+  effectiveMarkupPercentage,
+  formatMoney,
+  round2,
+  type BudgetPricingConfig,
+} from '@/lib/budget-math';
 import type { BudgetItem } from '@/stores/budget-store';
 
 export interface EditPartidaModalProps {
   visible: boolean;
   item: BudgetItem | null;
   chapterName: string;
+  pricing?: BudgetPricingConfig;
   onClose: () => void;
   onSave: (updates: Partial<BudgetItem>) => void;
   canEditCost?: boolean;
@@ -34,6 +42,7 @@ const QUICK_MARGIN_PRESETS = [15, 20, 25, 30, 35, 40, 50];
 interface EditPartidaContentProps {
   item: BudgetItem;
   chapterName: string;
+  pricing?: BudgetPricingConfig;
   onClose: () => void;
   onSave: (updates: Partial<BudgetItem>) => void;
   canEditCost: boolean;
@@ -43,11 +52,14 @@ interface EditPartidaContentProps {
 function EditPartidaContent({
   item,
   chapterName,
+  pricing,
   onClose,
   onSave,
   canEditCost,
   testID,
 }: EditPartidaContentProps) {
+  const isAiu = pricing?.taxScheme === 'aiu';
+  const aiuMarkup = aiuMarkupPercentage(pricing);
   const [description, setDescription] = useState(item.description || '');
   const [code, setCode] = useState(item.code || '');
   const [quantity, setQuantity] = useState(String(item.quantity || 1));
@@ -59,11 +71,17 @@ function EditPartidaContent({
   const qty = parseFloat(quantity) || 0;
   const cost = parseFloat(unitCostInternal) || 0;
   const margin = parseFloat(marginPercentage) || 0;
+  const effectiveMargin = effectiveMarkupPercentage(pricing, margin);
 
-  const costTotal = qty * cost;
-  const unitSalePrice = cost * (1 + margin / 100);
-  const saleTotal = qty * unitSalePrice;
-  const profitTotal = saleTotal - costTotal;
+  const lineTotals = calcLine({
+    quantity: qty,
+    unit_cost_internal: cost,
+    margin_percentage: effectiveMargin,
+  });
+  const costTotal = lineTotals.directSubtotal;
+  const unitSalePrice = lineTotals.unitSalePrice;
+  const saleTotal = lineTotals.saleSubtotal;
+  const profitTotal = round2(saleTotal - costTotal);
 
   const handleSelectPreset = (pct: number) => {
     setMarginPercentage(String(pct));
@@ -83,7 +101,7 @@ function EditPartidaContent({
       setErrorMsg('El costo interno no puede ser negativo');
       return;
     }
-    if (isNaN(margin) || margin < 0) {
+    if (!isAiu && (isNaN(margin) || margin < 0)) {
       setErrorMsg('El margen de utilidad no puede ser negativo');
       return;
     }
@@ -110,7 +128,9 @@ function EditPartidaContent({
           <View style={{ flex: 1, marginRight: Spacing.sm }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Ionicons name="create-outline" size={20} color={Colors.primary} />
-              <Text style={styles.modalTitle}>Ajustar Ítem y Margen</Text>
+              <Text style={styles.modalTitle}>
+                {isAiu ? 'Ajustar Ítem' : 'Ajustar Ítem y Margen'}
+              </Text>
             </View>
             <Text style={styles.modalSubtitle} numberOfLines={1}>
               {chapterName}
@@ -201,48 +221,62 @@ function EditPartidaContent({
             />
           )}
 
-          {/* Sección de Margen de Utilidad */}
-          <View style={styles.marginSection}>
-            <View style={styles.marginHeader}>
-              <Ionicons name="trending-up" size={16} color={Colors.primary} />
-              <Text style={styles.marginSectionTitle}>Margen de Utilidad del Ítem</Text>
+          {/* Sección de Margen de Utilidad / AIU */}
+          {isAiu ? (
+            <View style={styles.marginSection}>
+              <View style={styles.marginHeader}>
+                <Ionicons name="trending-up" size={16} color={Colors.primary} />
+                <Text style={styles.marginSectionTitle}>Esquema AIU: A + I + U</Text>
+              </View>
+              <Text style={styles.marginSectionDesc}>
+                El precio de venta usa el % global de Administración, Imprevistos y
+                Utilidad del presupuesto ({aiuMarkup}%). El margen por ítem no aplica
+                en AIU.
+              </Text>
             </View>
-            <Text style={styles.marginSectionDesc}>
-              Define el porcentaje de ganancia específico para este insumo o actividad.
-            </Text>
+          ) : (
+            <View style={styles.marginSection}>
+              <View style={styles.marginHeader}>
+                <Ionicons name="trending-up" size={16} color={Colors.primary} />
+                <Text style={styles.marginSectionTitle}>Margen de Utilidad del Ítem</Text>
+              </View>
+              <Text style={styles.marginSectionDesc}>
+                Define el porcentaje de ganancia específico para este insumo o actividad.
+              </Text>
 
-            {/* Presets Rápidos */}
-            <View style={styles.presetsGrid}>
-              {QUICK_MARGIN_PRESETS.map((pct) => {
-                const isActive = Math.abs(margin - pct) < 0.01;
-                return (
-                  <TouchableOpacity
-                    key={pct}
-                    onPress={() => handleSelectPreset(pct)}
-                    style={[styles.presetChip, isActive && styles.presetChipActive]}
-                    testID={`edit-margin-preset-${pct}`}
-                  >
-                    <Text style={[styles.presetChipText, isActive && styles.presetChipTextActive]}>
-                      {pct}%
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
+              {/* Presets Rápidos */}
+              <View style={styles.presetsGrid}>
+                {QUICK_MARGIN_PRESETS.map((pct) => {
+                  const isActive = Math.abs(margin - pct) < 0.01;
+                  return (
+                    <TouchableOpacity
+                      key={pct}
+                      onPress={() => handleSelectPreset(pct)}
+                      style={[styles.presetChip, isActive && styles.presetChipActive]}
+                      testID={`edit-margin-preset-${pct}`}
+                    >
+                      <Text style={[styles.presetChipText, isActive && styles.presetChipTextActive]}>
+                        {pct}%
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {/* Input Numérico para Margen */}
+              <Input
+                label="% Margen Personalizado"
+                value={marginPercentage}
+                keyboardType="numeric"
+                onChangeText={(val) => {
+                  setMarginPercentage(val);
+                  setErrorMsg('');
+                }}
+                placeholder="25"
+                testID="edit-partida-margin-input"
+              />
             </View>
-
-            {/* Input Numérico para Margen */}
-            <Input
-              label="% Margen Personalizado"
-              value={marginPercentage}
-              keyboardType="numeric"
-              onChangeText={(val) => {
-                setMarginPercentage(val);
-                setErrorMsg('');
-              }}
-              placeholder="25"
-              testID="edit-partida-margin-input"
-            />
-          </View>
+          )}
 
           {/* Simulación Financiera en Tiempo Real */}
           <View style={styles.previewCard}>
@@ -257,12 +291,16 @@ function EditPartidaContent({
             </View>
 
             <View style={styles.previewRow}>
-              <Text style={styles.previewLabel}>Precio Venta Unitario ({margin}% util.):</Text>
+              <Text style={styles.previewLabel}>
+                Precio Venta Unitario ({effectiveMargin}% {isAiu ? 'A+I+U' : 'util.'}):
+              </Text>
               <Text style={styles.previewVal}>{formatMoney(unitSalePrice)} / {unit}</Text>
             </View>
 
             <View style={styles.previewRow}>
-              <Text style={styles.previewLabel}>Ganancia / Utilidad Proyectada:</Text>
+              <Text style={styles.previewLabel}>
+                {isAiu ? 'Utilidad A + I + U proyectada:' : 'Ganancia / Utilidad Proyectada:'}
+              </Text>
               <Text style={styles.previewValProfit}>+{formatMoney(profitTotal)}</Text>
             </View>
 
@@ -302,6 +340,7 @@ export function EditPartidaModal({
   visible,
   item,
   chapterName,
+  pricing,
   onClose,
   onSave,
   canEditCost = true,
@@ -315,6 +354,7 @@ export function EditPartidaModal({
         key={item.id}
         item={item}
         chapterName={chapterName}
+        pricing={pricing}
         onClose={onClose}
         onSave={onSave}
         canEditCost={canEditCost}
