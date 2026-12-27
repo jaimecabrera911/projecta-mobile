@@ -83,6 +83,7 @@ export interface PlatformState {
   createRole: (payload: RoleInput) => Promise<TenantRole>;
   updateRole: (roleId: string, payload: RoleInput) => Promise<TenantRole>;
   deleteRole: (roleId: string) => Promise<void>;
+  setRoleActive: (roleId: string, active: boolean) => Promise<void>;
 
   reset: () => void;
 }
@@ -175,7 +176,7 @@ export const usePlatformStore = create<PlatformState>((set, get) => ({
     try {
       const [membersRes, invitationsRes, rolesRes] = await Promise.all([
         canViewMembers
-          ? platformApi.listMembers({ page: opts.page ?? 1, limit: 50, search: opts.search })
+          ? platformApi.listMembers({ page: opts.page ?? 1, limit: 100, search: opts.search })
           : Promise.resolve({ data: [] as TenantMember[], meta: null as PaginationMeta | null }),
         canViewMembers
           ? platformApi.listInvitations().catch(() => ({ data: [] as PendingInvitation[] }))
@@ -285,6 +286,11 @@ export const usePlatformStore = create<PlatformState>((set, get) => ({
     const role = await platformApi.updateRole(roleId, payload);
     await get().fetchRoleManagement();
     return role;
+  },
+
+  setRoleActive: async (roleId, active) => {
+    await platformApi.setRoleActive(roleId, active);
+    await get().fetchRoleManagement();
   },
 
   deleteRole: async (roleId) => {

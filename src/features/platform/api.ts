@@ -102,6 +102,8 @@ export interface TenantRole {
   isSystem: boolean;
   memberCount: number;
   permissions: string[];
+  /** Desactivado: sus usuarios quedan sin permisos hasta reactivarlo. */
+  active?: boolean;
 }
 
 export interface ListRolesResponse {
@@ -507,6 +509,10 @@ export const platformApi = {
       requiresAuth: true,
       body: { name: payload.name.trim(), description: payload.description?.trim() || null, permissions: payload.permissions },
     });
+  },
+
+  setRoleActive(roleId: string, active: boolean): Promise<TenantRole> {
+    return apiRequest<TenantRole>(`/roles/${roleId}`, { method: 'PATCH', requiresAuth: true, body: { active } });
   },
 
   updateRole(roleId: string, payload: RoleInput): Promise<TenantRole> {

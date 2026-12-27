@@ -6,18 +6,16 @@ import { Button } from '@/components/ui/Button';
 import { ApiError } from '@/services/api-client';
 import { Colors } from '@/theme/tokens';
 import type { usePlatformAdmin } from '../hooks/use-platform-admin';
-import { RoleCard } from './RoleCard';
+import { RolesDataTable } from './RolesDataTable';
 import { platformAdminStyles as styles } from './platform-admin-styles';
 
 type Admin = ReturnType<typeof usePlatformAdmin>;
 
 export function TenantRolesSection({
   admin,
-  isWide,
   activeTenantCard,
 }: {
   admin: Admin;
-  isWide: boolean;
   activeTenantCard: React.ReactNode;
 }) {
   return (
@@ -65,31 +63,35 @@ export function TenantRolesSection({
           <Text style={styles.emptyDesc}>Crea un rol personalizado para asignar permisos al equipo.</Text>
         </View>
       ) : (
-        <View style={[styles.gridList, isWide && styles.gridListWide]}>
-          {admin.visibleRoles.map((role) => (
-            <View key={role.id} style={isWide ? styles.gridItemHalf : styles.gridItemFull}>
-              <RoleCard
-                role={role}
-                canManage={admin.canManageRoles}
-                onEdit={(item) => {
-                  admin.setEditingRole(item);
-                  admin.setRoleEditorVisible(true);
-                }}
-                onDelete={async (item) => {
-                  try {
-                    await admin.deleteRole(item.id);
-                    admin.showToast(`Rol ${item.name} eliminado`, 'success');
-                  } catch (err) {
-                    admin.showToast(
-                      err instanceof ApiError ? err.message : 'No se pudo eliminar el rol.',
-                      'danger'
-                    );
-                  }
-                }}
-              />
-            </View>
-          ))}
-        </View>
+        <RolesDataTable
+          roles={admin.visibleRoles}
+          canManage={admin.canManageRoles}
+          onEdit={(item) => {
+            admin.setEditingRole(item);
+            admin.setRoleEditorVisible(true);
+          }}
+          onDuplicate={(item) => {
+            // Sin id: el editor lo guarda como rol nuevo.
+            admin.setEditingRole({ ...item, id: '', name: `${item.name} (copia)`, isSystem: false });
+            admin.setRoleEditorVisible(true);
+          }}
+          onSetActive={async (item, active) => {
+            try {
+              await admin.setRoleActive(item.id, active);
+              admin.showToast(`Rol ${item.name} ${active ? 'reactivado' : 'desactivado'}`, 'success');
+            } catch (err) {
+              admin.showToast(err instanceof ApiError ? err.message : 'No se pudo cambiar el estado del rol.', 'danger');
+            }
+          }}
+          onDelete={async (item) => {
+            try {
+              await admin.deleteRole(item.id);
+              admin.showToast(`Rol ${item.name} eliminado`, 'success');
+            } catch (err) {
+              admin.showToast(err instanceof ApiError ? err.message : 'No se pudo eliminar el rol.', 'danger');
+            }
+          }}
+        />
       )}
     </View>
   );

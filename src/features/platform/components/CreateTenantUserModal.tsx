@@ -69,7 +69,7 @@ export function CreateTenantUserModal({
   const createTenantUser = usePlatformStore((s) => s.createTenantUser);
   const assignableRoles = roles.filter((r) => {
     const lower = r.name.toLowerCase();
-    return lower !== 'owner' && lower !== 'member';
+    return lower !== 'owner' && lower !== 'member' && r.active !== false;
   });
   const defaultRoleId =
     assignableRoles.find((r) => !r.isSystem)?.id ??

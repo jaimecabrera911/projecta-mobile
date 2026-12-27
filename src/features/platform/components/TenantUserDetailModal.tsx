@@ -95,7 +95,7 @@ export function TenantUserDetailModal({
   const isOwner = member?.role.name.toLowerCase() === 'owner';
   const assignableRoles = roles.filter((r) => {
     const lower = r.name.toLowerCase();
-    return lower !== 'owner' && lower !== 'member';
+    return lower !== 'owner' && lower !== 'member' && (r.active !== false || r.id === member?.role.id);
   });
 
   useEffect(() => {

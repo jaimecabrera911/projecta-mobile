@@ -1,5 +1,6 @@
 // src/components/platform/ChangeMemberRoleModal.tsx
 // Modal para cambiar el rol de un miembro del tenant vía PATCH /members/{userId}.
+import { RoleModulesPreview } from './RoleModulesPreview';
 import React, { useMemo, useState } from 'react';
 import {
   Modal,
@@ -39,7 +40,7 @@ export function ChangeMemberRoleModal({
     () =>
       roles.filter((r) => {
         const lower = r.name.toLowerCase();
-        return lower !== 'owner' && lower !== 'member';
+        return lower !== 'owner' && lower !== 'member' && r.active !== false;
       }),
     [roles]
   );
@@ -150,6 +151,7 @@ export function ChangeMemberRoleModal({
                   <Text style={styles.roleDesc}>
                     {role.description || `${role.permissions.length} permisos asignados`}
                   </Text>
+                  {isSelected && <RoleModulesPreview testID={`${testID}-preview`} permissions={role.permissions} />}
                 </TouchableOpacity>
               );
             })}

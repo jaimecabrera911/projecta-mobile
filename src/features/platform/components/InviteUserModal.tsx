@@ -1,5 +1,6 @@
 // src/components/platform/InviteUserModal.tsx
 // Modal para crear/invitar un usuario al tenant activo vía POST /members/invitations.
+import { RoleModulesPreview } from './RoleModulesPreview';
 import React, { useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -46,7 +47,7 @@ export function InviteUserModal({
     () =>
       roles.filter((r) => {
         const lower = r.name.toLowerCase();
-        return lower !== 'owner' && lower !== 'member';
+        return lower !== 'owner' && lower !== 'member' && r.active !== false;
       }),
     [roles]
   );
@@ -214,6 +215,7 @@ export function InviteUserModal({
                       {role.description ? (
                         <Text style={styles.roleDesc}>{role.description}</Text>
                       ) : null}
+                      {isSelected && <RoleModulesPreview testID={`${testID}-preview`} permissions={role.permissions} />}
                     </TouchableOpacity>
                   );
                 })}

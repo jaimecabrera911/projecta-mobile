@@ -96,11 +96,11 @@ export function PlatformAdminModals({ admin }: { admin: Admin }) {
         onSubmit={async (input) => {
           admin.setRoleEditorLoading(true);
           try {
-            const role = admin.editingRole
+            const role = admin.editingRole?.id
               ? await admin.updateRole(admin.editingRole.id, input)
               : await admin.createRole(input);
             admin.showToast(
-              `Rol ${role.name} ${admin.editingRole ? 'actualizado' : 'creado'}`,
+              `Rol ${role.name} ${admin.editingRole?.id ? 'actualizado' : 'creado'}`,
               'success'
             );
           } finally {

@@ -327,13 +327,11 @@ export default function PlatformAdminScreen() {
           ) : admin.effectiveSection === 'users' ? (
             <TenantMembersSection
               admin={admin}
-              isWide={isWide}
               activeTenantCard={renderActiveTenantCard('platform-user-tenant-chip')}
             />
           ) : admin.effectiveSection === 'roles' ? (
             <TenantRolesSection
               admin={admin}
-              isWide={isWide}
               activeTenantCard={renderActiveTenantCard('platform-role-tenant-chip')}
             />
           ) : (

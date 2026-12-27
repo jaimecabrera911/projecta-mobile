@@ -6,18 +6,16 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Colors, Spacing } from '@/theme/tokens';
 import type { usePlatformAdmin } from '../hooks/use-platform-admin';
-import { MemberCard } from './MemberCard';
+import { MembersDataTable } from './MembersDataTable';
 import { platformAdminStyles as styles } from './platform-admin-styles';
 
 type Admin = ReturnType<typeof usePlatformAdmin>;
 
 export function TenantMembersSection({
   admin,
-  isWide,
   activeTenantCard,
 }: {
   admin: Admin;
-  isWide: boolean;
   activeTenantCard: React.ReactNode;
 }) {
   return (
@@ -104,7 +102,7 @@ export function TenantMembersSection({
 
           <View style={styles.subSection}>
             <Text style={styles.subSectionTitle}>
-              Miembros Activos ({admin.members.length})
+              Miembros ({admin.members.length})
             </Text>
             {!admin.canViewMembers ? (
               <View style={styles.emptyBox} testID="platform-members-no-view">
@@ -123,32 +121,18 @@ export function TenantMembersSection({
                 </Text>
               </View>
             ) : (
-              <View style={[styles.gridList, isWide && styles.gridListWide]}>
-                {admin.members.map((member) => (
-                  <View
-                    key={member.userId}
-                    style={isWide ? styles.gridItemHalf : styles.gridItemFull}
-                  >
-                    <MemberCard
-                      member={member}
-                      isCurrentUser={member.userId === admin.user?.id}
-                      canViewOrEdit={admin.canViewMembers}
-                      canEdit={admin.canInvite}
-                      canToggleStatus={admin.canInvite}
-                      canChangeRole={admin.canUpdateRole}
-                      canRemove={admin.canRemoveMember}
-                      onViewOrEdit={(m) => admin.setDetailMember(m)}
-                      onToggleStatus={(m) =>
-                        admin.setPendingConfirm({ type: 'toggle-member-status', member: m })
-                      }
-                      onChangeRole={(m) => admin.setEditingMember(m)}
-                      onRemove={(m) =>
-                        admin.setPendingConfirm({ type: 'remove-member', member: m })
-                      }
-                    />
-                  </View>
-                ))}
-              </View>
+              <MembersDataTable
+                members={admin.members}
+                currentUserId={admin.user?.id}
+                canView={admin.canViewMembers}
+                canEdit={admin.canInvite}
+                canChangeRole={admin.canUpdateRole}
+                canRemove={admin.canRemoveMember}
+                onOpen={(m) => admin.setDetailMember(m)}
+                onToggleStatus={(m) => admin.setPendingConfirm({ type: 'toggle-member-status', member: m })}
+                onChangeRole={(m) => admin.setEditingMember(m)}
+                onRemove={(m) => admin.setPendingConfirm({ type: 'remove-member', member: m })}
+              />
             )}
           </View>
         </>

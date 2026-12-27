@@ -8,8 +8,6 @@ export * from './components/CreateTenantModal';
 export * from './components/CreateTenantUserModal';
 export * from './components/InvitationCard';
 export * from './components/InviteUserModal';
-export * from './components/MemberCard';
-export * from './components/RoleCard';
 export * from './components/RoleEditorModal';
 export * from './components/TenantCard';
 export * from './components/TenantDetailModal';
