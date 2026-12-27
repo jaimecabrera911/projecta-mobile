@@ -1,5 +1,6 @@
 // src/lib/costing-api.ts
 // Cliente HTTP tipado para Proyectos (/crm/projects) y Control de Costos (/crm/projects/:id/costing).
+import { toProjectStatus } from '@/features/projects/lifecycle';
 import { Platform } from 'react-native';
 import { apiRequest } from './api-client';
 import type { Project } from '@/stores/project-store';
@@ -91,8 +92,7 @@ export interface ProjectCostingDto {
 }
 
 function mapProject(dto: ProjectApiDto): Project {
-  const status: Project['status'] =
-    dto.status === 'completed' || dto.status === 'paused' ? dto.status : 'active';
+  const status = toProjectStatus(dto.status);
   return {
     id: dto.id,
     ...(dto.dealId ? { lead_id: dto.dealId } : {}),

@@ -1,5 +1,7 @@
 // src/app/projects/[id].tsx
 // Detalle del Proyecto: datos base, responsable, alcance, espacios iniciales, diseños vinculados y accesos a Costos/Cronograma.
+import { PROJECT_STATUS } from '@/features/projects/lifecycle';
+import { ProjectStatusCard } from '@/features/projects/components/ProjectStatusCard';
 import { ProjectTeamCard } from '@/features/projects/components/ProjectTeamCard';
 import { CloseoutCard } from '@/features/flow/CloseoutCard';
 import { SharePortalButton } from '@/features/portal/components/SharePortalButton';
@@ -25,11 +27,6 @@ import {
 import { formatMoney } from '@/lib/budget-math';
 import { Colors, Radii, Shadows, Spacing, Typography } from '@/theme/tokens';
 
-const STATUS_LABEL: Record<string, string> = {
-  active: 'Activo',
-  paused: 'Pausado',
-  completed: 'Finalizado',
-};
 
 export default function ProjectDetailScreen() {
   const canViewMargins = useAuthStore((s) => s.hasPermission('budgets.margins.view'));
@@ -149,8 +146,8 @@ export default function ProjectDetailScreen() {
           <View style={styles.cardHeaderRow}>
             <View style={styles.badgeGroup}>
               <Badge
-                label={STATUS_LABEL[project.status] ?? 'Activo'}
-                variant={project.status === 'paused' ? 'warning' : 'success'}
+                label={PROJECT_STATUS[project.status].label}
+                variant={PROJECT_STATUS[project.status].variant}
                 size="sm"
               />
               {project.has_contract === false && <Badge label="Sin contrato firmado" variant="warning" size="sm" />}
@@ -260,7 +257,9 @@ export default function ProjectDetailScreen() {
 
         <ProjectTeamCard projectId={project.id} projectName={project.name} />
 
-        <CloseoutCard projectId={project.id} onClosed={() => void loadData(true)} />
+        <ProjectStatusCard projectId={project.id} status={project.status} />
+
+        {['review', 'completed', 'liquidated'].includes(project.status) && <CloseoutCard projectId={project.id} onClosed={() => void loadData(true)} />}
 
         {/* Diseños vinculados */}
         <View style={styles.sectionHeader}>

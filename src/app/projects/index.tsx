@@ -1,5 +1,7 @@
 // src/app/projects/index.tsx
 // Módulo Proyectos: listado con búsqueda, filtro por estado y acceso al detalle y sus diseños.
+import { PROJECT_STATUS, STATUS_IDS } from '@/features/projects/lifecycle';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import React from 'react';
 import {
   ActivityIndicator,
@@ -22,11 +24,9 @@ import {
 } from '@/features/projects';
 import { Colors, Radii, Spacing, Typography } from '@/theme/tokens';
 
-const STATUS_FILTERS: { id: ProjectStatusFilter; label: string }[] = [
-  { id: 'all', label: 'Todos' },
-  { id: 'active', label: 'Activos' },
-  { id: 'paused', label: 'Pausados' },
-  { id: 'completed', label: 'Finalizados' },
+const STATUS_FILTERS = [
+  { value: 'all', label: 'Todos los estados' },
+  ...STATUS_IDS.map((id) => ({ value: id, label: `${PROJECT_STATUS[id].code} · ${PROJECT_STATUS[id].label}` })),
 ];
 
 export default function ProjectsListScreen() {
@@ -92,32 +92,14 @@ export default function ProjectsListScreen() {
           ) : null}
         </View>
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filtersRow}
-        >
-          {STATUS_FILTERS.map((f) => {
-            const active = statusFilter === f.id;
-            return (
-              <TouchableOpacity
-                key={f.id}
-                style={[styles.filterChip, active && styles.filterChipActive]}
-                onPress={() => setStatusFilter(f.id)}
-                testID={`projects-filter-${f.id}`}
-              >
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    active && styles.filterChipTextActive,
-                  ]}
-                >
-                  {f.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+        <SearchableSelect
+          label="Estado"
+          options={STATUS_FILTERS}
+          value={statusFilter}
+          placeholder="Todos los estados"
+          onChange={(v) => setStatusFilter(v as ProjectStatusFilter)}
+          testID="projects-filter-status"
+        />
       </View>
 
       <ScrollView

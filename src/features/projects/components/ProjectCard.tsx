@@ -1,5 +1,6 @@
 // src/features/projects/components/ProjectCard.tsx
 // Tarjeta de proyecto (Operate Mode >= 48dp) para el listado del módulo Proyectos.
+import { PROJECT_STATUS } from '@/features/projects/lifecycle';
 import { useAuthStore } from '@/stores/auth-store';
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -9,11 +10,6 @@ import { formatMoney } from '@/lib/budget-math';
 import type { Project } from '@/stores/project-store';
 import { Colors, Radii, Shadows, Spacing, Typography } from '@/theme/tokens';
 
-const STATUS_META: Record<Project['status'], { label: string; variant: 'success' | 'warning' | 'secondary' }> = {
-  active: { label: 'Activo', variant: 'success' },
-  paused: { label: 'Pausado', variant: 'warning' },
-  completed: { label: 'Finalizado', variant: 'secondary' },
-};
 
 export interface ProjectCardProps {
   project: Project;
@@ -29,7 +25,7 @@ export function ProjectCard({
   onPress,
 }: ProjectCardProps) {
   const canViewMargins = useAuthStore((s) => s.hasPermission('budgets.margins.view'));
-  const statusMeta = STATUS_META[project.status] ?? STATUS_META.active;
+  const statusMeta = PROJECT_STATUS[project.status];
   const locationParts = [project.city, project.department].filter(Boolean);
   const locationLabel = locationParts.length > 0
     ? `${project.address}${project.address ? ' · ' : ''}${locationParts.join(', ')}`
@@ -54,7 +50,7 @@ export function ProjectCard({
         </View>
         <Badge label={statusMeta.label} variant={statusMeta.variant} size="sm" />
         {project.has_contract === false && <Badge label="Sin contrato" variant="warning" size="sm" />}
-        {project.team_count === 0 && project.status === 'active' && <Badge label="Sin equipo" variant="warning" size="sm" />}
+        {project.team_count === 0 && ['approved', 'planning', 'active'].includes(project.status) && <Badge label="Sin equipo" variant="warning" size="sm" />}
       </View>
 
       {project.project_type ? (

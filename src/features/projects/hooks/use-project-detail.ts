@@ -1,5 +1,6 @@
 // src/features/projects/hooks/use-project-detail.ts
 // Hook para el detalle de un proyecto (/projects/[id]) y sus diseños vinculados.
+import { statusApi } from '@/features/projects/status-api';
 import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCrmAssignees } from '@/features/crm/hooks/use-crm-assignees';
@@ -103,7 +104,8 @@ export function useProjectDetail() {
   };
 
   const handlePauseInstead = async (target: Project) => {
-    await updateProjectRemote(target.id, { status: 'paused' });
+    await statusApi.change(target.id, 'paused', 'Suspendida en lugar de eliminar');
+    await fetchProjects();
   };
 
   return {

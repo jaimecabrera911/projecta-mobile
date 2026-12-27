@@ -34,7 +34,6 @@ export interface EditProjectInput {
   city: string;
   projectType: string;
   assignedUserId: string | null;
-  status: Project['status'];
   initialBudget?: number;
   estimatedEndDate: string | null;
   notes: string;
@@ -48,11 +47,6 @@ export interface EditProjectModalProps {
   onSave: (projectId: string, input: EditProjectInput) => Promise<void>;
 }
 
-const STATUS_OPTIONS = [
-  { value: 'active', label: 'Activo' },
-  { value: 'paused', label: 'Pausado' },
-  { value: 'completed', label: 'Finalizado' },
-];
 
 const PROJECT_TYPE_OPTIONS = [
   { value: 'Remodelación Integral', label: 'Remodelación Integral' },
@@ -81,7 +75,6 @@ function EditProjectForm({
   const [cityId, setCityId] = useState('');
   const [cityName, setCityName] = useState(project.city || '');
   const [projectType, setProjectType] = useState(project.project_type || '');
-  const [status, setStatus] = useState<Project['status']>(project.status);
   const [budgetText, setBudgetText] = useState(
     project.budget_direct_cost ? String(Math.round(project.budget_direct_cost)) : ''
   );
@@ -133,7 +126,6 @@ function EditProjectForm({
         city: cityName.trim(),
         projectType: projectType.trim(),
         assignedUserId: assignedUserId || null,
-        status,
         // Solo si cambió: reenviar el valor redondeado choca con un presupuesto aprobado (RN-004).
         ...(canViewMargins && budgetText !== initialBudgetText ? { initialBudget: parsedBudget } : {}),
         estimatedEndDate: estimatedEndDate ? `${estimatedEndDate}T18:00:00Z` : null,
@@ -312,16 +304,7 @@ function EditProjectForm({
                   testID="edit-project-type"
                 />
               </View>
-              <View style={styles.col}>
-                <SearchableSelect
-                  label="Estado"
-                  options={STATUS_OPTIONS}
-                  value={status}
-                  placeholder="Estado"
-                  onChange={(v) => setStatus(v as Project['status'])}
-                  testID="edit-project-status"
-                />
-              </View>
+
             </View>
 
             <View style={styles.rowTwoCols}>

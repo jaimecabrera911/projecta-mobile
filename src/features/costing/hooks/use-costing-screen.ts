@@ -327,6 +327,7 @@ export function useCostingScreen() {
       await updateExpenseRemote(activeProjectId, editingExpense.id, {
         ...(editChapterId ? { chapterId: editChapterId } : {}),
         budgetItemId: editBudgetItemId || null,
+        supplierId: editingExpense.supplier_id,
         concept: editConcept.trim(),
         category: editCategory,
         registeredBy: editingExpense.registered_by,

@@ -1,3 +1,4 @@
+import { ProjectStateNotice } from '@/features/projects/components/ProjectStateNotice';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -450,6 +451,7 @@ export default function ScheduleScreen() {
 
   return (
     <View style={styles.container}>
+      <ProjectStateNotice />
       <ScrollView keyboardShouldPersistTaps="handled" onScrollBeginDrag={() => setProjectDropdownVisible(false)} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <Text style={styles.title}>Cronograma</Text>
         <Text style={styles.caption}>Selecciona un proyecto para consultar sus tareas.</Text>

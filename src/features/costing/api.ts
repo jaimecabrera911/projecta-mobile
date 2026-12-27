@@ -1,5 +1,6 @@
 // src/lib/costing-api.ts
 // Cliente HTTP tipado para Proyectos (/crm/projects) y Control de Costos (/crm/projects/:id/costing).
+import { toProjectStatus } from '@/features/projects/lifecycle';
 import { Platform } from 'react-native';
 import { apiRequest } from '@/services/api-client';
 import type { Project } from '@/stores/project-store';
@@ -67,6 +68,7 @@ interface ExpenseApiDto {
   date: string;
   notes?: string | null;
   approvalStatus?: ExpenseRecord['approval_status'];
+  supplierId?: string | null;
   createdAt: string;
 }
 
@@ -109,8 +111,7 @@ export interface ProjectCostingDto {
 }
 
 function mapProject(dto: ProjectApiDto): Project {
-  const status: Project['status'] =
-    dto.status === 'completed' || dto.status === 'paused' ? dto.status : 'active';
+  const status = toProjectStatus(dto.status);
   return {
     id: dto.id,
     ...(dto.code ? { code: dto.code } : {}),
@@ -168,6 +169,7 @@ function mapExpense(dto: ExpenseApiDto): ExpenseRecord {
     tax_percentage: typeof dto.taxPercentage === 'number' ? dto.taxPercentage : 0,
     receipt_url: dto.receiptUrl,
     approval_status: dto.approvalStatus ?? 'approved',
+    ...(dto.supplierId ? { supplier_id: dto.supplierId } : {}),
     vendor: dto.vendor,
     date: dto.date,
     ...(dto.notes ? { notes: dto.notes } : {}),

@@ -1,5 +1,6 @@
 // src/features/projects/components/ProjectsDataTable.tsx
 // Tabla de datos responsiva con paginación para el módulo Proyectos, reutilizando DataTablePaginationFooter y TableRowActionsMenu.
+import { PROJECT_STATUS } from '@/features/projects/lifecycle';
 import { useAuthStore } from '@/stores/auth-store';
 import React from 'react';
 import {
@@ -21,14 +22,6 @@ import { formatMoney } from '@/lib/budget-math';
 import type { Project } from '@/stores/project-store';
 import { Colors, Radii, Spacing } from '@/theme/tokens';
 
-const STATUS_META: Record<
-  Project['status'],
-  { label: string; variant: 'success' | 'warning' | 'secondary' }
-> = {
-  active: { label: 'Activo', variant: 'success' },
-  paused: { label: 'Pausado', variant: 'warning' },
-  completed: { label: 'Finalizado', variant: 'secondary' },
-};
 
 function getInitials(fullName: string): string {
   if (!fullName) return 'PR';
@@ -114,7 +107,7 @@ export function ProjectsDataTable({
 
           {/* Filas */}
           {projects.map((project, idx) => {
-            const statusMeta = STATUS_META[project.status] ?? STATUS_META.active;
+            const statusMeta = PROJECT_STATUS[project.status];
             const designsCount = designsCountByProjectId.get(project.id) ?? 0;
             const assigneeName = project.assigned_user_id
               ? assigneeNameById.get(project.assigned_user_id) ?? 'Sin asignar'

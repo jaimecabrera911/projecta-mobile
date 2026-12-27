@@ -1,5 +1,6 @@
 // src/app/(tabs)/daily-logs.tsx
 // Tab 4: Bitácora Diaria de Obra (Daily Logs) con Fotos y Privacidad.
+import { ProjectStateNotice } from '@/features/projects/components/ProjectStateNotice';
 import React from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Modal, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -21,6 +22,7 @@ export default function DailyLogsScreen() {
   const { logs, isLoading, isSaving, error, activeProjectId, activeProject, projectsLoading, projectsError, setActiveProjectId, fetchProjects, setLogVisibilityRemote, canViewDailyLogs, canCreate, canDelete, projectSearch, setProjectSearch, projectDropdownVisible, setProjectDropdownVisible, dropdownProjects, formVisible, editingLog, isEditing, deleteTarget, setDeleteTarget, selectedPhoto, setSelectedPhoto, detailLog, setDetailLog, weather, setWeather, officials, setOfficials, helpers, setHelpers, downtimeHours, setDowntimeHours, downtimeReason, setDowntimeReason, notes, setNotes, visibleToClient, setVisibleToClient, pendingPhotos, setPendingPhotos, formError, isCapturing, openCreateForm, openEditForm, closeForm, handleAddPhoto, handleSaveLog, handleConfirmDelete, handleRefresh, page, setPage, limit, setLimit } = useDailyLogsScreen();
   return (
     <View style={styles.container}>
+      <ProjectStateNotice />
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" onScrollBeginDrag={() => setProjectDropdownVisible(false)}>
         <View style={styles.topBanner}>
           <View style={{ flex: 1 }}>

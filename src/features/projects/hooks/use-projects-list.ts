@@ -1,5 +1,6 @@
 // src/features/projects/hooks/use-projects-list.ts
 // Hook para el listado del módulo Proyectos (/projects).
+import { statusApi } from '@/features/projects/status-api';
 import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCrmAssignees } from '@/features/crm/hooks/use-crm-assignees';
@@ -128,7 +129,8 @@ export function useProjectsList() {
   };
 
   const handlePauseInstead = async (project: Project) => {
-    await updateProjectRemote(project.id, { status: 'paused' });
+    await statusApi.change(project.id, 'paused', 'Suspendida en lugar de eliminar');
+    await fetchProjects();
   };
 
   return {

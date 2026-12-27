@@ -1,5 +1,6 @@
 // src/stores/project-store.ts
 // Gestión de Obras Activas y Proyecto Global Seleccionado.
+import type { ProjectStatus } from '@/features/projects/lifecycle';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -23,7 +24,7 @@ export interface Project {
   estimated_end_date?: string | null;
   notes?: string;
   initial_spaces?: string[];
-  status: 'active' | 'completed' | 'paused';
+  status: ProjectStatus;
   has_contract?: boolean;
   /** Participantes de campo (sin permiso para ver todas las obras). */
   team_count?: number;
