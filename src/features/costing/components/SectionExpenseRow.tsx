@@ -16,7 +16,6 @@ export interface ExpenseActions {
   onOpen: (expense: ExpenseRecord) => void;
   onEdit: (expense: ExpenseRecord) => void;
   onDelete: (expense: ExpenseRecord) => void;
-  onReview: (expense: ExpenseRecord, decision: 'approve' | 'reject') => void;
 }
 
 export function SectionExpenseRow({ expense, actions }: { expense: ExpenseRecord; actions: ExpenseActions }) {
@@ -39,16 +38,13 @@ export function SectionExpenseRow({ expense, actions }: { expense: ExpenseRecord
           </Text>
         </View>
       </TouchableOpacity>
-      {review ? <Badge size="sm" variant="warning" label={expense.approval_status === 'pending' ? 'Por aprobar' : 'No aprobado'} /> : null}
+      {review ? <Badge size="sm" variant="warning" label={expense.approval_status === 'pending' ? 'Por aprobar' : 'Rechazado'} /> : null}
       {actions.canViewMargins && <Text style={styles.expenseAmount}>{formatMoney(expense.amount)}</Text>}
+      {actions.canManage && expense.approval_status === 'pending' && (
+        <Button testID={`costing-expense-review-${expense.id}`} label="Revisar" variant="success" size="sm" onPress={() => actions.onOpen(expense)} />
+      )}
       {actions.canManage && (
         <>
-          {expense.approval_status === 'pending' && (
-            <>
-              <Button testID={`costing-expense-approve-section-${expense.id}`} label="Aprobar" variant="success" size="sm" onPress={() => actions.onReview(expense, 'approve')} />
-              <Button testID={`costing-expense-reject-section-${expense.id}`} label="No aprobar" variant="ghost" size="sm" onPress={() => actions.onReview(expense, 'reject')} />
-            </>
-          )}
           <TouchableOpacity style={styles.iconButton} onPress={() => actions.onEdit(expense)} accessibilityLabel={`Editar gasto ${expense.concept}`} testID={`costing-expense-edit-${expense.id}`}>
             <Ionicons name="pencil" size={17} color={Colors.info} />
           </TouchableOpacity>

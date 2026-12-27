@@ -19,8 +19,8 @@ export const flowApi = {
     apiRequest(`${project(projectId)}/change-orders/${id}/quote`, { method: 'PUT', requiresAuth: true, body }),
   rejectChangeOrder: (projectId: string, id: string) =>
     apiRequest(`${project(projectId)}/change-orders/${id}/reject`, { method: 'POST', requiresAuth: true }),
-  reviewExpense: (projectId: string, id: string, decision: 'approve' | 'reject') =>
-    apiRequest(`${project(projectId)}/expenses/${id}/${decision}`, { method: 'POST', requiresAuth: true }),
+  reviewExpense: (projectId: string, id: string, decision: 'approve' | 'reject', reason?: string) =>
+    apiRequest(`${project(projectId)}/expenses/${id}/${decision}`, { method: 'POST', requiresAuth: true, body: reason ? { reason } : {} }),
   getCloseout: (projectId: string) =>
     apiRequest<{ closeout: Closeout | null }>(`${project(projectId)}/closeout`, { requiresAuth: true }),
   closeProject: (

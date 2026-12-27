@@ -1,6 +1,7 @@
 // Selector con búsqueda. El panel de opciones se abre en un Modal anclado al campo (medido con
 // measureInWindow), nunca dentro del flujo del formulario: en react-native-web cada View crea su propio
 // contexto de apilamiento, así que un panel `position: absolute` queda tapado por los campos siguientes.
+import { matchesSearch } from '@/lib/search';
 import React, { useMemo, useRef, useState } from 'react';
 import {
   Modal,
@@ -21,6 +22,16 @@ import { Colors, Radii, Shadows, Spacing, Typography } from '@/theme/tokens';
 export interface SearchableSelectOption {
   value: string;
   label: string;
+  /** Segunda línea; también se busca en ella. */
+  description?: string;
+}
+
+/** Acción fija bajo la lista, por ejemplo crear lo que no se encontró. Recibe lo escrito. */
+export interface SearchableSelectAction {
+  key: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  label: (query: string) => string;
+  onPress: (query: string) => void;
 }
 
 interface SearchableSelectProps {
@@ -31,6 +42,8 @@ interface SearchableSelectProps {
   onChange: (value: string) => void;
   disabled?: boolean;
   testID: string;
+  actions?: SearchableSelectAction[];
+  searchPlaceholder?: string;
 }
 
 const PANEL_MAX_HEIGHT = 320;
@@ -46,6 +59,8 @@ export function SearchableSelect({
   onChange,
   disabled = false,
   testID,
+  actions,
+  searchPlaceholder,
 }: SearchableSelectProps) {
   const triggerRef = useRef<HostInstance>(null);
   const { width: winW, height: winH } = useWindowDimensions();
@@ -54,11 +69,7 @@ export function SearchableSelect({
   const isOpen = anchor !== null;
   const selected = options.find((option) => option.value === value);
   const filtered = useMemo(() => {
-    const normalized = search.trim().toLocaleLowerCase('es-CO');
-    if (!normalized) return options;
-    return options.filter((option) =>
-      option.label.toLocaleLowerCase('es-CO').includes(normalized),
-    );
+    return options.filter((option) => matchesSearch(search, option.label, option.description));
   }, [options, search]);
 
   const open = () => {
@@ -128,7 +139,7 @@ export function SearchableSelect({
                 autoFocus
                 value={search}
                 onChangeText={setSearch}
-                placeholder={selected ? selected.label : placeholder}
+                placeholder={searchPlaceholder ?? (selected ? selected.label : placeholder)}
                 placeholderTextColor={Colors.textMuted}
                 style={styles.searchInput}
                 accessibilityLabel={`Buscar en ${label || placeholder}`}
@@ -153,9 +164,12 @@ export function SearchableSelect({
                       style={[styles.option, isSelected && styles.optionSelected]}
                       testID={`${testID}-option-${option.value}`}
                     >
-                      <Text style={[styles.optionText, isSelected && styles.optionTextSelected]}>
-                        {option.label}
-                      </Text>
+                      <View style={styles.optionBody}>
+                        <Text style={[styles.optionText, isSelected && styles.optionTextSelected]}>
+                          {option.label}
+                        </Text>
+                        {option.description ? <Text style={styles.optionSub}>{option.description}</Text> : null}
+                      </View>
                       {isSelected ? (
                         <Ionicons name="checkmark" size={20} color={Colors.primaryHover} />
                       ) : null}
@@ -164,6 +178,21 @@ export function SearchableSelect({
                 })
               )}
             </ScrollView>
+            {actions?.map((action) => (
+              <TouchableOpacity
+                key={action.key}
+                style={styles.action}
+                accessibilityRole="button"
+                onPress={() => {
+                  close();
+                  action.onPress(search.trim());
+                }}
+                testID={`${testID}-action-${action.key}`}
+              >
+                <Ionicons name={action.icon} size={20} color={Colors.primaryHover} />
+                <Text style={styles.actionText} numberOfLines={1}>{action.label(search.trim())}</Text>
+              </TouchableOpacity>
+            ))}
           </View>
         )}
       </Modal>
@@ -228,7 +257,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
   },
   optionSelected: { backgroundColor: Colors.primaryLight },
-  optionText: { ...Typography.body, color: Colors.text, flex: 1 },
+  optionBody: { flex: 1, paddingVertical: Spacing.xs },
+  optionText: { ...Typography.body, color: Colors.text },
+  optionSub: { ...Typography.caption, color: Colors.textSecondary },
+  action: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, minHeight: 48, paddingHorizontal: Spacing.md, borderTopWidth: 1, borderTopColor: Colors.border, backgroundColor: Colors.primaryLight },
+  actionText: { ...Typography.bodyBold, color: Colors.primaryHover, flex: 1 },
   optionTextSelected: { color: Colors.primaryHover, fontWeight: '700' },
   empty: { ...Typography.body, color: Colors.textMuted, padding: Spacing.lg, textAlign: 'center' },
 });

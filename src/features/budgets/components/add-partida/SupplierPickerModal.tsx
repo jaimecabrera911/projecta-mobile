@@ -1,5 +1,6 @@
 // Selector múltiple de proveedores. Replica el patrón de SearchableSelect: panel en Modal transparente
 // anclado al disparador con measureInWindow, búsqueda interna, cierre con backdrop/Escape y filas >= 48dp.
+import { matchesSearch, supplierTitle } from '@/lib/search';
 import React, { useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -58,14 +59,7 @@ export function SupplierPickerModal({
   const isOpen = anchor !== null;
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLocaleLowerCase('es-CO');
-    if (!q) return suppliers;
-    return suppliers.filter((s) => {
-      const label = supplierCategoryLabel(s).toLocaleLowerCase('es-CO');
-      return (
-        s.name.toLocaleLowerCase('es-CO').includes(q) || label.includes(q)
-      );
-    });
+    return suppliers.filter((s) => matchesSearch(search, s.name, s.tradeName, s.taxId, supplierCategoryLabel(s)));
   }, [suppliers, search]);
 
   if (!canBrowse) {
@@ -238,7 +232,7 @@ export function SupplierPickerModal({
                       key={supplier.id}
                       accessibilityRole="checkbox"
                       accessibilityState={{ checked: isSelected }}
-                      accessibilityLabel={`${supplier.name}, ${supplierCategoryLabel(supplier)}`}
+                      accessibilityLabel={`${supplierTitle(supplier)}, ${supplierCategoryLabel(supplier)}`}
                       onPress={() => toggle(supplier)}
                       style={[styles.option, isSelected && styles.optionSelected]}
                       testID={`${testID}-option-${supplier.id}`}
@@ -253,7 +247,7 @@ export function SupplierPickerModal({
                           style={[styles.optionText, isSelected && styles.optionTextSelected]}
                           numberOfLines={1}
                         >
-                          {supplier.name}
+                          {supplierTitle(supplier)}
                         </Text>
                         <Text style={styles.optionMeta} numberOfLines={1}>
                           {supplierCategoryLabel(supplier)}

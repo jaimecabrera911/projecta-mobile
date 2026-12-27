@@ -1,5 +1,6 @@
 // src/stores/costing-store.ts
 // HU-13 / HU-14: Job Costing (Presupuesto vs Real), Gastos con Foto y Órdenes de Cambio.
+import type { Attachment } from '@/features/costing/attachments';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -12,6 +13,12 @@ export type ExpenseCategory = 'material' | 'labor' | 'equipment' | 'subcontract'
 export interface ExpenseRecord {
   /** `pending`: supera el presupuesto aprobado y espera al dueño. */
   approval_status?: 'approved' | 'pending' | 'rejected';
+  review_reason?: string;
+  payment_method?: string;
+  receipt_content_type?: string;
+  attachments?: Attachment[];
+  reviewed_by_name?: string;
+  reviewed_at?: string;
   id: string;
   project_id: string;
   chapter_id: string;
@@ -184,6 +191,8 @@ interface CostingState {
       unitPrice?: number;
       taxPercentage?: number;
       receiptUrl: string;
+      attachmentUrls?: string[];
+      paymentMethod?: string;
       supplierId?: string;
       vendor: string;
       date: string;
@@ -206,6 +215,8 @@ interface CostingState {
       unitPrice?: number;
       taxPercentage?: number;
       receiptUrl: string;
+      attachmentUrls?: string[];
+      paymentMethod?: string;
       supplierId?: string;
       vendor: string;
       date: string;

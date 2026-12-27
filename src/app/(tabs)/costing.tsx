@@ -50,7 +50,7 @@ export default function CostingScreen() {
   const [teamVisible, setTeamVisible] = useState(false);
   const updateExpenseRemote = useCostingStore((st) => st.updateExpenseRemote);
   const canManageTeam = useAuthStore((st) => st.hasPermission('projects.manage'));
-  const { router, projects, activeProjectId, setActiveProjectId, fetchProjects, activeProject, projectsLoading, projectsError, chapters, expenses, changeOrders, fetchProjectCosting, approveChangeOrderRemote, costingLoading, costingError, budgets, linkedBudget, linkedBudgetIds, canViewCosting, canManageCosting, canViewMargins, selectedReceipt, setSelectedReceipt, projectSelectorVisible, projectSearch, setProjectSearch, createProjectVisible, setCreateProjectVisible, createChapterVisible, setCreateChapterVisible, selectedExpense, setSelectedExpense, editingExpense, setEditingExpense, expenseToDelete, setExpenseToDelete, editConcept, setEditConcept, editVendor, setEditVendor, editCategory, setEditCategory, editChapterId, setEditChapterId, editNotes, setEditNotes, editReceiptPhoto, isPickingEditReceipt, editExpenseError, deleteExpenseError, isSavingExpense, isDeletingExpense, newProjectName, setNewProjectName, newProjectAddress, setNewProjectAddress, newProjectClient, setNewProjectClient, newProjectBudgetId, setNewProjectBudgetId, newProjectInitialBudget, setNewProjectInitialBudget, createProjectError, isSavingProject, newChapterName, setNewChapterName, newChapterBaseCost, setNewChapterBaseCost, createChapterError, setCreateChapterError, isSavingChapter, openCreateProjectModal, handleCreateProject, handleCreateChapter, summary, chapterNameById, filteredProjects, openProjectSelector, closeProjectSelector, chapterOptions, openExpenseDetail, openExpenseEdit, handleReplaceEditReceipt, requestDeleteExpense, handleSaveExpenseEdit, handleConfirmDeleteExpense } = costing;
+  const { router, projects, activeProjectId, setActiveProjectId, fetchProjects, activeProject, projectsLoading, projectsError, chapters, expenses, changeOrders, fetchProjectCosting, approveChangeOrderRemote, costingLoading, costingError, budgets, linkedBudget, linkedBudgetIds, canViewCosting, canManageCosting, canViewMargins, selectedReceipt, setSelectedReceipt, projectSelectorVisible, projectSearch, setProjectSearch, createProjectVisible, setCreateProjectVisible, createChapterVisible, setCreateChapterVisible, selectedExpense, setSelectedExpense, editingExpense, setEditingExpense, expenseToDelete, setExpenseToDelete, editConcept, setEditConcept, editVendor, setEditVendor, editCategory, setEditCategory, editChapterId, setEditChapterId, editNotes, setEditNotes, editExpenseError, deleteExpenseError, isSavingExpense, isDeletingExpense, newProjectName, setNewProjectName, newProjectAddress, setNewProjectAddress, newProjectClient, setNewProjectClient, newProjectBudgetId, setNewProjectBudgetId, newProjectInitialBudget, setNewProjectInitialBudget, createProjectError, isSavingProject, newChapterName, setNewChapterName, newChapterBaseCost, setNewChapterBaseCost, createChapterError, setCreateChapterError, isSavingChapter, openCreateProjectModal, handleCreateProject, handleCreateChapter, summary, chapterNameById, filteredProjects, openProjectSelector, closeProjectSelector, chapterOptions, openExpenseDetail, openExpenseEdit, requestDeleteExpense, handleSaveExpenseEdit, handleConfirmDeleteExpense } = costing;
   const [signingOrder, setSigningOrder] = useState<ChangeOrder | null>(null);
   const [signingBusy, setSigningBusy] = useState(false);
   const [requesting, setRequesting] = useState(false);
@@ -93,10 +93,6 @@ export default function CostingScreen() {
     onOpen: openExpenseDetail,
     onEdit: openExpenseEdit,
     onDelete: requestDeleteExpense,
-    onReview: (expense, decision) => {
-      if (!activeProjectId) return;
-      void runFlow(flowApi.reviewExpense(activeProjectId, expense.id, decision), decision === 'approve' ? 'Gasto aprobado.' : 'Gasto no aprobado.');
-    },
   };
 
   const assignExpense = (expense: ExpenseRecord, budgetItemId: string) => {
@@ -401,23 +397,11 @@ export default function CostingScreen() {
             {exp.approval_status && exp.approval_status !== 'approved' && (
               <View style={styles.coPrices} testID={`costing-expense-review-${exp.id}`}>
                 <Badge
-                  label={exp.approval_status === 'pending' ? 'Supera el presupuesto: por aprobar' : 'No aprobado'}
+                  label={exp.approval_status === 'pending' ? 'Supera el presupuesto: por aprobar' : 'Rechazado'}
                   variant="warning"
                 />
-                {exp.approval_status === 'pending' && canManageCosting && activeProjectId && (
-                  <>
-                    <Button
-                      testID={`costing-expense-approve-${exp.id}`}
-                      label="Aprobar"
-                      onPress={() => void runFlow(flowApi.reviewExpense(activeProjectId, exp.id, 'approve'), 'Gasto aprobado.')}
-                    />
-                    <Button
-                      testID={`costing-expense-reject-${exp.id}`}
-                      label="No aprobar"
-                      variant="ghost"
-                      onPress={() => void runFlow(flowApi.reviewExpense(activeProjectId, exp.id, 'reject'), 'Gasto no aprobado.')}
-                    />
-                  </>
+                {exp.approval_status === 'pending' && canManageCosting && (
+                  <Button testID={`costing-expense-review-recent-${exp.id}`} label="Revisar" variant="success" size="sm" onPress={() => openExpenseDetail(exp)} />
                 )}
               </View>
             )}

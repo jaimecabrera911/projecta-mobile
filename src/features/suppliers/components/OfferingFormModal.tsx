@@ -1,5 +1,6 @@
 // src/features/suppliers/components/OfferingFormModal.tsx
 // Permite vincular un Insumo o Acabado existente —o crear uno nuevo al vuelo— a un Proveedor con su propio precio.
+import { matchesSearch } from '@/lib/search';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -159,7 +160,7 @@ export function OfferingFormModal({
   const filteredSuppliers = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q || fixedSupplierId) return suppliers.slice(0, 12);
-    return suppliers.filter((s) => s.name.toLowerCase().includes(q)).slice(0, 12);
+    return suppliers.filter((s) => matchesSearch(q, s.name, s.tradeName, s.taxId)).slice(0, 12);
   }, [suppliers, search, fixedSupplierId]);
 
   const filteredProducts = useMemo(() => {

@@ -1,8 +1,8 @@
 // src/features/costing/hooks/use-costing-screen.ts
 // Hook que encapsula toda la lógica de estado, carga y acciones del Control Financiero (Job Costing).
+import { uploadAttachments, type Attachment } from '@/features/costing/attachments';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { captureOrPickPhoto } from '@/lib/image-utils';
 import {
   calcExpenseCostBreakdown,
   parseCurrencyInput,
@@ -41,7 +41,6 @@ export function useCostingScreen() {
     createChapterRemote,
     updateExpenseRemote,
     deleteExpenseRemote,
-    uploadExpenseReceiptRemote,
     approveChangeOrderRemote,
     clearCosting,
     isLoading: costingLoading,
@@ -85,8 +84,9 @@ export function useCostingScreen() {
   const [editChapterId, setEditChapterId] = useState('');
   const [editBudgetItemId, setEditBudgetItemId] = useState('');
   const [editNotes, setEditNotes] = useState('');
-  const [editReceiptPhoto, setEditReceiptPhoto] = useState<string | null>(null);
-  const [isPickingEditReceipt, setIsPickingEditReceipt] = useState(false);
+  const [editFiles, setEditFiles] = useState<Attachment[]>([]);
+  const [editPaymentMethod, setEditPaymentMethod] = useState('');
+  const [editSupplierId, setEditSupplierId] = useState<string | null>(null);
   const [editExpenseError, setEditExpenseError] = useState<string | null>(null);
   const [deleteExpenseError, setDeleteExpenseError] = useState<string | null>(null);
   const [isSavingExpense, setIsSavingExpense] = useState(false);
@@ -267,17 +267,13 @@ export function useCostingScreen() {
     setEditChapterId(expense.chapter_id ?? '');
     setEditBudgetItemId(expense.budget_item_id ?? '');
     setEditNotes(expense.notes ?? '');
-    setEditReceiptPhoto(expense.receipt_url);
+    setEditFiles([
+      { uri: expense.receipt_url, name: 'comprobante', type: expense.receipt_content_type ?? 'image/jpeg' },
+      ...(expense.attachments ?? []),
+    ]);
+    setEditSupplierId(expense.supplier_id ?? null);
+    setEditPaymentMethod(expense.payment_method ?? '');
     setEditExpenseError(null);
-  };
-
-  const handleReplaceEditReceipt = async (source: 'camera' | 'library') => {
-    setIsPickingEditReceipt(true);
-    const uri = await captureOrPickPhoto({ source, maxDimension: 1200 });
-    setIsPickingEditReceipt(false);
-    if (uri) {
-      setEditReceiptPhoto(uri);
-    }
   };
 
   const requestDeleteExpense = (expense: ExpenseRecord) => {
@@ -316,18 +312,12 @@ export function useCostingScreen() {
     setIsSavingExpense(true);
     setEditExpenseError(null);
     try {
-      let receiptUrl = editingExpense.receipt_url;
-      if (editReceiptPhoto && editReceiptPhoto !== editingExpense.receipt_url) {
-        const uploadedReceipt = await uploadExpenseReceiptRemote(activeProjectId, {
-          uri: editReceiptPhoto,
-        });
-        receiptUrl = uploadedReceipt.url;
-      }
+      const [receiptUrl, ...attachmentUrls] = await uploadAttachments(activeProjectId, editFiles);
 
       await updateExpenseRemote(activeProjectId, editingExpense.id, {
         ...(editChapterId ? { chapterId: editChapterId } : {}),
         budgetItemId: editBudgetItemId || null,
-        supplierId: editingExpense.supplier_id,
+        supplierId: editSupplierId ?? undefined,
         concept: editConcept.trim(),
         category: editCategory,
         registeredBy: editingExpense.registered_by,
@@ -337,6 +327,8 @@ export function useCostingScreen() {
         unitPrice: breakdown.unitPrice,
         taxPercentage: breakdown.taxPercentage,
         receiptUrl,
+        attachmentUrls,
+        paymentMethod: editPaymentMethod,
         vendor: editVendor.trim() || 'Proveedor Local',
         date: editingExpense.date,
         ...(editNotes.trim() ? { notes: editNotes.trim() } : {}),
@@ -429,8 +421,12 @@ export function useCostingScreen() {
     setEditBudgetItemId,
     editNotes,
     setEditNotes,
-    editReceiptPhoto,
-    isPickingEditReceipt,
+    editFiles,
+    setEditFiles,
+    editSupplierId,
+    setEditSupplierId,
+    editPaymentMethod,
+    setEditPaymentMethod,
     editExpenseError,
     deleteExpenseError,
     isSavingExpense,
@@ -465,7 +461,6 @@ export function useCostingScreen() {
     chapterOptions,
     openExpenseDetail,
     openExpenseEdit,
-    handleReplaceEditReceipt,
     requestDeleteExpense,
     handleSaveExpenseEdit,
     handleConfirmDeleteExpense,

@@ -14,14 +14,20 @@ export interface Comment {
 
 export type CommentTarget =
   | { kind: 'deal'; dealId: string }
-  | { kind: 'task'; projectId: string; taskId: string };
+  | { kind: 'task'; projectId: string; taskId: string }
+  | { kind: 'expense'; projectId: string; expenseId: string };
 
 const auth = { requiresAuth: true } as const;
 
-export const targetKey = (t: CommentTarget) => (t.kind === 'deal' ? `deal:${t.dealId}` : `task:${t.taskId}`);
+export const targetKey = (t: CommentTarget) =>
+  t.kind === 'deal' ? `deal:${t.dealId}` : t.kind === 'task' ? `task:${t.taskId}` : `expense:${t.expenseId}`;
 
 const path = (t: CommentTarget) =>
-  t.kind === 'deal' ? `/crm/deals/${t.dealId}/comments` : `/crm/projects/${t.projectId}/tasks/${t.taskId}/comments`;
+  t.kind === 'deal'
+    ? `/crm/deals/${t.dealId}/comments`
+    : t.kind === 'task'
+      ? `/crm/projects/${t.projectId}/tasks/${t.taskId}/comments`
+      : `/crm/projects/${t.projectId}/expenses/${t.expenseId}/comments`;
 
 export const commentsApi = {
   list: (t: CommentTarget) => apiRequest<{ items: Comment[] }>(path(t), auth),

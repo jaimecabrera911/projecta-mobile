@@ -35,8 +35,8 @@ export function NotificationsBell() {
     void notificationsApi.read(item.id).then(refresh, () => undefined);
     if (item.entityType === 'budget') {
       router.push(`/budgets/${item.entityId}`);
-    } else if (item.type === 'expense_pending' || item.type.startsWith('change_order')) {
-      useProjectStore.getState().setActiveProjectId(item.entityId);
+    } else if (item.entityType === 'expense' || item.type === 'expense_pending' || item.type.startsWith('change_order')) {
+      useProjectStore.getState().setActiveProjectId(item.projectId ?? item.entityId);
       router.push('/costing');
     } else {
       router.push(`/projects/${item.entityId}`);

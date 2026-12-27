@@ -1,4 +1,5 @@
 // src/features/suppliers/components/SupplierFormModal.tsx
+import { PaymentMethodSelect } from '@/features/treasury/components/PaymentMethodSelect';
 import React, { useEffect, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,6 +18,8 @@ import { Colors, Radii, Spacing, Typography } from '@/theme/tokens';
 import { SupplierCategoryField } from './SupplierCategoryField';
 
 interface SupplierFormModalProps {
+  /** Texto buscado que no existía: llega escrito en el formulario. */
+  initialName?: string;
   visible: boolean;
   onClose: () => void;
   onSubmit: (payload: Omit<SaveSupplierPayload, 'id'>) => Promise<void>;
@@ -39,9 +42,11 @@ export function SupplierFormModal({
   onSubmit,
   initialSupplier,
   canManageFinancials = true,
+  initialName = '',
   quickMode = false,
 }: SupplierFormModalProps) {
   const [name, setName] = useState('');
+  const [tradeName, setTradeName] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [categories, setCategories] = useState<SupplierCategoryEntry[]>([]);
   const [phone, setPhone] = useState('');
@@ -53,11 +58,12 @@ export function SupplierFormModal({
   // Tipos de documento, departamentos y ciudades salen del mismo hook que usan los demás formularios.
   const { documentTypes, departments, cities } = useLocationCatalogs({
     departamentoId: departmentId,
-    enabled: visible && !quickMode,
+    enabled: visible,
   });
   const docTypeOptions = documentTypes.length > 0 ? documentTypes : FALLBACK_DOCUMENT_TYPES;
   const [email, setEmail] = useState('');
   const [bankInfo, setBankInfo] = useState('');
+  const [preferredMethodId, setPreferredMethodId] = useState('');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -79,7 +85,7 @@ export function SupplierFormModal({
   }, [visible]);
 
   // El formulario se recarga al abrirse o al cambiar de registro (durante el render, sin efecto).
-  const formSource = visible ? JSON.stringify([initialSupplier]) : null;
+  const formSource = visible ? JSON.stringify([initialSupplier, initialName]) : null;
   const [loadedSource, setLoadedSource] = useState<string | null>(null);
   if (formSource !== loadedSource) {
     setLoadedSource(formSource);
@@ -87,6 +93,7 @@ export function SupplierFormModal({
       setError(null);
       if (initialSupplier) {
         setName(initialSupplier.name);
+        setTradeName(initialSupplier.tradeName || '');
         setCategoryId(initialSupplier.categoryId || '');
         setPhone(initialSupplier.phone || '');
         setDocumentType(initialSupplier.documentType || 'NIT');
@@ -96,9 +103,11 @@ export function SupplierFormModal({
         setAddress(initialSupplier.address || '');
         setEmail(initialSupplier.email || '');
         setBankInfo(initialSupplier.bankInfo || '');
+        setPreferredMethodId(initialSupplier.preferredPaymentMethodId || '');
         setNotes(initialSupplier.notes || '');
       } else {
-        setName('');
+        setName(initialName);
+        setTradeName('');
         setCategoryId('');
         setPhone('');
         setDocumentType('NIT');
@@ -108,6 +117,7 @@ export function SupplierFormModal({
         setAddress('');
         setEmail('');
         setBankInfo('');
+        setPreferredMethodId('');
         setNotes('');
       }
     }
@@ -129,21 +139,39 @@ export function SupplierFormModal({
       setError('Ingresa el nombre del proveedor (mínimo 2 caracteres).');
       return;
     }
+    // En el alta rápida la identificación y la ubicación son obligatorias.
+    if (quickMode) {
+      const missing = [
+        !documentType && 'tipo de documento',
+        !taxId.trim() && 'número de documento',
+        !departmentId && 'departamento',
+        !cityId && 'ciudad',
+        !address.trim() && 'dirección',
+      ].filter(Boolean);
+      if (missing.length > 0) {
+        setError(`Completa: ${missing.join(', ')}.`);
+        return;
+      }
+    }
     setSaving(true);
     setError(null);
     try {
       await onSubmit({
         name: trimmed,
+        // Vacío borra el nombre comercial; si nunca tuvo, no se envía.
+        ...(tradeName.trim() || initialSupplier?.tradeName ? { tradeName: tradeName.trim() } : {}),
         ...(effectiveCategoryId ? { categoryId: effectiveCategoryId } : { category: 'general' }),
-        departmentId: !quickMode && departmentId ? departmentId : null,
-        cityId: !quickMode && departmentId && cityId ? cityId : null,
-        address: !quickMode ? address.trim() || undefined : undefined,
+        departmentId: departmentId || null,
+        cityId: departmentId && cityId ? cityId : null,
+        address: address.trim() || undefined,
         phone: phone.trim() || undefined,
-        documentType: !quickMode && taxId.trim() ? documentType || undefined : undefined,
+        documentType: taxId.trim() ? documentType || undefined : undefined,
         taxId: taxId.trim() || undefined,
         email: email.trim() || undefined,
         bankInfo: canManageFinancials ? bankInfo.trim() || undefined : undefined,
         notes: notes.trim() || undefined,
+        // Vacío quita la preferencia; si nunca tuvo, no se envía.
+        ...(preferredMethodId || initialSupplier?.preferredPaymentMethodId ? { preferredPaymentMethodId: preferredMethodId } : {}),
         isActive: true,
       });
       onClose();
@@ -169,7 +197,7 @@ export function SupplierFormModal({
               </Text>
               <Text style={styles.modalSubtitle}>
                 {quickMode
-                  ? 'Solo el nombre es obligatorio para no frenar el registro en obra.'
+                  ? 'Los campos con * son obligatorios.'
                   : 'Centraliza datos de contacto, WhatsApp y especialidad.'}
               </Text>
             </View>
@@ -182,36 +210,43 @@ export function SupplierFormModal({
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.body}
           >
-            {!quickMode && (
-              <View style={styles.row}>
-                <View style={styles.col}>
-                  <SearchableSelect
-                    label="Tipo de documento"
-                    placeholder="Selecciona tipo de documento"
-                    options={docTypeOptions}
-                    value={documentType}
-                    onChange={setDocumentType}
-                    testID="supplier-document-type"
-                  />
-                </View>
-                <View style={styles.col}>
-                  <Input
-                    label="Número de documento / NIT"
-                    placeholder={documentType === 'NIT' ? 'Ej. 900.123.456-7' : 'Ej. 1020304050'}
-                    value={taxId}
-                    onChangeText={setTaxId}
-                    testID="supplier-tax-id"
-                  />
-                </View>
+            <View style={styles.row}>
+              <View style={styles.col}>
+                <SearchableSelect
+                  label={quickMode ? 'Tipo de documento *' : 'Tipo de documento'}
+                  placeholder="Selecciona tipo de documento"
+                  options={docTypeOptions}
+                  value={documentType}
+                  onChange={setDocumentType}
+                  testID="supplier-document-type"
+                />
               </View>
-            )}
+              <View style={styles.col}>
+                <Input
+                  label={quickMode ? 'Número de documento / NIT *' : 'Número de documento / NIT'}
+                  placeholder={documentType === 'NIT' ? 'Ej. 900.123.456-7' : 'Ej. 1020304050'}
+                  value={taxId}
+                  onChangeText={setTaxId}
+                  testID="supplier-tax-id"
+                />
+              </View>
+            </View>
 
             <Input
-              label="Nombre o Razón Social *"
+              label="Razón social *"
               placeholder="Ej. Ferretería El Sol / Maderas del Norte"
               value={name}
               onChangeText={setName}
               testID="supplier-name"
+            />
+
+            <Input
+              label="Nombre comercial (opcional)"
+              placeholder="Como se conoce al proveedor"
+              value={tradeName}
+              onChangeText={setTradeName}
+              maxLength={150}
+              testID="supplier-trade-name"
             />
 
             <SupplierCategoryField
@@ -230,6 +265,42 @@ export function SupplierFormModal({
               testID="supplier-phone"
             />
 
+            <View style={styles.row}>
+              <View style={styles.col}>
+                <SearchableSelect
+                  label={quickMode ? 'Departamento *' : 'Departamento'}
+                  placeholder="Buscar departamento"
+                  options={departments}
+                  value={departmentId}
+                  onChange={(value) => {
+                    setDepartmentId(value);
+                    setCityId('');
+                  }}
+                  testID="supplier-department"
+                />
+              </View>
+              <View style={styles.col}>
+                <SearchableSelect
+                  label={quickMode ? 'Ciudad *' : 'Ciudad'}
+                  placeholder={
+                    departmentId ? 'Buscar ciudad' : 'Selecciona primero un departamento'
+                  }
+                  options={cities}
+                  value={cityId}
+                  onChange={setCityId}
+                  disabled={!departmentId}
+                  testID="supplier-city"
+                />
+              </View>
+            </View>
+            <Input
+              label={quickMode ? 'Dirección *' : 'Dirección'}
+              placeholder="Ej. Calle 45 # 12-30, Bodega 2"
+              value={address}
+              onChangeText={setAddress}
+              testID="supplier-address"
+            />
+
             {!quickMode && (
               <>
                 <Input
@@ -242,45 +313,16 @@ export function SupplierFormModal({
                   testID="supplier-email"
                 />
 
-                <View style={styles.row}>
-                  <View style={styles.col}>
-                    <SearchableSelect
-                      label="Departamento"
-                      placeholder="Buscar departamento"
-                      options={departments}
-                      value={departmentId}
-                      onChange={(value) => {
-                        setDepartmentId(value);
-                        setCityId('');
-                      }}
-                      testID="supplier-department"
-                    />
-                  </View>
-                  <View style={styles.col}>
-                    <SearchableSelect
-                      label="Ciudad"
-                      placeholder={
-                        departmentId ? 'Buscar ciudad' : 'Selecciona primero un departamento'
-                      }
-                      options={cities}
-                      value={cityId}
-                      onChange={setCityId}
-                      disabled={!departmentId}
-                      testID="supplier-city"
-                    />
-                  </View>
-                </View>
-                <Input
-                  label="Dirección"
-                  placeholder="Ej. Calle 45 # 12-30, Bodega 2"
-                  value={address}
-                  onChangeText={setAddress}
-                  testID="supplier-address"
+                <PaymentMethodSelect
+                  by="id"
+                  label="Medio de pago preferido"
+                  value={preferredMethodId}
+                  onChange={setPreferredMethodId}
+                  testID="supplier-payment-method"
                 />
-
                 {canManageFinancials && (
                   <Input
-                    label="Cuenta bancaria / Nequi / Daviplata"
+                    label="Datos de pago (texto libre)"
                     placeholder="Ej. Bancolombia Ahorros 123-456789-00"
                     value={bankInfo}
                     onChangeText={setBankInfo}

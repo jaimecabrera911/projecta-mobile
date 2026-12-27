@@ -1,18 +1,19 @@
 // Gasto libre de una sección, sin partida. El comprobante es obligatorio (RN-003).
+import { PaymentMethodSelect } from '@/features/treasury/components/PaymentMethodSelect';
+import { AttachmentsField } from './AttachmentsField';
+import { uploadAttachments, type Attachment } from '../attachments';
+import { SupplierSelect } from '@/features/suppliers/components/SupplierSelect';
 import React, { useRef, useState } from 'react';
 import { Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { SelectChip } from '@/components/ui/SelectChip';
 import { toLocalDate } from '@/lib/date';
 import { errorMessage } from '@/lib/error-message';
-import { captureOrPickPhoto } from '@/lib/image-utils';
 import { notify } from '@/lib/notify';
 import { generateUuidV4 } from '@/lib/uuid';
 import { useAuthStore } from '@/stores/auth-store';
 import { useCostingStore, type ExpenseCategory } from '@/stores/costing-store';
-import { Colors } from '@/theme/tokens';
 import { sectionStyles as styles } from './section-styles';
 
 const CATEGORIES: { value: ExpenseCategory; label: string }[] = [
@@ -24,30 +25,26 @@ const CATEGORIES: { value: ExpenseCategory; label: string }[] = [
 
 export function QuickExpenseForm({ projectId, chapterId, sectionName }: { projectId: string; chapterId: string; sectionName: string }) {
   const userName = useAuthStore((s) => s.user?.name) || 'Usuario';
-  const upload = useCostingStore((s) => s.uploadExpenseReceiptRemote);
   const create = useCostingStore((s) => s.createExpenseRemote);
   const [concept, setConcept] = useState('');
   const [vendor, setVendor] = useState('');
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState<ExpenseCategory>('material');
-  const [receipt, setReceipt] = useState<string | null>(null);
+  const [files, setFiles] = useState<Attachment[]>([]);
+  const [paymentMethod, setPaymentMethod] = useState('');
+  const [supplierId, setSupplierId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   // Un mismo intento conserva su id: reintentar no duplica el gasto.
   const requestId = useRef('');
   const value = Number(amount.replace(/\D/g, ''));
-  const complete = Boolean(concept.trim() && vendor.trim() && value > 0 && receipt);
-
-  const attach = async () => {
-    const uri = await captureOrPickPhoto({ source: 'library', maxDimension: 1200 });
-    if (uri) setReceipt(uri);
-  };
+  const complete = Boolean(concept.trim() && vendor.trim() && value > 0 && files.length);
 
   const save = async () => {
-    if (!complete || !receipt || saving) return;
+    if (!complete || saving) return;
     setSaving(true);
     requestId.current ||= generateUuidV4();
     try {
-      const uploaded = await upload(projectId, { uri: receipt });
+      const [receiptUrl, ...attachmentUrls] = await uploadAttachments(projectId, files);
       const saved = await create(projectId, {
         chapterId,
         concept: concept.trim(),
@@ -59,7 +56,10 @@ export function QuickExpenseForm({ projectId, chapterId, sectionName }: { projec
         unit: 'un',
         unitPrice: value,
         taxPercentage: 0,
-        receiptUrl: uploaded.url,
+        receiptUrl,
+        ...(attachmentUrls.length ? { attachmentUrls } : {}),
+        ...(supplierId ? { supplierId } : {}),
+        ...(paymentMethod ? { paymentMethod } : {}),
         date: toLocalDate(),
         clientRequestId: requestId.current,
       });
@@ -67,7 +67,9 @@ export function QuickExpenseForm({ projectId, chapterId, sectionName }: { projec
       setConcept('');
       setVendor('');
       setAmount('');
-      setReceipt(null);
+      setFiles([]);
+      setSupplierId(null);
+      setPaymentMethod('');
       notify(saved.approval_status === 'pending' ? 'Gasto guardado: supera el presupuesto y queda por aprobar.' : 'Gasto guardado.', 'success');
     } catch (err) {
       notify(`No se guardó el gasto. ${errorMessage(err)}`, 'danger');
@@ -84,19 +86,23 @@ export function QuickExpenseForm({ projectId, chapterId, sectionName }: { projec
       </View>
       <View style={styles.formRow}>
         <Input testID={`costing-quick-concept-${chapterId}`} label="Concepto / Descripción" value={concept} onChangeText={setConcept} placeholder="Ej. Señalización provisional" containerStyle={styles.fieldWide} />
-        <Input testID={`costing-quick-vendor-${chapterId}`} label="Proveedor" value={vendor} onChangeText={setVendor} placeholder="Proveedor Local" containerStyle={styles.field} />
+        <View style={styles.field}>
+          <SupplierSelect
+            testID={`costing-quick-vendor-${chapterId}`}
+            supplierId={supplierId}
+            vendor={vendor}
+            onChange={(id, name) => {
+              setSupplierId(id);
+              setVendor(name);
+            }}
+          />
+        </View>
         <Input testID={`costing-quick-amount-${chapterId}`} label="Monto ($)" value={amount} onChangeText={setAmount} placeholder="45.000" keyboardType="number-pad" containerStyle={styles.field} />
       </View>
       <SelectChip testID={`costing-quick-category-${chapterId}`} options={CATEGORIES} selectedValue={category} onSelect={(v) => setCategory(v as ExpenseCategory)} scrollable />
+      <PaymentMethodSelect value={paymentMethod} onChange={setPaymentMethod} testID={`costing-quick-method-${chapterId}`} />
+      <AttachmentsField testID={`costing-quick-attachments-${chapterId}`} items={files} onChange={setFiles} />
       <View style={styles.formActions}>
-        <Button
-          testID={`costing-quick-receipt-${chapterId}`}
-          label={receipt ? 'Comprobante adjunto' : 'Adjuntar comprobante'}
-          variant="outline"
-          size="md"
-          icon={<Ionicons name={receipt ? 'checkmark-circle' : 'camera-outline'} size={18} color={receipt ? Colors.successDark : Colors.secondary} />}
-          onPress={() => void attach()}
-        />
         <Button testID={`costing-quick-save-${chapterId}`} label="Guardar" variant="success" size="md" loading={saving} disabled={!complete || saving} onPress={() => void save()} style={styles.save} />
       </View>
     </View>

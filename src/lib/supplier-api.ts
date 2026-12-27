@@ -29,7 +29,9 @@ export interface SupplierCategoryEntry {
 
 export interface Supplier {
   id: string;
+  /** Razón social. */
   name: string;
+  tradeName?: string | null;
   category: SupplierCategory;
   categoryId?: string;
   categoryName?: string;
@@ -43,6 +45,8 @@ export interface Supplier {
   phone?: string;
   email?: string;
   bankInfo?: string;
+  preferredPaymentMethodId?: string;
+  preferredPaymentMethodName?: string;
   notes?: string;
   isActive: boolean;
   offeringsCount: number;
@@ -102,6 +106,7 @@ export interface SupplierExpenseSummary {
 
 export interface SaveSupplierPayload {
   id?: string;
+  tradeName?: string;
   name: string;
   /** Código histórico; se ignora si llega categoryId. */
   category?: SupplierCategory;
@@ -114,6 +119,7 @@ export interface SaveSupplierPayload {
   phone?: string;
   email?: string;
   bankInfo?: string;
+  preferredPaymentMethodId?: string;
   notes?: string;
   isActive?: boolean;
 }

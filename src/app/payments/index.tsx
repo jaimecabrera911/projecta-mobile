@@ -1,4 +1,7 @@
 // Módulo de Cobros: resumen de cuentas por cobrar de obras.
+import { BankAccountsSection } from '@/features/treasury/components/BankAccountsSection';
+import { PaymentMethodsList } from '@/features/treasury/components/PaymentMethodsList';
+import { TreasuryModal } from '@/features/treasury/components/TreasuryModal';
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -39,6 +42,8 @@ export default function PaymentsOverviewScreen() {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<PaymentsFilter>('all');
   const [banksVisible, setBanksVisible] = useState(false);
+  const [treasury, setTreasury] = useState<'accounts' | 'methods' | null>(null);
+  const canTreasury = useAuthStore((s) => s.hasPermission('treasury.manage'));
 
   const totals = useMemo(
     () =>
@@ -99,6 +104,22 @@ export default function PaymentsOverviewScreen() {
               accessibilityLabel="Abrir catálogo de bancos"
             >
               <Ionicons name="business-outline" size={20} color={Colors.primaryHover} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => setTreasury('accounts')}
+              style={styles.refreshBtn}
+              testID="payments-accounts-btn"
+              accessibilityLabel="Cuentas bancarias de la empresa"
+            >
+              <Ionicons name="card-outline" size={20} color={Colors.primaryHover} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => setTreasury('methods')}
+              style={styles.refreshBtn}
+              testID="payments-methods-btn"
+              accessibilityLabel="Medios de pago"
+            >
+              <Ionicons name="wallet-outline" size={20} color={Colors.primaryHover} />
             </TouchableOpacity>
             <TouchableOpacity
               onPress={() => void reload()}
@@ -190,6 +211,12 @@ export default function PaymentsOverviewScreen() {
         ))}
       </ScrollView>
 
+      <TreasuryModal title="Cuentas de la empresa" visible={treasury === 'accounts'} onClose={() => setTreasury(null)} testID="treasury-accounts-modal">
+        <BankAccountsSection canManage={canTreasury} testID="company-accounts" />
+      </TreasuryModal>
+      <TreasuryModal title="Medios de pago" visible={treasury === 'methods'} onClose={() => setTreasury(null)} testID="treasury-methods-modal">
+        <PaymentMethodsList canManage={canTreasury} />
+      </TreasuryModal>
       <BanksCatalogModal
         visible={banksVisible}
         canManage={canManage}

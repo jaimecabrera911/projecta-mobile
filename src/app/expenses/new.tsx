@@ -1,5 +1,9 @@
 // src/app/expenses/new.tsx
 // HU-14 / RF-021: Registro Rápido de Gastos de Obra en 3 Toques con Foto de Recibo Obligatoria.
+import { PaymentMethodSelect } from '@/features/treasury/components/PaymentMethodSelect';
+import { AttachmentsField } from '@/features/costing/components/AttachmentsField';
+import { uploadAttachments, type Attachment } from '@/features/costing/attachments';
+import { SupplierSelect } from '@/features/suppliers/components/SupplierSelect';
 import { isOfflineError, useExpenseQueue } from '@/features/costing/offline/expense-queue';
 import { useExpenseOwner } from '@/features/costing/offline/ExpenseQueueSync';
 import { notify } from '@/lib/notify';
@@ -36,22 +40,18 @@ import {
 import { findBudgetChapterByCostingName } from '@/features/costing/transfer-budget';
 import { useProjectStore } from '@/stores/project-store';
 import { useAuthStore } from '@/stores/auth-store';
-import { useSupplierStore } from '@/stores/supplier-store';
-import { SupplierFormModal } from '@/features/suppliers/components/SupplierFormModal';
-import { captureOrPickPhoto } from '@/lib/image-utils';
 import { safeBack } from '@/lib/navigation';
 
 export default function NewExpenseModal() {
   const { activeProjectId, getActiveProject } = useProjectStore();
   const activeProject = getActiveProject();
-  const { chapters, createExpenseRemote, uploadExpenseReceiptRemote } = useCostingStore();
+  const { chapters, createExpenseRemote } = useCostingStore();
   const { budgets, fetchBudgets } = useBudgetStore();
   const expenseOwner = useExpenseOwner();
   const enqueueExpense = useExpenseQueue((s) => s.enqueue);
   const userName = useAuthStore((s) => s.user?.name) || 'Usuario';
   const canCreateExpense = useAuthStore((s) => s.hasPermission('costing.view'));
   const canViewMargins = useAuthStore((s) => s.hasPermission('budgets.margins.view'));
-  const canManageSuppliers = useAuthStore((s) => s.hasPermission('suppliers.manage'));
   const routeParams = useLocalSearchParams<{
     chapterId?: string;
     budgetItemId?: string;
@@ -99,19 +99,12 @@ export default function NewExpenseModal() {
   const [taxPercentage, setTaxPercentage] = useState('19');
   const [selectedSupplierId, setSelectedSupplierId] = useState<string | null>(null);
   const [vendor, setVendor] = useState('');
-  const [quickSupplierModalOpen, setQuickSupplierModalOpen] = useState(false);
-  const [receiptPhoto, setReceiptPhoto] = useState<string | null>(null);
-  const [isCapturing, setIsCapturing] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState('');
+  const [files, setFiles] = useState<Attachment[]>([]);
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingReceipt, setIsUploadingReceipt] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const { suppliers, fetchSuppliers, createSupplier } = useSupplierStore();
 
-  useEffect(() => {
-    if (suppliers.length === 0) {
-      void fetchSuppliers();
-    }
-  }, [suppliers.length, fetchSuppliers]);
   useEffect(() => {
     if (budgets.length === 0) {
       void fetchBudgets();
@@ -179,16 +172,6 @@ export default function NewExpenseModal() {
     if (formError) setFormError(null);
   };
 
-  const handleCaptureReceipt = async (source: 'camera' | 'library') => {
-    setIsCapturing(true);
-    const uri = await captureOrPickPhoto({ source, maxDimension: 1200 });
-    setIsCapturing(false);
-
-    if (uri) {
-      setReceiptPhoto(uri);
-    }
-  };
-
   const handleSaveExpense = async () => {
     if (!canCreateExpense) {
       setFormError('No tienes permisos para registrar gastos de obra.');
@@ -200,7 +183,7 @@ export default function NewExpenseModal() {
     }
 
     // Validación de RN-003: Soporte Fotográfico Obligatorio de Gasto
-    if (!receiptPhoto) {
+    if (files.length === 0) {
       setFormError(
         'Foto requerida (RN-003): Es obligatorio adjuntar la fotografía del comprobante o factura.'
       );
@@ -245,6 +228,7 @@ export default function NewExpenseModal() {
       taxPercentage: breakdown.taxPercentage,
       ...(selectedSupplierId ? { supplierId: selectedSupplierId } : {}),
       vendor: vendor.trim() || 'Proveedor Local',
+      ...(paymentMethod ? { paymentMethod } : {}),
       date: toLocalDate(),
     };
     // La misma llave en el envío directo y en el reintento evita duplicar el gasto.
@@ -253,14 +237,13 @@ export default function NewExpenseModal() {
       // La foto se comprime en el cliente (RN-006) y se sube como binario protegido.
       // La URI local del dispositivo no sirve como recibo persistente.
       setIsUploadingReceipt(true);
-      const uploadedReceipt = await uploadExpenseReceiptRemote(activeProjectId, {
-        uri: receiptPhoto,
-      });
+      const [receiptUrl, ...attachmentUrls] = await uploadAttachments(activeProjectId, files);
       setIsUploadingReceipt(false);
 
       const saved = await createExpenseRemote(activeProjectId, {
         ...expense,
-        receiptUrl: uploadedReceipt.url,
+        receiptUrl,
+        ...(attachmentUrls.length ? { attachmentUrls } : {}),
         clientRequestId,
       });
       if (saved.approval_status === 'pending') {
@@ -270,7 +253,7 @@ export default function NewExpenseModal() {
     } catch (err) {
       if (isOfflineError(err) && expenseOwner) {
         try {
-          await enqueueExpense(expenseOwner, activeProjectId, receiptPhoto, expense, clientRequestId);
+          await enqueueExpense(expenseOwner, activeProjectId, files, expense, clientRequestId);
           notify('Sin señal: el gasto quedó guardado y se enviará al recuperar la red.', 'warning');
           safeBack('/(tabs)/costing');
         } catch {
@@ -307,41 +290,16 @@ export default function NewExpenseModal() {
         {/* Captura de Foto del Comprobante (RN-003) */}
         <View style={styles.receiptContainer}>
           <Text style={styles.receiptLabel}>
-            Foto del Recibo / Factura <Text style={{ color: Colors.danger }}>* Obligatorio</Text>
+            Comprobante y soportes <Text style={{ color: Colors.danger }}>* Obligatorio</Text>
           </Text>
-
-          {receiptPhoto ? (
-            <View style={styles.previewBox}>
-              <Image source={{ uri: receiptPhoto }} style={styles.previewImage} />
-              <TouchableOpacity
-                onPress={() => setReceiptPhoto(null)}
-                style={styles.retakeBtn}
-              >
-                <Ionicons name="camera-reverse" size={16} color={Colors.textInverse} />
-                <Text style={styles.retakeBtnText}>Tomar Otra</Text>
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <View style={styles.photoActionsBox}>
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => handleCaptureReceipt('camera')}
-                style={styles.cameraBigBtn}
-              >
-                <Ionicons name="camera" size={32} color={Colors.primary} />
-                <Text style={styles.cameraBigBtnText}>Tomar Foto con Cámara</Text>
-                <Text style={styles.cameraBigBtnSub}>Compresión automática &lt;800 KB</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                onPress={() => handleCaptureReceipt('library')}
-                style={styles.gallerySmallBtn}
-              >
-                <Ionicons name="image-outline" size={18} color={Colors.secondary} />
-                <Text style={styles.gallerySmallBtnText}>Elegir de Galería</Text>
-              </TouchableOpacity>
-            </View>
-          )}
+          <AttachmentsField
+            testID="expense-attachments"
+            items={files}
+            onChange={(next) => {
+              setFiles(next);
+              if (formError) setFormError(null);
+            }}
+          />
         </View>
 
         {/* Concepto / Detalle */}
@@ -353,59 +311,17 @@ export default function NewExpenseModal() {
           placeholder="Ej: Compra 5 bultos de Cemento Gris Argos..."
         />
 
-        {/* Proveedor / Almacén con selector rápido */}
-        {suppliers.length > 0 && (
-          <SelectChip
-            label="Proveedores frecuentes"
-            options={suppliers.slice(0, 6).map((s) => ({
-              value: s.id,
-              label: s.name,
-            }))}
-            selectedValue={selectedSupplierId || ''}
-            onSelect={(supId) => {
-              const found = suppliers.find((s) => s.id === supId);
-              if (found) {
-                setSelectedSupplierId(found.id);
-                setVendor(found.name);
-              }
-            }}
-            scrollable
-          />
-        )}
+        <SupplierSelect
+          testID="expense-supplier"
+          supplierId={selectedSupplierId}
+          vendor={vendor}
+          onChange={(id, name) => {
+            setSelectedSupplierId(id);
+            setVendor(name);
+          }}
+        />
 
-        <View style={{ gap: 6 }}>
-          <Input
-            label="Proveedor o Ferretería"
-            value={vendor}
-            onChangeText={(text) => {
-              setVendor(text);
-              if (selectedSupplierId) {
-                setSelectedSupplierId(null);
-              }
-            }}
-            placeholder="Ej: Homecenter, Ferretería El Punto..."
-          />
-          {canManageSuppliers && (
-            <TouchableOpacity
-              onPress={() => setQuickSupplierModalOpen(true)}
-              style={{
-                minHeight: 40,
-                alignSelf: 'flex-start',
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 4,
-                paddingHorizontal: 10,
-                borderRadius: 8,
-                backgroundColor: Colors.primaryLight,
-              }}
-            >
-              <Ionicons name="add-circle-outline" size={16} color={Colors.primary} />
-              <Text style={{ ...Typography.caption, fontWeight: '700', color: Colors.primary }}>
-                Crear proveedor rápido
-              </Text>
-            </TouchableOpacity>
-          )}
-        </View>
+        <PaymentMethodSelect value={paymentMethod} onChange={setPaymentMethod} testID="expense-payment-method" />
 
         {/* Categoría de Gasto */}
         <SelectChip
@@ -461,24 +377,13 @@ export default function NewExpenseModal() {
           variant="primary"
           size="lg"
           onPress={handleSaveExpense}
-          loading={isCapturing || isUploadingReceipt || isSaving}
+          loading={isUploadingReceipt || isSaving}
           testID="expense-submit-btn"
           style={styles.saveBtn}
         />
       </ScrollView>
     </View>
     </ResponsiveModalSurface>
-    <SupplierFormModal
-      visible={quickSupplierModalOpen}
-      onClose={() => setQuickSupplierModalOpen(false)}
-      quickMode
-      canManageFinancials={false}
-      onSubmit={async (payload) => {
-        const created = await createSupplier(payload);
-        setSelectedSupplierId(created.id);
-        setVendor(created.name);
-      }}
-    />
     </>
   );
 }

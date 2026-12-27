@@ -1,5 +1,7 @@
 // src/app/suppliers/index.tsx
 // Directorio de Proveedores, Ofertas (N:M Insumos y Acabados) y Resumen de Gastos.
+import { BankAccountsSection } from '@/features/treasury/components/BankAccountsSection';
+import { matchesSearch } from '@/lib/search';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Linking,
@@ -86,14 +88,9 @@ export default function SuppliersDirectoryScreen() {
   );
 
   const filteredSuppliers = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
     return suppliers.filter((s) => {
       const matchCat = selectedCategory === 'all' || s.category === selectedCategory;
-      const matchQ =
-        !q ||
-        s.name.toLowerCase().includes(q) ||
-        (s.phone || '').toLowerCase().includes(q) ||
-        (s.taxId || '').toLowerCase().includes(q);
+      const matchQ = matchesSearch(searchQuery, s.name, s.tradeName, s.phone, s.taxId);
       return matchCat && matchQ;
     });
   }, [suppliers, searchQuery, selectedCategory]);
@@ -406,10 +403,14 @@ export default function SuppliersDirectoryScreen() {
                     </Text>
                     {canManage && (
                       <Text style={styles.infoRow}>
-                        <Text style={styles.infoLabel}>Cuenta bancaria: </Text>
+                        <Text style={styles.infoLabel}>Datos de pago: </Text>
                         {detailSupplier.bankInfo || 'No registrada'}
                       </Text>
                     )}
+                    <Text style={styles.infoRow}>
+                      <Text style={styles.infoLabel}>Medio de pago preferido: </Text>
+                      {detailSupplier.preferredPaymentMethodName || 'No registrado'}
+                    </Text>
                     {detailSupplier.notes && (
                       <Text style={styles.infoRow}>
                         <Text style={styles.infoLabel}>Notas: </Text>
@@ -417,6 +418,10 @@ export default function SuppliersDirectoryScreen() {
                       </Text>
                     )}
                   </View>
+
+                  {canManage && (
+                    <BankAccountsSection key={detailSupplier.id} supplierId={detailSupplier.id} canManage testID="supplier-accounts" />
+                  )}
 
                   {detailSupplier.phone && (
                     <Button

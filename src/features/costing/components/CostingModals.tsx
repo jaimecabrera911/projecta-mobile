@@ -1,4 +1,8 @@
 // src/features/costing/components/CostingModals.tsx
+import { PaymentMethodSelect } from '@/features/treasury/components/PaymentMethodSelect';
+import { AttachmentsField } from './AttachmentsField';
+import { SupplierSelect } from '@/features/suppliers/components/SupplierSelect';
+import { ExpenseReviewPanel } from './ExpenseReviewPanel';
 import React from 'react';
 import { ActivityIndicator, Modal, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -33,7 +37,7 @@ const EXPENSE_CATEGORY_OPTIONS = (Object.keys(EXPENSE_CATEGORY_LABELS) as Expens
 const isProtectedReceiptPath = (uri: string) => uri.startsWith('/crm/') || uri.startsWith('/designs/');
 
 export function CostingModals({ costing }: { costing: ReturnType<typeof useCostingScreen> }) {
-  const { projects, activeProjectId, setActiveProjectId, fetchProjects, activeProject, projectsLoading, projectsError, budgets, linkedBudget, linkedBudgetIds, canManageCosting, canViewMargins, selectedReceipt, setSelectedReceipt, projectSelectorVisible, projectSearch, setProjectSearch, createProjectVisible, setCreateProjectVisible, createChapterVisible, setCreateChapterVisible, selectedExpense, setSelectedExpense, editingExpense, setEditingExpense, expenseToDelete, setExpenseToDelete, editConcept, setEditConcept, editQuantity, setEditQuantity, editUnit, setEditUnit, editUnitPrice, setEditUnitPrice, editTaxEnabled, setEditTaxEnabled, editTaxPercentage, setEditTaxPercentage, editVendor, setEditVendor, editCategory, setEditCategory, editChapterId, setEditChapterId, editBudgetItemId, setEditBudgetItemId, editNotes, setEditNotes, editReceiptPhoto, isPickingEditReceipt, editExpenseError, deleteExpenseError, isSavingExpense, isDeletingExpense, newProjectName, setNewProjectName, newProjectAddress, setNewProjectAddress, newProjectClient, setNewProjectClient, newProjectBudgetId, setNewProjectBudgetId, newProjectInitialBudget, setNewProjectInitialBudget, createProjectError, isSavingProject, newChapterName, setNewChapterName, newChapterBaseCost, setNewChapterBaseCost, createChapterError, setCreateChapterError, isSavingChapter, openCreateProjectModal, handleCreateProject, handleCreateChapter, chapterNameById, filteredProjects, closeProjectSelector, chapterOptions, openExpenseEdit, handleReplaceEditReceipt, requestDeleteExpense, handleSaveExpenseEdit, handleConfirmDeleteExpense } = costing;
+  const { projects, activeProjectId, setActiveProjectId, fetchProjects, activeProject, projectsLoading, projectsError, budgets, linkedBudget, linkedBudgetIds, canManageCosting, canViewMargins, selectedReceipt, setSelectedReceipt, projectSelectorVisible, projectSearch, setProjectSearch, createProjectVisible, setCreateProjectVisible, createChapterVisible, setCreateChapterVisible, selectedExpense, setSelectedExpense, editingExpense, setEditingExpense, expenseToDelete, setExpenseToDelete, editConcept, setEditConcept, editQuantity, setEditQuantity, editUnit, setEditUnit, editUnitPrice, setEditUnitPrice, editTaxEnabled, setEditTaxEnabled, editTaxPercentage, setEditTaxPercentage, editVendor, setEditVendor, editCategory, setEditCategory, editChapterId, setEditChapterId, editBudgetItemId, setEditBudgetItemId, editNotes, setEditNotes, editFiles, setEditFiles, editSupplierId, setEditSupplierId, editPaymentMethod, setEditPaymentMethod,  editExpenseError, deleteExpenseError, isSavingExpense, isDeletingExpense, newProjectName, setNewProjectName, newProjectAddress, setNewProjectAddress, newProjectClient, setNewProjectClient, newProjectBudgetId, setNewProjectBudgetId, newProjectInitialBudget, setNewProjectInitialBudget, createProjectError, isSavingProject, newChapterName, setNewChapterName, newChapterBaseCost, setNewChapterBaseCost, createChapterError, setCreateChapterError, isSavingChapter, openCreateProjectModal, handleCreateProject, handleCreateChapter, chapterNameById, filteredProjects, closeProjectSelector, chapterOptions, openExpenseEdit,  requestDeleteExpense, handleSaveExpenseEdit, handleConfirmDeleteExpense } = costing;
   const clientOptions = useClientOptions(createProjectVisible, newProjectClient);
   const budgetOptions = budgets
     .filter((b) => !linkedBudgetIds.has(b.id) && (b.status === 'approved' || b.status === 'frozen'))
@@ -482,11 +486,36 @@ export function CostingModals({ costing }: { costing: ReturnType<typeof useCosti
                   </View>
                 </View>
 
+                {selectedExpense.payment_method ? (
+                  <View style={styles.expenseDetailNotesBox} testID="expense-detail-method">
+                    <Text style={styles.expenseDetailLabel}>Medio de pago</Text>
+                    <Text style={styles.expenseDetailNotes}>{selectedExpense.payment_method}</Text>
+                  </View>
+                ) : null}
                 {selectedExpense.notes ? (
                   <View style={styles.expenseDetailNotesBox}>
                     <Text style={styles.expenseDetailLabel}>Notas</Text>
                     <Text style={styles.expenseDetailNotes}>{selectedExpense.notes}</Text>
                   </View>
+                ) : null}
+                {selectedExpense.attachments?.length ? (
+                  <AttachmentsField
+                    testID="expense-detail-attachments"
+                    items={[
+                      { uri: selectedExpense.receipt_url, name: 'comprobante', type: selectedExpense.receipt_content_type ?? 'image/jpeg' },
+                      ...selectedExpense.attachments,
+                    ]}
+                    onPreview={setSelectedReceipt}
+                  />
+                ) : null}
+                {activeProjectId ? (
+                  <ExpenseReviewPanel
+                    key={selectedExpense.id}
+                    projectId={activeProjectId}
+                    expense={selectedExpense}
+                    canManage={canManageCosting}
+                    onReviewed={() => setSelectedExpense(null)}
+                  />
                 ) : null}
               </ScrollView>
             )}
@@ -499,7 +528,7 @@ export function CostingModals({ costing }: { costing: ReturnType<typeof useCosti
                 testID="expense-detail-close-footer-btn"
                 style={{ flex: 1 }}
               />
-              {canManageCosting && selectedExpense && (
+              {selectedExpense && (canManageCosting || (selectedExpense.approval_status ?? 'approved') !== 'approved') && (
                 <Button
                   label="Editar"
                   onPress={() => openExpenseEdit(selectedExpense)}
@@ -545,52 +574,7 @@ export function CostingModals({ costing }: { costing: ReturnType<typeof useCosti
               contentContainerStyle={styles.expenseEditScroll}
             >
               <Text style={styles.expenseEditFieldLabel}>Comprobante / Factura *</Text>
-              <View style={styles.editReceiptRow}>
-                <View style={styles.editReceiptPreviewBox}>
-                  {editReceiptPhoto ? (
-                    <AuthenticatedImage
-                      uri={editReceiptPhoto}
-                      requiresAuth={isProtectedReceiptPath(editReceiptPhoto)}
-                      style={styles.editReceiptPreview}
-                      testID="expense-edit-receipt-preview"
-                    />
-                  ) : (
-                    <View style={styles.editReceiptEmpty}>
-                      <Ionicons name="receipt-outline" size={24} color={Colors.textMuted} />
-                    </View>
-                  )}
-                </View>
-
-                <View style={styles.editReceiptActions}>
-                  <TouchableOpacity
-                    onPress={() => handleReplaceEditReceipt('camera')}
-                    disabled={isPickingEditReceipt || isSavingExpense}
-                    style={[
-                      styles.editReceiptBtn,
-                      (isPickingEditReceipt || isSavingExpense) && styles.editReceiptBtnDisabled,
-                    ]}
-                    testID="expense-edit-receipt-camera-btn"
-                    accessibilityLabel="Tomar nueva foto del comprobante"
-                  >
-                    <Ionicons name="camera-outline" size={18} color={Colors.primaryHover} />
-                    <Text style={styles.editReceiptBtnText}>Tomar foto</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    onPress={() => handleReplaceEditReceipt('library')}
-                    disabled={isPickingEditReceipt || isSavingExpense}
-                    style={[
-                      styles.editReceiptBtn,
-                      (isPickingEditReceipt || isSavingExpense) && styles.editReceiptBtnDisabled,
-                    ]}
-                    testID="expense-edit-receipt-gallery-btn"
-                    accessibilityLabel="Elegir nuevo comprobante de la galería"
-                  >
-                    <Ionicons name="images-outline" size={18} color={Colors.secondary} />
-                    <Text style={styles.editReceiptBtnText}>Galería</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
+              <AttachmentsField testID="expense-edit-attachments" items={editFiles} onChange={setEditFiles} onPreview={setSelectedReceipt} />
               <Text style={styles.expenseEditReceiptHint}>
                 Puedes reemplazar el comprobante. El gasto siempre debe conservar una foto
                 (RN-003).
@@ -615,13 +599,16 @@ export function CostingModals({ costing }: { costing: ReturnType<typeof useCosti
                 disabled={isSavingExpense}
                 testIDPrefix="expense-edit-cost"
               />
-              <Input
-                label="Proveedor"
-                placeholder="Ej. Ferretería El Tornillo"
-                value={editVendor}
-                onChangeText={setEditVendor}
-                testID="expense-edit-vendor-input"
+              <SupplierSelect
+                testID="expense-edit-supplier"
+                supplierId={editSupplierId}
+                vendor={editVendor}
+                onChange={(id, name) => {
+                  setEditSupplierId(id);
+                  setEditVendor(name);
+                }}
               />
+              <PaymentMethodSelect value={editPaymentMethod} onChange={setEditPaymentMethod} testID="expense-edit-method" />
 
               <Text style={styles.expenseEditFieldLabel}>Categoría</Text>
               <SelectChip
@@ -686,15 +673,9 @@ export function CostingModals({ costing }: { costing: ReturnType<typeof useCosti
                 style={{ flex: 1 }}
               />
               <Button
-                label={
-                  isSavingExpense
-                    ? 'Guardando...'
-                    : isPickingEditReceipt
-                    ? 'Cargando foto...'
-                    : 'Guardar'
-                }
+                label={isSavingExpense ? 'Guardando...' : 'Guardar'}
                 onPress={handleSaveExpenseEdit}
-                disabled={isSavingExpense || isPickingEditReceipt}
+                disabled={isSavingExpense}
                 testID="expense-edit-save-btn"
                 style={{ flex: 1 }}
               />

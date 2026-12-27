@@ -23,6 +23,7 @@ export interface PaymentRecord {
   reference: string | null;
   bankId: string | null;
   bankName: string | null;
+  bankAccountId?: string | null;
   createdAt: string;
   voidedAt: string | null;
   voidReason: string | null;
@@ -82,6 +83,7 @@ export interface CreatePaymentPayload {
   date?: string;
   reference?: string | null;
   bankId?: string | null;
+  bankAccountId?: string | null;
 }
 
 export interface UpdatePaymentPayload {
@@ -90,4 +92,5 @@ export interface UpdatePaymentPayload {
   date?: string;
   reference?: string | null;
   bankId?: string | null;
+  bankAccountId?: string | null;
 }

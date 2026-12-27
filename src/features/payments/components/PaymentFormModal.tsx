@@ -1,4 +1,7 @@
 // Modal para registrar o editar un abono (cobro recibido) de una obra.
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
+import { accountTitle, bankAccountsApi, type BankAccount, type PaymentMethod } from '@/features/treasury/api';
+import { PaymentMethodSelect } from '@/features/treasury/components/PaymentMethodSelect';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -13,11 +16,10 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { SelectChip } from '@/components/ui/SelectChip';
 import { getAgreementBaseDate, parseIsoDate } from '@/lib/payment-agreements';
 import { Colors, Radii, Shadows, Spacing, Typography } from '@/theme/tokens';
 import { listBanks, createBank } from '../api';
-import { BANK_METHODS, DEFAULT_PAYMENT_METHOD, PAYMENT_METHOD_OPTIONS } from '../constants';
+import { BANK_METHODS, DEFAULT_PAYMENT_METHOD } from '../constants';
 import type { Bank, CreatePaymentPayload, PaymentRecord } from '../types';
 import { BankField } from './BankField';
 
@@ -44,6 +46,9 @@ export function PaymentFormModal({
   const [reference, setReference] = useState('');
   const [bankId, setBankId] = useState('');
   const [banks, setBanks] = useState<Bank[]>([]);
+  const [bankAccountId, setBankAccountId] = useState('');
+  const [accounts, setAccounts] = useState<BankAccount[]>([]);
+  const [methods, setMethods] = useState<PaymentMethod[]>([]);
   const [banksError, setBanksError] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [saving, setSaving] = useState(false);
@@ -57,7 +62,14 @@ export function PaymentFormModal({
       setDateText(initial?.date || getAgreementBaseDate());
       setReference(initial?.reference ?? '');
       setBankId(initial?.bankId ?? '');
+      setBankAccountId(initial?.bankAccountId ?? '');
       setBanksError(null);
+      bankAccountsApi()
+        .list()
+        .then((data) => {
+          if (alive) setAccounts(data);
+        })
+        .catch(() => {});
       setErrorMsg('');
       setSaving(false);
       listBanks()
@@ -78,7 +90,11 @@ export function PaymentFormModal({
 
   const todayIso = getAgreementBaseDate();
   const isEdit = mode === 'edit';
-  const isBankMethod = BANK_METHODS.includes(method);
+  // Los medios antiguos o aún sin cargar conservan la regla original.
+  const isBankMethod = methods.find((m) => m.name === method)?.requiresBank ?? BANK_METHODS.includes(method);
+  const accountOptions = accounts
+    .filter((a) => (a.isActive || a.id === bankAccountId) && (!bankId || a.bankId === bankId))
+    .map((a) => ({ value: a.id, label: accountTitle(a) }));
 
   const handleCreateBank = async (name: string): Promise<Bank> => {
     const created = await createBank(name);
@@ -124,6 +140,7 @@ export function PaymentFormModal({
         date,
         reference: reference.trim() || null,
         bankId: isBankMethod && bankId ? bankId : null,
+        bankAccountId: isBankMethod && bankAccountId ? bankAccountId : null,
       });
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'No se pudo guardar el abono.');
@@ -171,16 +188,17 @@ export function PaymentFormModal({
               testID={`${testID}-amount`}
             />
 
-            <SelectChip
-              label="Método de pago"
-              options={PAYMENT_METHOD_OPTIONS}
-              selectedValue={method}
-              onSelect={(value) => {
+            <PaymentMethodSelect
+              value={method}
+              onLoaded={setMethods}
+              onChange={(value, picked) => {
                 setMethod(value);
-                if (!BANK_METHODS.includes(value)) setBankId('');
+                if (!picked?.requiresBank) {
+                  setBankId('');
+                  setBankAccountId('');
+                }
                 if (errorMsg) setErrorMsg('');
               }}
-              scrollable={false}
               testID={`${testID}-method`}
             />
 
@@ -189,10 +207,27 @@ export function PaymentFormModal({
                 <BankField
                   banks={banks}
                   value={bankId}
-                  onChange={setBankId}
+                  onChange={(id) => {
+                    setBankId(id);
+                    setBankAccountId('');
+                  }}
                   onCreate={handleCreateBank}
                   testID={`${testID}-bank`}
                 />
+                {accountOptions.length > 0 ? (
+                  <SearchableSelect
+                    label="Cuenta que recibió (opcional)"
+                    placeholder="Sin especificar"
+                    options={accountOptions}
+                    value={bankAccountId}
+                    onChange={(id) => {
+                      setBankAccountId(id);
+                      const account = accounts.find((a) => a.id === id);
+                      if (account) setBankId(account.bankId);
+                    }}
+                    testID={`${testID}-account`}
+                  />
+                ) : null}
                 {banksError ? <Text style={styles.errorText}>{banksError}</Text> : null}
               </>
             ) : null}

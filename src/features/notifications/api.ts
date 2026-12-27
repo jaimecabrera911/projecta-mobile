@@ -5,8 +5,10 @@ export interface AppNotification {
   type: string;
   title: string;
   body: string;
-  entityType: 'budget' | 'project';
+  entityType: 'budget' | 'project' | 'expense';
   entityId: string;
+  /** Solo en avisos de un gasto. */
+  projectId?: string;
   createdAt: string;
   readAt: string | null;
 }

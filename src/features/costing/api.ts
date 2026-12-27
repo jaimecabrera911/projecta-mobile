@@ -68,6 +68,12 @@ interface ExpenseApiDto {
   date: string;
   notes?: string | null;
   approvalStatus?: ExpenseRecord['approval_status'];
+  reviewReason?: string | null;
+  paymentMethod?: string | null;
+  receiptContentType?: string | null;
+  attachments?: { url: string; fileName: string; contentType: string }[];
+  reviewedByName?: string | null;
+  reviewedAt?: string | null;
   supplierId?: string | null;
   createdAt: string;
 }
@@ -169,6 +175,12 @@ function mapExpense(dto: ExpenseApiDto): ExpenseRecord {
     tax_percentage: typeof dto.taxPercentage === 'number' ? dto.taxPercentage : 0,
     receipt_url: dto.receiptUrl,
     approval_status: dto.approvalStatus ?? 'approved',
+    ...(dto.paymentMethod ? { payment_method: dto.paymentMethod } : {}),
+    ...(dto.reviewReason ? { review_reason: dto.reviewReason } : {}),
+    ...(dto.receiptContentType ? { receipt_content_type: dto.receiptContentType } : {}),
+    attachments: (dto.attachments ?? []).map((a) => ({ uri: a.url, name: a.fileName, type: a.contentType })),
+    ...(dto.reviewedByName ? { reviewed_by_name: dto.reviewedByName } : {}),
+    ...(dto.reviewedAt ? { reviewed_at: dto.reviewedAt } : {}),
     ...(dto.supplierId ? { supplier_id: dto.supplierId } : {}),
     vendor: dto.vendor,
     date: dto.date,
@@ -343,6 +355,8 @@ export const costingApi = {
       unitPrice?: number;
       taxPercentage?: number;
       receiptUrl: string;
+      attachmentUrls?: string[];
+      paymentMethod?: string;
       supplierId?: string;
       vendor: string;
       date: string;
@@ -372,6 +386,8 @@ export const costingApi = {
       unitPrice?: number;
       taxPercentage?: number;
       receiptUrl: string;
+      attachmentUrls?: string[];
+      paymentMethod?: string;
       supplierId?: string;
       vendor: string;
       date: string;

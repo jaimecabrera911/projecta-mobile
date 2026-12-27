@@ -1,4 +1,5 @@
 // Barra de búsqueda y filtros: texto, tipo y desplegables de categoría (árbol), proveedor y disponibilidad.
+import { matchesSearch, supplierTitle } from '@/lib/search';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
@@ -119,8 +120,7 @@ export function CatalogToolbar({ filters, onChange, onClear, hasActiveFilters, s
     ? ancestorPath(groups, filters.groupId).map((g) => g.name).join(' / ') || 'Todas'
     : 'Todas';
   const visibleSuppliers = useMemo(() => {
-    const q = supplierQuery.trim().toLowerCase();
-    return q ? suppliers.filter((s) => s.name.toLowerCase().includes(q)) : suppliers;
+    return suppliers.filter((s) => matchesSearch(supplierQuery, s.name, s.tradeName, s.taxId));
   }, [suppliers, supplierQuery]);
 
   return (
@@ -220,7 +220,7 @@ export function CatalogToolbar({ filters, onChange, onClear, hasActiveFilters, s
                   {visibleSuppliers.map((s) => (
                     <DropdownOption
                       key={s.id}
-                      label={s.name}
+                      label={supplierTitle(s)}
                       selected={filters.supplierId === s.id}
                       onPress={() => { onChange({ supplierId: s.id }); close(); }}
                       testID={`catalog-supplier-${s.id}`}

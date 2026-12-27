@@ -143,7 +143,7 @@ export function SuppliersDataTable({
             >
               <View style={styles.colName}>
                 <Text style={styles.name} numberOfLines={1}>
-                  {sup.name}
+                  {sup.tradeName ? `${sup.name} · ${sup.tradeName}` : sup.name}
                 </Text>
                 <Text style={styles.meta} numberOfLines={1}>
                   {wide
