@@ -24,6 +24,7 @@ export interface Project {
   notes?: string;
   initial_spaces?: string[];
   status: 'active' | 'completed' | 'paused';
+  has_contract?: boolean;
   total_contract_value: number;
   budget_direct_cost: number;
   created_at: string;

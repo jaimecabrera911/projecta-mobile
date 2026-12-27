@@ -28,6 +28,7 @@ export interface KanbanTaskDetailViewProps {
 }
 
 const PROGRESS_STEP = 10;
+const PROGRESS_PRESETS = [0, 25, 50, 75, 100];
 
 /** Control −/+ de avance con áreas táctiles de 48 dp. `testIdBase` identifica el control en pruebas. */
 function ProgressStepper({
@@ -55,6 +56,23 @@ function ProgressStepper({
   const canDecrease = !disabled && current > 0;
   const canIncrease = !disabled && current < 100;
   return (
+    <View>
+    <View style={styles.presets}>
+      {PROGRESS_PRESETS.map((preset) => (
+        <TouchableOpacity
+          key={preset}
+          testID={`${testIdBase}-preset-${preset}`}
+          accessibilityRole="button"
+          accessibilityLabel={`Avance ${preset} por ciento`}
+          accessibilityState={{ selected: current === preset, disabled }}
+          disabled={disabled}
+          onPress={() => current !== preset && onChange(preset)}
+          style={[styles.preset, current === preset && styles.presetActive, disabled && styles.disabled]}
+        >
+          <Text style={[styles.presetText, current === preset && styles.presetTextActive]}>{preset}%</Text>
+        </TouchableOpacity>
+      ))}
+    </View>
     <View style={styles.stepper} testID={testIdBase}>
       {label ? <Text style={styles.stepperLabel}>{label}</Text> : <View style={styles.stepperSpacer} />}
       <TouchableOpacity
@@ -95,6 +113,7 @@ function ProgressStepper({
       >
         <Ionicons name="add" size={20} color={Colors.text} />
       </TouchableOpacity>
+    </View>
     </View>
   );
 }
@@ -156,7 +175,7 @@ function progressTone(status: TaskStatus) {
 
 export function KanbanTaskDetailView({ task, subtasks, canWrite, isSaving, onClose, onEdit, onDelete, onAddSubtask, onSelectSubtask, onBackToParent, onSaveDescription, assigneeOptions, onChangeAssignee, onChangeProgress }: KanbanTaskDetailViewProps) {
   const hasChildren = subtasks.length > 0;
-  const canEditProgress = canWrite && Boolean(onChangeProgress) && !hasChildren;
+  const canEditProgress = Boolean(onChangeProgress) && !hasChildren;
   const assignee = task.assignee?.name ?? null;
   const savedHtml = task.description ?? '';
   // draft === null: sin cambios pendientes. Al guardar se vuelve a null tras confirmar el API.
@@ -333,7 +352,7 @@ export function KanbanTaskDetailView({ task, subtasks, canWrite, isSaving, onClo
                 </View>
               )}
             </View>
-            {canWrite && onChangeProgress ? (
+            {onChangeProgress ? (
               <ProgressStepper
                 testIdBase={`schedule-kanban-subtask-progress-${child.id}`}
                 label="Avance"
@@ -367,6 +386,14 @@ export function KanbanTaskDetailView({ task, subtasks, canWrite, isSaving, onClo
 }
 
 const styles = StyleSheet.create({
+  presets: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.xs, marginBottom: Spacing.xs },
+  preset: {
+    minHeight: 48, minWidth: 48, paddingHorizontal: Spacing.sm, alignItems: 'center', justifyContent: 'center',
+    borderRadius: Radii.full, borderWidth: 1, borderColor: Colors.borderMedium, backgroundColor: Colors.surface,
+  },
+  presetActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  presetText: { ...Typography.caption, fontWeight: '700', color: Colors.text },
+  presetTextActive: { color: Colors.textInverse },
   content: { padding: Spacing.lg, gap: Spacing.sm },
   backLink: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, alignSelf: 'flex-start', paddingVertical: Spacing.xs },
   backLinkText: { ...Typography.caption, color: Colors.primaryHover, fontWeight: '700' },

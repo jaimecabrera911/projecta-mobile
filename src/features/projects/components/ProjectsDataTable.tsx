@@ -1,5 +1,6 @@
 // src/features/projects/components/ProjectsDataTable.tsx
 // Tabla de datos responsiva con paginación para el módulo Proyectos, reutilizando DataTablePaginationFooter y TableRowActionsMenu.
+import { useAuthStore } from '@/stores/auth-store';
 import React from 'react';
 import {
   Platform,
@@ -71,6 +72,7 @@ export function ProjectsDataTable({
   onPageChange,
   onLimitChange,
 }: ProjectsDataTableProps) {
+  const canViewMargins = useAuthStore((s) => s.hasPermission('budgets.margins.view'));
   const { width: viewportWidth } = useWindowDimensions();
   const tableMinWidth = Math.max(760, viewportWidth - Spacing.md * 2);
 
@@ -209,9 +211,11 @@ export function ProjectsDataTable({
                     }
                     numberOfLines={1}
                   >
-                    {project.total_contract_value > 0
-                      ? formatMoney(project.total_contract_value)
-                      : 'Por definir'}
+                    {!canViewMargins
+                      ? 'Restringido'
+                      : project.total_contract_value > 0
+                        ? formatMoney(project.total_contract_value)
+                        : 'Por definir'}
                   </Text>
                 </View>
 

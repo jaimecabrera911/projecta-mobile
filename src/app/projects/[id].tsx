@@ -1,5 +1,8 @@
 // src/app/projects/[id].tsx
 // Detalle del Proyecto: datos base, responsable, alcance, espacios iniciales, diseños vinculados y accesos a Costos/Cronograma.
+import { CloseoutCard } from '@/features/flow/CloseoutCard';
+import { SharePortalButton } from '@/features/portal/components/SharePortalButton';
+import { useAuthStore } from '@/stores/auth-store';
 import React from 'react';
 import {
   RefreshControl,
@@ -28,6 +31,7 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 export default function ProjectDetailScreen() {
+  const canViewMargins = useAuthStore((s) => s.hasPermission('budgets.margins.view'));
   const {
     router,
     project,
@@ -148,16 +152,27 @@ export default function ProjectDetailScreen() {
                 variant={project.status === 'paused' ? 'warning' : 'success'}
                 size="sm"
               />
+              {project.has_contract === false && <Badge label="Sin contrato firmado" variant="warning" size="sm" />}
               {project.project_type ? (
                 <Badge label={project.project_type} variant="primary" size="sm" />
               ) : null}
             </View>
-            <Text style={styles.budgetText}>
-              {project.total_contract_value > 0
-                ? formatMoney(project.total_contract_value)
-                : 'Sin monto estimado'}
-            </Text>
+            {canViewMargins && (
+              <Text style={styles.budgetText}>
+                {project.total_contract_value > 0
+                  ? formatMoney(project.total_contract_value)
+                  : 'Sin monto estimado'}
+              </Text>
+            )}
           </View>
+
+          {canViewMargins && (
+            <SharePortalButton
+              target={{ projectId: project.id }}
+              label="Compartir portal del cliente"
+              testID="project-detail-share-portal-btn"
+            />
+          )}
 
           <View style={styles.infoList}>
             {project.client_id ? (
@@ -241,6 +256,8 @@ export default function ProjectDetailScreen() {
             <Text style={styles.quickActionText}>Costos</Text>
           </TouchableOpacity>
         </View>
+
+        <CloseoutCard projectId={project.id} onClosed={() => void loadData(true)} />
 
         {/* Diseños vinculados */}
         <View style={styles.sectionHeader}>

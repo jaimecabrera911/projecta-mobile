@@ -1,5 +1,7 @@
 // src/stores/catalog-store.ts
 // Catálogo maestro de insumos y actividades de ObraFlow sincronizado con /api/v1/catalog.
+import { errorMessage } from '@/lib/error-message';
+import { notify } from '@/lib/notify';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -117,7 +119,8 @@ export const useCatalogStore = create<CatalogState>()(
         const req = catalogApi
           .createCatalogItem(newItem)
           .catch((err) => {
-            console.warn('Error creando insumo en el backend:', err);
+            set((state) => ({ items: state.items.filter((it) => it.id !== newItem.id) }));
+            notify(`No se pudo crear el insumo. ${errorMessage(err)}`, 'danger');
           })
           .finally(() => {
             pendingCreates.delete(newItem.id);
@@ -127,6 +130,7 @@ export const useCatalogStore = create<CatalogState>()(
       },
 
       updateItem: (id, updates) => {
+        const previous = get().items.find((it) => it.id === id);
         let updatedItem: CatalogItem | undefined;
         set((state) => ({
           items: state.items.map((it) => {
@@ -141,12 +145,16 @@ export const useCatalogStore = create<CatalogState>()(
           void (pending ? pending : Promise.resolve())
             .then(() => catalogApi.updateCatalogItem(id, toSave))
             .catch((err) => {
-              console.warn('Error actualizando insumo en el backend:', err);
+              if (previous) {
+                set((state) => ({ items: state.items.map((it) => (it.id === id ? previous : it)) }));
+              }
+              notify(`No se guardó el insumo y se restauró la versión anterior. ${errorMessage(err)}`, 'danger');
             });
         }
       },
 
       deleteItem: (id) => {
+        const removed = get().items.find((it) => it.id === id);
         set((state) => ({
           items: state.items.filter((it) => it.id !== id),
         }));
@@ -155,7 +163,8 @@ export const useCatalogStore = create<CatalogState>()(
           void (pending ? pending : Promise.resolve())
             .then(() => catalogApi.deleteCatalogItem(id))
             .catch((err) => {
-              console.warn('Error eliminando insumo en el backend:', err);
+              if (removed) set((state) => ({ items: [...state.items, removed] }));
+              notify(`No se pudo eliminar el insumo. ${errorMessage(err)}`, 'danger');
             });
         }
       },

@@ -91,7 +91,7 @@ function PriceCell({ entry, align, canSeePrice }: { entry: CatalogEntry; align: 
   if (!range) {
     return (
       <Text style={[styles.muted, { textAlign: align }]} testID={`catalog-price-${entry.id}`}>
-        {entry.offers.length ? 'Precio restringido' : 'Sin precio de proveedor'}
+        {entry.offers.length ? 'Precio restringido' : 'Sin precio de proveedor'} · {entry.unit}
       </Text>
     );
   }

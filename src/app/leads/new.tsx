@@ -217,6 +217,7 @@ export default function NewLeadModal() {
         {/* Campo 1: Tipo de cliente y nombre (persona: nombres y apellidos; empresa: razón social) */}
         <ClientIdentityFields
           testIDPrefix="new-lead"
+          autoFocus
           value={identity}
           error={nameError}
           onChange={(next) => {

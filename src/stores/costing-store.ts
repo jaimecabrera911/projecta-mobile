@@ -10,6 +10,8 @@ import { UUID_REGEX } from '@/lib/uuid';
 export type ExpenseCategory = 'material' | 'labor' | 'equipment' | 'subcontract';
 
 export interface ExpenseRecord {
+  /** `pending`: supera el presupuesto aprobado y espera al dueño. */
+  approval_status?: 'approved' | 'pending' | 'rejected';
   id: string;
   project_id: string;
   chapter_id: string;
@@ -42,6 +44,7 @@ export interface ChangeOrder {
   requested_by: string;
   approved_at?: string;
   client_signature?: string;
+  rejection_comment?: string;
   created_at: string;
 }
 
@@ -150,7 +153,16 @@ export const INITIAL_CHANGE_ORDERS: ChangeOrder[] = [
   },
 ];
 
+export interface CostingSummary {
+  totalBudget: number;
+  totalSpent: number;
+  remaining: number;
+  utilizationPct: number;
+}
+
 interface CostingState {
+  /** Totales del servidor: incluyen gastos y adicionales sin capítulo. */
+  summary: CostingSummary | null;
   chapters: CostingChapter[];
   expenses: ExpenseRecord[];
   changeOrders: ChangeOrder[];
@@ -176,6 +188,7 @@ interface CostingState {
       vendor: string;
       date: string;
       notes?: string;
+      clientRequestId?: string;
     }
   ) => Promise<ExpenseRecord>;
   updateExpenseRemote: (
@@ -215,10 +228,13 @@ interface CostingState {
       requestedBy: string;
     }
   ) => Promise<ChangeOrder>;
-  approveChangeOrderRemote: (projectId: string, changeOrderId: string, clientSignature?: string) => Promise<void>;
+  approveChangeOrderRemote: (
+    projectId: string,
+    changeOrderId: string,
+    signature: Parameters<typeof costingApi.approveChangeOrder>[2]
+  ) => Promise<void>;
   addExpense: (expense: Omit<ExpenseRecord, 'id' | 'created_at'>) => ExpenseRecord;
   addChangeOrder: (changeOrder: Omit<ChangeOrder, 'id' | 'created_at' | 'status'>) => ChangeOrder;
-  approveChangeOrder: (id: string, clientSignature?: string) => void;
   getProjectSummary: (projectId: string) => {
     totalBudget: number;
     totalSpent: number;
@@ -232,6 +248,7 @@ interface CostingState {
 export const useCostingStore = create<CostingState>()(
   persist(
     (set, get) => ({
+      summary: null,
       chapters: [],
       expenses: [],
       changeOrders: [],
@@ -239,7 +256,7 @@ export const useCostingStore = create<CostingState>()(
       error: null,
       fetchProjectCosting: async (projectId) => {
         if (!projectId || !UUID_REGEX.test(projectId)) {
-          set({ chapters: [], expenses: [], changeOrders: [], isLoading: false, error: null });
+          set({ summary: null, chapters: [], expenses: [], changeOrders: [], isLoading: false, error: null });
           return;
         }
         set({ isLoading: true, error: null });
@@ -249,6 +266,7 @@ export const useCostingStore = create<CostingState>()(
             chapters: data.chapters,
             expenses: data.expenses,
             changeOrders: data.changeOrders,
+            summary: data.summary ?? null,
             isLoading: false,
           });
         } catch (err) {
@@ -283,11 +301,11 @@ export const useCostingStore = create<CostingState>()(
         await get().fetchProjectCosting(projectId);
         return co;
       },
-      approveChangeOrderRemote: async (projectId, changeOrderId, clientSignature) => {
-        await costingApi.approveChangeOrder(projectId, changeOrderId, clientSignature);
+      approveChangeOrderRemote: async (projectId, changeOrderId, signature) => {
+        await costingApi.approveChangeOrder(projectId, changeOrderId, signature);
         await get().fetchProjectCosting(projectId);
       },
-      clearCosting: () => set({ chapters: [], expenses: [], changeOrders: [], error: null }),
+      clearCosting: () => set({ summary: null, chapters: [], expenses: [], changeOrders: [], error: null }),
       addExpense: (data) => {
         const newExpense: ExpenseRecord = {
           ...data,
@@ -329,46 +347,9 @@ export const useCostingStore = create<CostingState>()(
         set((state) => ({ changeOrders: [newCo, ...state.changeOrders] }));
         return newCo;
       },
-      approveChangeOrder: (id, clientSignature) =>
-        set((state) => {
-          const co = state.changeOrders.find((c) => c.id === id);
-          if (!co) return state;
-
-          const updatedCos = state.changeOrders.map((c) =>
-            c.id === id
-              ? {
-                  ...c,
-                  status: 'approved' as const,
-                  client_signature: clientSignature,
-                  approved_at: new Date().toISOString(),
-                }
-              : c
-          );
-
-          // Si tiene capítulo asociado, incrementar el presupuesto autorizado del capítulo
-          const updatedChapters = state.chapters.map((ch) => {
-            if (ch.chapter_id !== co.chapter_id) return ch;
-            const newCoCost = round2(ch.change_orders_cost + co.cost_amount);
-            const newCurrentBudget = round2(ch.base_cost + newCoCost);
-            const newVariance = round2(newCurrentBudget - ch.actual_spent);
-            const newPct = newCurrentBudget > 0 ? round2((ch.actual_spent / newCurrentBudget) * 100) : 0;
-            return {
-              ...ch,
-              change_orders_cost: newCoCost,
-              current_budget: newCurrentBudget,
-              variance: newVariance,
-              utilization_pct: newPct,
-              status: getUtilizationStatus(newPct),
-            };
-          });
-
-          return {
-            changeOrders: updatedCos,
-            chapters: updatedChapters,
-          };
-        }),
       getProjectSummary: (projectId) => {
-        const { chapters } = get();
+        const { chapters, summary } = get();
+        if (summary) return summary;
         const totalBudget = round2(chapters.reduce((acc, ch) => acc + ch.current_budget, 0));
         const totalSpent = round2(chapters.reduce((acc, ch) => acc + ch.actual_spent, 0));
         const remaining = round2(totalBudget - totalSpent);
@@ -377,6 +358,7 @@ export const useCostingStore = create<CostingState>()(
       },
       resetCosting: () =>
         set({
+          summary: null,
           chapters: [],
           expenses: [],
           changeOrders: [],

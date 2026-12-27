@@ -1,12 +1,13 @@
 // Lógica de la pantalla Reloj de horas: marcas (con cola offline), mis horas, aprobación y costos.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { deliverBlob } from '@/lib/deliver-file';
 import { notify } from '@/lib/notify';
 import { useAuthStore } from '@/stores/auth-store';
 import { useProjectStore } from '@/stores/project-store';
 import { timeclockApi, type CostSummary, type MemberRate, type TimeEntry } from '../api';
-import { parseLocalInput, weekStart } from '../format';
+import { ALL_DATES, type DateSelection } from '../components/DateFilter';
+import { parseLocalInput, periodRange, weekStart } from '../format';
 import { currentCoords } from '../location';
 import { enqueue, flushQueue, isOffline, openFromQueue, readQueue, type QueuedMark } from '../offline-queue';
 import { captureMarkPhoto, type MarkPhoto } from '../photo';
@@ -27,7 +28,10 @@ export function useTimeclockScreen() {
   const [open, setOpen] = useState<TimeEntry | null>(null);
   const [queue, setQueue] = useState<QueuedMark[]>([]);
   const [mine, setMine] = useState<TimeEntry[]>([]);
+  const [reviewEntries, setReviewEntries] = useState<TimeEntry[]>([]);
   const [pending, setPending] = useState<TimeEntry[]>([]);
+  const [dates, setDates] = useState<DateSelection>(ALL_DATES);
+  const latestReview = useRef(0);
   const [cost, setCost] = useState<CostSummary | null>(null);
   const [rates, setRates] = useState<MemberRate[]>([]);
   const [photo, setPhoto] = useState<MarkPhoto | null>(null);
@@ -62,17 +66,21 @@ export function useTimeclockScreen() {
 
   const reloadReview = useCallback(async () => {
     if (!activeProjectId || !canApprove) return;
+    const request = ++latestReview.current;
     try {
-      const [p, c] = await Promise.all([
+      const [list, p, c] = await Promise.all([
+        timeclockApi.byProject(activeProjectId, undefined, periodRange(dates.period, dates)),
         timeclockApi.byProject(activeProjectId, 'pending'),
         canViewCosts ? timeclockApi.cost(activeProjectId) : Promise.resolve(null),
       ]);
+      if (request !== latestReview.current) return; // llegó tarde: ya se pidió otro periodo
+      setReviewEntries(list.items);
       setPending(p.items);
       setCost(c);
     } catch (e) {
       notify(errMsg(e, 'No se pudo cargar la aprobación de horas'), 'danger');
     }
-  }, [activeProjectId, canApprove, canViewCosts]);
+  }, [activeProjectId, canApprove, canViewCosts, dates]);
 
   useEffect(() => {
     void fetchProjects().then(() => reload(true));
@@ -184,7 +192,8 @@ export function useTimeclockScreen() {
   return {
     canClock, canApprove, canViewCosts,
     projects, activeProjectId, setActiveProjectId,
-    open, localOpen, queuedCount: queue.length, mine, pending, cost, rates,
+    open, localOpen, queuedCount: queue.length, mine, reviewEntries,
+    pending, dates, setDates, cost, rates,
     phase, syncing, loading, photo, takePhoto: async () => setPhoto(await captureMarkPhoto()), clearPhoto: () => setPhoto(null),
     reload: () => reload(false), clockIn: () => mark('in'), clockOut: () => mark('out'),
     approveMany, adjustEntry, exportCsv, saveRates,

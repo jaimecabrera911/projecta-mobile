@@ -273,7 +273,7 @@ export function useCostingScreen() {
 
   const handleReplaceEditReceipt = async (source: 'camera' | 'library') => {
     setIsPickingEditReceipt(true);
-    const uri = await captureOrPickPhoto({ source, maxDimension: 1200, quality: 0.7 });
+    const uri = await captureOrPickPhoto({ source, maxDimension: 1200 });
     setIsPickingEditReceipt(false);
     if (uri) {
       setEditReceiptPhoto(uri);

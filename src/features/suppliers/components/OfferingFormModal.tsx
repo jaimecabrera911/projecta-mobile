@@ -87,74 +87,74 @@ export function OfferingFormModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Carga los catálogos que falten al abrir.
+  const missingCatalog = catalogItems.length === 0;
+  const missingFinishes = finishItems.length === 0;
+  const missingSuppliers = suppliers.length === 0;
   useEffect(() => {
     if (!visible) return;
-    setError(null);
-    setSearch('');
-    setProductMode('existing');
-    setNewName('');
-    setNewInsumoCategory('material');
-    setNewInsumoUnit('un');
-    setNewInsumoCode('');
-    setNewFinishCategory('board');
-    setNewFinishBrand('');
-    setNewFinishRef('');
-    setNewFinishColor('');
+    if (missingCatalog) void fetchCatalog();
+    if (missingFinishes) void fetchPresets();
+    if (missingSuppliers) void fetchSuppliers();
+  }, [visible, missingCatalog, missingFinishes, missingSuppliers, fetchCatalog, fetchPresets, fetchSuppliers]);
 
-    if (initialOffering) {
-      setSelectedSupplierId(initialOffering.supplierId);
-      setItemType(initialOffering.itemType);
-      setSelectedItemId(
-        initialOffering.catalogItemId || initialOffering.designCatalogItemId || ''
-      );
-      setUnitPrice(
-        initialOffering.unitPrice !== undefined ? String(initialOffering.unitPrice) : ''
-      );
-      setSupplierSku(initialOffering.supplierSku || '');
-      setLeadTimeDays(
-        initialOffering.leadTimeDays !== undefined ? String(initialOffering.leadTimeDays) : ''
-      );
-      setIsPreferred(initialOffering.isPreferred);
-      setMinOrderQty(initialOffering.minOrderQty !== undefined ? String(initialOffering.minOrderQty) : '');
-      setAvailability(initialOffering.availability ?? 'on_request');
-      setStockQuantity(initialOffering.stockQuantity !== undefined ? String(initialOffering.stockQuantity) : '');
-      setNotes(initialOffering.notes || '');
-    } else {
-      setUnitPrice('');
-      setSupplierSku('');
-      setLeadTimeDays('');
-      setIsPreferred(false);
-      setNotes('');
-      setSelectedSupplierId(fixedSupplierId || suppliers[0]?.id || '');
+  // El formulario se recarga al abrirse o al cambiar de registro (durante el render, sin efecto).
+  const formSource = visible ? JSON.stringify([initialOffering, fixedSupplierId, fixedCatalogItemId, fixedFinishItemId, suppliers.length]) : null;
+  const [loadedSource, setLoadedSource] = useState<string | null>(null);
+  if (formSource !== loadedSource) {
+    setLoadedSource(formSource);
+    if (formSource !== null) {
+      setError(null);
+      setSearch('');
+      setProductMode('existing');
+      setNewName('');
+      setNewInsumoCategory('material');
+      setNewInsumoUnit('un');
+      setNewInsumoCode('');
+      setNewFinishCategory('board');
+      setNewFinishBrand('');
+      setNewFinishRef('');
+      setNewFinishColor('');
 
-      if (fixedCatalogItemId) {
-        setItemType('catalog');
-        setSelectedItemId(fixedCatalogItemId);
-      } else if (fixedFinishItemId) {
-        setItemType('finish');
-        setSelectedItemId(fixedFinishItemId);
+      if (initialOffering) {
+        setSelectedSupplierId(initialOffering.supplierId);
+        setItemType(initialOffering.itemType);
+        setSelectedItemId(
+          initialOffering.catalogItemId || initialOffering.designCatalogItemId || ''
+        );
+        setUnitPrice(
+          initialOffering.unitPrice !== undefined ? String(initialOffering.unitPrice) : ''
+        );
+        setSupplierSku(initialOffering.supplierSku || '');
+        setLeadTimeDays(
+          initialOffering.leadTimeDays !== undefined ? String(initialOffering.leadTimeDays) : ''
+        );
+        setIsPreferred(initialOffering.isPreferred);
+        setMinOrderQty(initialOffering.minOrderQty !== undefined ? String(initialOffering.minOrderQty) : '');
+        setAvailability(initialOffering.availability ?? 'on_request');
+        setStockQuantity(initialOffering.stockQuantity !== undefined ? String(initialOffering.stockQuantity) : '');
+        setNotes(initialOffering.notes || '');
       } else {
-        setItemType('catalog');
-        setSelectedItemId('');
+        setUnitPrice('');
+        setSupplierSku('');
+        setLeadTimeDays('');
+        setIsPreferred(false);
+        setNotes('');
+        setSelectedSupplierId(fixedSupplierId || suppliers[0]?.id || '');
+
+        if (fixedCatalogItemId) {
+          setItemType('catalog');
+          setSelectedItemId(fixedCatalogItemId);
+        } else if (fixedFinishItemId) {
+          setItemType('finish');
+          setSelectedItemId(fixedFinishItemId);
+        } else {
+          setItemType('catalog');
+          setSelectedItemId('');
+        }
       }
     }
-
-    if (catalogItems.length === 0) void fetchCatalog();
-    if (finishItems.length === 0) void fetchPresets();
-    if (suppliers.length === 0) void fetchSuppliers();
-  }, [
-    visible,
-    initialOffering,
-    fixedSupplierId,
-    fixedCatalogItemId,
-    fixedFinishItemId,
-    catalogItems.length,
-    finishItems.length,
-    suppliers,
-    fetchCatalog,
-    fetchPresets,
-    fetchSuppliers,
-  ]);
+  }
 
   const filteredSuppliers = useMemo(() => {
     const q = search.trim().toLowerCase();

@@ -1,6 +1,7 @@
 // src/features/catalog/hooks/use-catalog-hub.ts
 // Estado y carga del catálogo unificado: filtros en servidor (tipo, proveedor, disponibilidad, búsqueda)
 // y filtro de grupo en cliente para que los chips de grupo no desaparezcan al elegir uno.
+import type { CatalogCategory } from '@/stores/catalog-store';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   catalogEntriesApi,
@@ -14,6 +15,7 @@ import { descendantIds } from '../catalog-hub';
 
 export interface CatalogHubFilters {
   kind: CatalogKind | 'all';
+  category: CatalogCategory | 'all';
   /** Nodo del árbol de grupos (incluye subgrupos); vacío = todos. */
   groupId: string;
   supplierId: string;
@@ -23,6 +25,7 @@ export interface CatalogHubFilters {
 
 export const EMPTY_FILTERS: CatalogHubFilters = {
   kind: 'all',
+  category: 'all',
   groupId: '',
   supplierId: '',
   availability: 'all',
@@ -87,10 +90,12 @@ export function useCatalogHub() {
   }, [reloadKey]);
 
   const visible = useMemo(() => {
-    if (!filters.groupId) return entries;
+    const byCategory =
+      filters.category === 'all' ? entries : entries.filter((e) => e.category === filters.category);
+    if (!filters.groupId) return byCategory;
     const ids = descendantIds(groups, filters.groupId);
-    return entries.filter((e) => e.groupId && ids.has(e.groupId));
-  }, [entries, groups, filters.groupId]);
+    return byCategory.filter((e) => e.groupId && ids.has(e.groupId));
+  }, [entries, groups, filters.groupId, filters.category]);
 
   const patchFilters = useCallback(
     (patch: Partial<CatalogHubFilters>) => setFilters((f) => ({ ...f, ...patch })),

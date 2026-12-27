@@ -2,6 +2,7 @@
 // HU-04: Visita Técnica y Levantamiento Inicial con Ergonomía de Campo Móvil (Operate Mode).
 // Diseño modernizado por pestañas ("Diagnóstico y Medidas" vs. "Fotos en Obra"), selector de plantillas ágil
 // y barra de guardado flotante en la zona del pulgar (Thumb Zone).
+import { toLocalDate } from '@/lib/date';
 import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
@@ -51,7 +52,7 @@ export default function TechnicalVisitScreen() {
 
   // Estados principales de la visita
   const editorRef = useRef<RichTextEditorRef | null>(null);
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = toLocalDate();
   const [visitDate, setVisitDate] = useState(lead?.visit_date || todayStr);
   const [notesInitialContent, setNotesInitialContent] = useState(lead?.visit_notes || '');
   const [editorHydrationKey, setEditorHydrationKey] = useState(0);
@@ -138,7 +139,7 @@ export default function TechnicalVisitScreen() {
 
     setIsCapturing(true);
     try {
-      const uri = await captureOrPickPhoto({ source, maxDimension: 1200, quality: 0.7 });
+      const uri = await captureOrPickPhoto({ source, maxDimension: 1200 });
       if (!uri) return;
 
       const caption = `Estado actual - ${selectedArea}`;
@@ -228,7 +229,7 @@ export default function TechnicalVisitScreen() {
   const handleSetQuickDate = (daysAhead: number) => {
     const d = new Date();
     d.setDate(d.getDate() + daysAhead);
-    const dateStr = d.toISOString().split('T')[0];
+    const dateStr = toLocalDate(d);
     setVisitDate(dateStr);
     showToast(`Fecha programada: ${formatReadableDate(dateStr)}`, 'info');
   };

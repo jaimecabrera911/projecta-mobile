@@ -30,6 +30,8 @@ interface ProjectApiDto {
   status: string;
   currency: string;
   initialBudget: number;
+  contractValue?: number;
+  hasContract?: boolean;
   createdAt: string;
 }
 
@@ -63,6 +65,7 @@ interface ExpenseApiDto {
   vendor: string;
   date: string;
   notes?: string | null;
+  approvalStatus?: ExpenseRecord['approval_status'];
   createdAt: string;
 }
 
@@ -87,6 +90,7 @@ interface ChangeOrderApiDto {
   requestedBy: string;
   approvedAt?: string | null;
   clientSignature?: string | null;
+  rejectionComment?: string | null;
   createdAt: string;
 }
 
@@ -124,7 +128,8 @@ function mapProject(dto: ProjectApiDto): Project {
     notes: dto.notes || '',
     initial_spaces: Array.isArray(dto.initialSpaces) ? dto.initialSpaces : [],
     status,
-    total_contract_value: dto.initialBudget || 0,
+    has_contract: dto.hasContract,
+    total_contract_value: dto.contractValue || dto.initialBudget || 0,
     budget_direct_cost: dto.initialBudget || 0,
     created_at: dto.createdAt,
   };
@@ -160,6 +165,7 @@ function mapExpense(dto: ExpenseApiDto): ExpenseRecord {
     unit_price: typeof dto.unitPrice === 'number' ? dto.unitPrice : dto.amount,
     tax_percentage: typeof dto.taxPercentage === 'number' ? dto.taxPercentage : 0,
     receipt_url: dto.receiptUrl,
+    approval_status: dto.approvalStatus ?? 'approved',
     vendor: dto.vendor,
     date: dto.date,
     ...(dto.notes ? { notes: dto.notes } : {}),
@@ -180,6 +186,7 @@ function mapChangeOrder(dto: ChangeOrderApiDto): ChangeOrder {
     requested_by: dto.requestedBy,
     ...(dto.approvedAt ? { approved_at: dto.approvedAt } : {}),
     ...(dto.clientSignature ? { client_signature: dto.clientSignature } : {}),
+    ...(dto.rejectionComment ? { rejection_comment: dto.rejectionComment } : {}),
     created_at: dto.createdAt,
   };
 }
@@ -336,6 +343,7 @@ export const costingApi = {
       vendor: string;
       date: string;
       notes?: string;
+      clientRequestId?: string;
     }
   ): Promise<ExpenseRecord> {    const dto = await apiRequest<ExpenseApiDto>(`/crm/projects/${projectId}/expenses`, {
       method: 'POST',
@@ -406,14 +414,14 @@ export const costingApi = {
   async approveChangeOrder(
     projectId: string,
     changeOrderId: string,
-    clientSignature?: string
+    signature: { signerName: string; signerIdNumber: string; clientSignature: string }
   ): Promise<ChangeOrder> {
     const dto = await apiRequest<ChangeOrderApiDto>(
       `/crm/projects/${projectId}/change-orders/${changeOrderId}/approve`,
       {
         method: 'POST',
         requiresAuth: true,
-        body: clientSignature ? { clientSignature } : {},
+        body: signature,
       }
     );
     return mapChangeOrder(dto);

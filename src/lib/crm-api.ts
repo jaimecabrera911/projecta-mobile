@@ -118,6 +118,8 @@ export interface DealClientSummary {
 }
 
 export interface CrmDeal {
+  proposalStatus?: 'draft' | 'sent' | 'opened' | 'approved' | null;
+  origin?: string | null;
   id: string;
   code?: string;
   clientId: string;

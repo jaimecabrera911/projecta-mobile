@@ -18,6 +18,8 @@ import {
   SESSION_IDLE_NOTICE,
   isSessionIdle,
 } from '@/lib/session-policy';
+import { useCostingStore } from './costing-store';
+import { useDailyLogStore } from './daily-log-store';
 import { usePlatformStore } from '@/stores/platform-store';
 import { useCrmStore } from '@/stores/crm-store';
 import { useDesignStore } from '@/stores/design-store';
@@ -252,6 +254,8 @@ export const useAuthStore = create<AuthState>()(
           useBudgetStore.getState().resetBudgets();
           useCatalogStore.getState().resetCatalog();
           useProjectStore.getState().resetProjects();
+          useCostingStore.getState().resetCosting();
+          useDailyLogStore.getState().resetLogs();
           useTaskScheduleStore.getState().clear();
           await get().fetchMe(session.accessToken);
         },
@@ -265,6 +269,8 @@ export const useAuthStore = create<AuthState>()(
           useBudgetStore.getState().resetBudgets();
           useCatalogStore.getState().resetCatalog();
           useProjectStore.getState().resetProjects();
+          useCostingStore.getState().resetCosting();
+          useDailyLogStore.getState().resetLogs();
           useTaskScheduleStore.getState().clear();
           try {
             await get().fetchMe(session.accessToken);
@@ -293,6 +299,8 @@ export const useAuthStore = create<AuthState>()(
           useBudgetStore.getState().resetBudgets();
           useCatalogStore.getState().resetCatalog();
           useProjectStore.getState().resetProjects();
+          useCostingStore.getState().resetCosting();
+          useDailyLogStore.getState().resetLogs();
           useTaskScheduleStore.getState().clear();
           set({
             accessToken: null,

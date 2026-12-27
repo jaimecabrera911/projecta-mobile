@@ -36,7 +36,7 @@ export function CostingModals({ costing }: { costing: ReturnType<typeof useCosti
   const { projects, activeProjectId, setActiveProjectId, fetchProjects, activeProject, projectsLoading, projectsError, budgets, linkedBudget, linkedBudgetIds, canManageCosting, canViewMargins, selectedReceipt, setSelectedReceipt, projectSelectorVisible, projectSearch, setProjectSearch, createProjectVisible, setCreateProjectVisible, createChapterVisible, setCreateChapterVisible, selectedExpense, setSelectedExpense, editingExpense, setEditingExpense, expenseToDelete, setExpenseToDelete, editConcept, setEditConcept, editQuantity, setEditQuantity, editUnit, setEditUnit, editUnitPrice, setEditUnitPrice, editTaxEnabled, setEditTaxEnabled, editTaxPercentage, setEditTaxPercentage, editVendor, setEditVendor, editCategory, setEditCategory, editChapterId, setEditChapterId, editBudgetItemId, setEditBudgetItemId, editNotes, setEditNotes, editReceiptPhoto, isPickingEditReceipt, editExpenseError, deleteExpenseError, isSavingExpense, isDeletingExpense, newProjectName, setNewProjectName, newProjectAddress, setNewProjectAddress, newProjectClient, setNewProjectClient, newProjectBudgetId, setNewProjectBudgetId, newProjectInitialBudget, setNewProjectInitialBudget, createProjectError, isSavingProject, newChapterName, setNewChapterName, newChapterBaseCost, setNewChapterBaseCost, createChapterError, setCreateChapterError, isSavingChapter, openCreateProjectModal, handleCreateProject, handleCreateChapter, chapterNameById, filteredProjects, closeProjectSelector, chapterOptions, openExpenseEdit, handleReplaceEditReceipt, requestDeleteExpense, handleSaveExpenseEdit, handleConfirmDeleteExpense } = costing;
   const clientOptions = useClientOptions(createProjectVisible, newProjectClient);
   const budgetOptions = budgets
-    .filter((b) => !linkedBudgetIds.has(b.id))
+    .filter((b) => !linkedBudgetIds.has(b.id) && (b.status === 'approved' || b.status === 'frozen'))
     .map((b) => ({ value: b.id, label: b.client_name ? `${b.title} · ${b.client_name}` : b.title }));
 
   const editChapterName = editingExpense ? chapterNameById.get(editChapterId) ?? '' : '';
@@ -265,7 +265,7 @@ export function CostingModals({ costing }: { costing: ReturnType<typeof useCosti
                 />
               )}
 
-              {budgets.length > 0 && (
+              {budgetOptions.length > 0 && (
                 <SearchableSelect
                   label="Vincular presupuesto (opcional)"
                   options={budgetOptions}

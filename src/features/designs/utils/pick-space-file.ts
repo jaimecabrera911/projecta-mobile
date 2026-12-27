@@ -1,7 +1,7 @@
 // src/features/designs/utils/pick-space-file.ts
 // Selector único de archivos del espacio. Las imágenes se comprimen en cliente (RN-006, < 800 KB).
 import * as DocumentPicker from 'expo-document-picker';
-import * as ImageManipulator from 'expo-image-manipulator';
+import { compressImage } from '@/lib/compress-image';
 import {
   MAX_SPACE_FILE_BYTES,
   SPACE_FILE_MIME,
@@ -38,13 +38,9 @@ export async function pickSpaceFile(): Promise<PickedSpaceFile | null> {
   }
 
   if (kind === 'image') {
-    const compressed = await ImageManipulator.manipulateAsync(
-      asset.uri,
-      [{ resize: { width: 1600 } }],
-      { compress: 0.7, format: ImageManipulator.SaveFormat.JPEG }
-    );
+    const compressedUri = await compressImage(asset.uri, 1600);
     return {
-      uri: compressed.uri,
+      uri: compressedUri,
       fileName: fileName.replace(/\.[^.]+$/, '') + '.jpg',
       mimeType: 'image/jpeg',
       kind,

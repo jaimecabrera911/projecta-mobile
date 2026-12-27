@@ -1,6 +1,7 @@
 // src/features/procurement/engine.ts
 // Lógica pura de evaluación de ofertas, "mejor opción real", escalas por volumen,
 // división por stock, alertas de presupuesto y sugerencias de ahorro.
+import { toLocalDate } from '../../lib/date';
 import type {
   AlertaLineaPresupuesto,
   DivisionProveedoresSugerida,
@@ -15,7 +16,7 @@ import type {
 } from './types';
 
 export function obtenerHoyIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return toLocalDate();
 }
 
 export function formatearFechaCorta(isoDate?: string): string {

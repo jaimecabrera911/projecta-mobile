@@ -1,5 +1,6 @@
 // src/features/projects/components/ProjectCard.tsx
 // Tarjeta de proyecto (Operate Mode >= 48dp) para el listado del módulo Proyectos.
+import { useAuthStore } from '@/stores/auth-store';
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -27,6 +28,7 @@ export function ProjectCard({
   assigneeName,
   onPress,
 }: ProjectCardProps) {
+  const canViewMargins = useAuthStore((s) => s.hasPermission('budgets.margins.view'));
   const statusMeta = STATUS_META[project.status] ?? STATUS_META.active;
   const locationParts = [project.city, project.department].filter(Boolean);
   const locationLabel = locationParts.length > 0
@@ -51,6 +53,7 @@ export function ProjectCard({
           </Text>
         </View>
         <Badge label={statusMeta.label} variant={statusMeta.variant} size="sm" />
+        {project.has_contract === false && <Badge label="Sin contrato" variant="warning" size="sm" />}
       </View>
 
       {project.project_type ? (
@@ -85,11 +88,13 @@ export function ProjectCard({
         </View>
 
         <View style={styles.valueGroup}>
-          <Text style={styles.valueText}>
-            {project.total_contract_value > 0
-              ? formatMoney(project.total_contract_value)
-              : 'Sin monto'}
-          </Text>
+          {canViewMargins && (
+            <Text style={styles.valueText}>
+              {project.total_contract_value > 0
+                ? formatMoney(project.total_contract_value)
+                : 'Sin monto'}
+            </Text>
+          )}
           <Ionicons name="chevron-forward" size={18} color={Colors.textMuted} />
         </View>
       </View>

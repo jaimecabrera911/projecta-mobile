@@ -1,5 +1,10 @@
 // src/app/expenses/new.tsx
 // HU-14 / RF-021: Registro Rápido de Gastos de Obra en 3 Toques con Foto de Recibo Obligatoria.
+import { isOfflineError, useExpenseQueue } from '@/features/costing/offline/expense-queue';
+import { useExpenseOwner } from '@/features/costing/offline/ExpenseQueueSync';
+import { notify } from '@/lib/notify';
+import { generateUuidV4 } from '@/lib/uuid';
+import { toLocalDate } from '@/lib/date';
 import React, { useEffect, useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import {
@@ -41,8 +46,11 @@ export default function NewExpenseModal() {
   const activeProject = getActiveProject();
   const { chapters, createExpenseRemote, uploadExpenseReceiptRemote } = useCostingStore();
   const { budgets, fetchBudgets } = useBudgetStore();
+  const expenseOwner = useExpenseOwner();
+  const enqueueExpense = useExpenseQueue((s) => s.enqueue);
   const userName = useAuthStore((s) => s.user?.name) || 'Usuario';
   const canCreateExpense = useAuthStore((s) => s.hasPermission('costing.view'));
+  const canViewMargins = useAuthStore((s) => s.hasPermission('budgets.margins.view'));
   const routeParams = useLocalSearchParams<{
     chapterId?: string;
     budgetItemId?: string;
@@ -157,7 +165,7 @@ export default function NewExpenseModal() {
     setConcept(item.description);
     setUnit(item.unit || 'un');
     setQuantity(String(item.quantity || 1));
-    setUnitPrice(String(Math.round(item.unit_cost_internal ?? 0)));
+    setUnitPrice(canViewMargins ? String(Math.round(item.unit_cost_internal ?? 0)) : '');
     if (formError) setFormError(null);
   };
 
@@ -172,7 +180,7 @@ export default function NewExpenseModal() {
 
   const handleCaptureReceipt = async (source: 'camera' | 'library') => {
     setIsCapturing(true);
-    const uri = await captureOrPickPhoto({ source, maxDimension: 1200, quality: 0.7 });
+    const uri = await captureOrPickPhoto({ source, maxDimension: 1200 });
     setIsCapturing(false);
 
     if (uri) {
@@ -223,6 +231,23 @@ export default function NewExpenseModal() {
 
     setIsSaving(true);
     setFormError(null);
+    const expense = {
+      ...(selectedChapterId ? { chapterId: selectedChapterId } : {}),
+      ...(selectedBudgetItemId ? { budgetItemId: selectedBudgetItemId } : {}),
+      concept: concept.trim(),
+      category,
+      registeredBy: userName,
+      amount: breakdown.total,
+      quantity: breakdown.quantity,
+      unit: unit.trim(),
+      unitPrice: breakdown.unitPrice,
+      taxPercentage: breakdown.taxPercentage,
+      ...(selectedSupplierId ? { supplierId: selectedSupplierId } : {}),
+      vendor: vendor.trim() || 'Proveedor Local',
+      date: toLocalDate(),
+    };
+    // La misma llave en el envío directo y en el reintento evita duplicar el gasto.
+    const clientRequestId = generateUuidV4();
     try {
       // La foto se comprime en el cliente (RN-006) y se sube como binario protegido.
       // La URI local del dispositivo no sirve como recibo persistente.
@@ -232,24 +257,26 @@ export default function NewExpenseModal() {
       });
       setIsUploadingReceipt(false);
 
-      await createExpenseRemote(activeProjectId, {
-        ...(selectedChapterId ? { chapterId: selectedChapterId } : {}),
-        ...(selectedBudgetItemId ? { budgetItemId: selectedBudgetItemId } : {}),
-        concept: concept.trim(),
-        category,
-        registeredBy: userName,
-        amount: breakdown.total,
-        quantity: breakdown.quantity,
-        unit: unit.trim(),
-        unitPrice: breakdown.unitPrice,
-        taxPercentage: breakdown.taxPercentage,
+      const saved = await createExpenseRemote(activeProjectId, {
+        ...expense,
         receiptUrl: uploadedReceipt.url,
-        ...(selectedSupplierId ? { supplierId: selectedSupplierId } : {}),
-        vendor: vendor.trim() || 'Proveedor Local',
-        date: new Date().toISOString().split('T')[0],
+        clientRequestId,
       });
+      if (saved.approval_status === 'pending') {
+        notify('Gasto registrado. Supera el presupuesto y queda por aprobar del dueño.', 'warning');
+      }
       safeBack('/(tabs)/costing');
     } catch (err) {
+      if (isOfflineError(err) && expenseOwner) {
+        try {
+          await enqueueExpense(expenseOwner, activeProjectId, receiptPhoto, expense, clientRequestId);
+          notify('Sin señal: el gasto quedó guardado y se enviará al recuperar la red.', 'warning');
+          safeBack('/(tabs)/costing');
+        } catch {
+          setFormError('Sin señal y no se pudo guardar el gasto en el equipo. Inténtalo de nuevo.');
+        }
+        return;
+      }
       setFormError(
         err instanceof Error ? err.message : 'No se pudo registrar el gasto en el servidor.'
       );

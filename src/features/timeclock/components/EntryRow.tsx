@@ -1,79 +1,90 @@
-// Fila de un turno: persona/obra, rango, horas, estado, avisos, evidencia y acciones opcionales.
+// Fila de un turno. En aprobación muestra persona, evidencia y acciones; en "Mis horas", la obra y el GPS.
 import React from 'react';
-import { Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { AuthenticatedImage } from '@/components/ui/AuthenticatedImage';
-import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { Colors, Spacing, Typography } from '@/theme/tokens';
+import { Colors, Radii, Spacing, Typography } from '@/theme/tokens';
 import { photoEndpoint, type TimeEntry } from '../api';
-import { flagLabel, fmtDateTime, fmtHours, fmtMoney, mapsUrl } from '../format';
+import { flagLabel, fmtHours, fmtMoney, fmtRange, mapsUrl } from '../format';
+import { Chip } from './Chip';
 
 interface Props {
   entry: TimeEntry;
-  /** Muestra a la persona en vez de la obra (vista de aprobación). */
-  showPerson?: boolean;
+  /** Vista de aprobación: persona, avatar, fotos y ubicación. */
+  review?: boolean;
   onApprove?: (id: string) => void;
   onEdit?: (entry: TimeEntry) => void;
-  /** Muestra fotos y ubicación de evidencia (solo en la vista de aprobación). */
-  showEvidence?: boolean;
 }
 
-function LocationLink({ id, kind, at }: { id: string; kind: string; at: { lat: number; lng: number } }) {
-  return (
-    <TouchableOpacity
-      testID={`timeclock-location-${kind}-${id}`}
-      accessibilityRole="link"
-      onPress={() => void Linking.openURL(mapsUrl(at))}
-      style={styles.link}
-    >
-      <Text style={styles.linkText}>Ver ubicación de {kind === 'in' ? 'entrada' : 'salida'}</Text>
-    </TouchableOpacity>
-  );
-}
+const STATUS = {
+  approved: { label: 'APROBADO', tone: 'success' },
+  open: { label: 'EN CURSO', tone: 'info' },
+  pending: { label: 'PENDIENTE', tone: 'warning' },
+} as const;
 
-export function EntryRow({ entry, showPerson, onApprove, onEdit, showEvidence }: Props) {
-  const approved = entry.status === 'approved';
+const initials = (name: string) =>
+  name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('');
+
+export function EntryRow({ entry, review, onApprove, onEdit }: Props) {
   const costVisible = entry.cost !== undefined;
   const noRate = costVisible && entry.hourlyCost === null;
+  const missingGps = entry.flags.some((f) => f === 'no_gps_in' || f === 'no_gps_out');
+  const fullGps = !missingGps && entry.inLocation !== null && entry.outLocation !== null;
+  const status = <Chip label={STATUS[entry.status].label} tone={STATUS[entry.status].tone} testID={`timeclock-entry-status-${entry.id}`} />;
+
   return (
     <View style={styles.row} testID={`timeclock-entry-${entry.id}`}>
-      <View style={styles.head}>
-        <Text style={styles.title}>{showPerson ? entry.userName : entry.projectName}</Text>
-        <Badge
-          size="sm"
-          label={approved ? 'Aprobado' : entry.status === 'open' ? 'En curso' : 'Pendiente'}
-          variant={approved ? 'success' : entry.status === 'open' ? 'primary' : 'warning'}
-          testID={`timeclock-entry-status-${entry.id}`}
-        />
-      </View>
-      <Text style={styles.sub}>
-        {fmtDateTime(entry.clockInAt)} - {entry.clockOutAt ? fmtDateTime(entry.clockOutAt) : 'en curso'} · {fmtHours(entry.hours)}
-        {entry.breakMinutes ? ` (descanso ${entry.breakMinutes} min)` : ''}
-        {costVisible && entry.cost !== null && !noRate ? ` · ${fmtMoney(entry.cost ?? 0)}` : ''}
-      </Text>
-      {noRate && <Text style={styles.flag} testID={`timeclock-no-rate-${entry.id}`}>Sin tarifa: el costo de este turno cuenta como 0</Text>}
-      {entry.flags.map((f) => (
-        <Text key={f} style={styles.flag}>{flagLabel(f)}</Text>
-      ))}
-      {showEvidence && (
-        <>
-          {(entry.hasPhotoIn || entry.hasPhotoOut) && (
-            <View style={styles.photos}>
-              {entry.hasPhotoIn && <AuthenticatedImage requiresAuth uri={photoEndpoint(entry.id, 'in')} style={styles.photo} testID={`timeclock-photo-in-${entry.id}`} />}
-              {entry.hasPhotoOut && <AuthenticatedImage requiresAuth uri={photoEndpoint(entry.id, 'out')} style={styles.photo} testID={`timeclock-photo-out-${entry.id}`} />}
-            </View>
-          )}
-          {entry.inLocation && <LocationLink id={entry.id} kind="in" at={entry.inLocation} />}
-          {entry.outLocation && <LocationLink id={entry.id} kind="out" at={entry.outLocation} />}
-        </>
+      {review && (
+        <View style={styles.avatar}>
+          <Text style={styles.avatarText}>{initials(entry.userName)}</Text>
+        </View>
       )}
-      {(onApprove || onEdit) && entry.status === 'pending' && (
+      <View style={styles.body}>
+        <View style={styles.line}>
+          <Text style={styles.title}>{review ? entry.userName : entry.projectName}</Text>
+          {review && status}
+        </View>
+        <View style={styles.line}>
+          <Ionicons name="time-outline" size={16} color={Colors.textSecondary} />
+          <Text style={styles.sub}>{fmtRange(entry.clockInAt, entry.clockOutAt)}</Text>
+          <Text style={styles.hours}>{fmtHours(entry.hours)}</Text>
+          {entry.breakMinutes ? <Text style={styles.sub}>descanso {entry.breakMinutes} min</Text> : null}
+          {costVisible && entry.cost !== null && !noRate ? <Text style={styles.sub}>{fmtMoney(entry.cost ?? 0)}</Text> : null}
+          {!review && fullGps && <Chip label="GPS entrada y salida" tone="success" icon="location-outline" />}
+          {!review && entry.flags.map((f) => <Chip key={f} label={flagLabel(f)} tone="warning" icon="alert-circle-outline" />)}
+        </View>
+        {review && (
+          <View style={styles.line}>
+            {noRate && (
+              <Chip label="Sin tarifa: el costo de este turno cuenta como 0" tone="warning" icon="information-circle-outline" testID={`timeclock-no-rate-${entry.id}`} />
+            )}
+            {entry.flags.map((f) => (
+              <Chip key={f} label={flagLabel(f)} tone="warning" icon="alert-circle-outline" />
+            ))}
+            {entry.inLocation && (
+              <Chip label="Ubicación entrada" tone="info" icon="location-outline" testID={`timeclock-location-in-${entry.id}`} onPress={() => void Linking.openURL(mapsUrl(entry.inLocation!))} />
+            )}
+            {entry.outLocation && (
+              <Chip label="Ubicación salida" tone="info" icon="location-outline" testID={`timeclock-location-out-${entry.id}`} onPress={() => void Linking.openURL(mapsUrl(entry.outLocation!))} />
+            )}
+          </View>
+        )}
+        {review && (entry.hasPhotoIn || entry.hasPhotoOut) && (
+          <View style={styles.line}>
+            {entry.hasPhotoIn && <AuthenticatedImage requiresAuth uri={photoEndpoint(entry.id, 'in')} style={styles.photo} testID={`timeclock-photo-in-${entry.id}`} />}
+            {entry.hasPhotoOut && <AuthenticatedImage requiresAuth uri={photoEndpoint(entry.id, 'out')} style={styles.photo} testID={`timeclock-photo-out-${entry.id}`} />}
+          </View>
+        )}
+      </View>
+      {!review && status}
+      {entry.status === 'pending' && (onApprove || onEdit) && (
         <View style={styles.actions}>
           {onEdit && (
-            <Button testID={`timeclock-edit-btn-${entry.id}`} label="Corregir" variant="outline" size="md" onPress={() => onEdit(entry)} />
+            <Button testID={`timeclock-edit-btn-${entry.id}`} label="Corregir" variant="outline" size="md" icon={<Ionicons name="pencil-outline" size={16} color={Colors.text} />} onPress={() => onEdit(entry)} />
           )}
           {onApprove && (
-            <Button testID={`timeclock-approve-btn-${entry.id}`} label="Aprobar" variant="success" size="md" onPress={() => onApprove(entry.id)} />
+            <Button testID={`timeclock-approve-btn-${entry.id}`} label="Aprobar" variant="success" size="md" icon={<Ionicons name="checkmark" size={16} color={Colors.textInverse} />} onPress={() => onApprove(entry.id)} />
           )}
         </View>
       )}
@@ -82,14 +93,32 @@ export function EntryRow({ entry, showPerson, onApprove, onEdit, showEvidence }:
 }
 
 const styles = StyleSheet.create({
-  row: { paddingVertical: Spacing.md, borderBottomWidth: 1, borderBottomColor: Colors.border, gap: Spacing.xs },
-  head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.sm },
-  title: { ...Typography.title, color: Colors.text, flex: 1 },
+  row: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
+  avatar: { width: 40, height: 40, borderRadius: Radii.full, backgroundColor: Colors.primaryLight, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { ...Typography.caption, fontWeight: '700', color: Colors.warningDark },
+  body: { flexGrow: 1, flexShrink: 1, flexBasis: 220, gap: Spacing.sm },
+  line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.sm },
+  title: { ...Typography.title, color: Colors.text, flexShrink: 1 },
   sub: { ...Typography.caption, color: Colors.textSecondary },
-  flag: { ...Typography.caption, color: Colors.warningDark },
-  link: { minHeight: 48, justifyContent: 'center' },
-  linkText: { ...Typography.caption, color: Colors.info, textDecorationLine: 'underline' },
-  photos: { flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.xs },
-  photo: { width: 72, height: 72, borderRadius: 8 },
-  actions: { flexDirection: 'row', gap: Spacing.sm, justifyContent: 'flex-end', marginTop: Spacing.xs },
+  hours: {
+    ...Typography.caption,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+    color: Colors.text,
+    backgroundColor: Colors.surfaceSubtle,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: Radii.sm,
+  },
+  photo: { width: 72, height: 72, borderRadius: Radii.md },
+  actions: { flexDirection: 'row', gap: Spacing.sm, marginLeft: 'auto' },
 });

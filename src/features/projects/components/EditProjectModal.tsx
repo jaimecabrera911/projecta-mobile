@@ -1,6 +1,7 @@
 // src/features/projects/components/EditProjectModal.tsx
 // Modal Bottom-Sheet (Operate Mode) para editar todos los campos operativos de un Proyecto.
 // El consecutivo (code) permanece de solo lectura.
+import { useAuthStore } from '@/stores/auth-store';
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -34,7 +35,7 @@ export interface EditProjectInput {
   projectType: string;
   assignedUserId: string | null;
   status: Project['status'];
-  initialBudget: number;
+  initialBudget?: number;
   estimatedEndDate: string | null;
   notes: string;
 }
@@ -82,8 +83,10 @@ function EditProjectForm({
   const [projectType, setProjectType] = useState(project.project_type || '');
   const [status, setStatus] = useState<Project['status']>(project.status);
   const [budgetText, setBudgetText] = useState(
-    project.total_contract_value ? String(Math.round(project.total_contract_value)) : ''
+    project.budget_direct_cost ? String(Math.round(project.budget_direct_cost)) : ''
   );
+  const [initialBudgetText] = useState(budgetText);
+  const canViewMargins = useAuthStore((s) => s.hasPermission('budgets.margins.view'));
   const [assignedUserId, setAssignedUserId] = useState(project.assigned_user_id || '');
   const [estimatedEndDate, setEstimatedEndDate] = useState(
     project.estimated_end_date ? project.estimated_end_date.split('T')[0] : ''
@@ -131,7 +134,8 @@ function EditProjectForm({
         projectType: projectType.trim(),
         assignedUserId: assignedUserId || null,
         status,
-        initialBudget: parsedBudget,
+        // Solo si cambió: reenviar el valor redondeado choca con un presupuesto aprobado (RN-004).
+        ...(canViewMargins && budgetText !== initialBudgetText ? { initialBudget: parsedBudget } : {}),
         estimatedEndDate: estimatedEndDate ? `${estimatedEndDate}T18:00:00Z` : null,
         notes: notes.trim(),
       });
@@ -321,8 +325,9 @@ function EditProjectForm({
             </View>
 
             <View style={styles.rowTwoCols}>
+              {canViewMargins && (
               <View style={styles.col}>
-                <Text style={styles.label}>Presupuesto estimado (COP)</Text>
+                <Text style={styles.label}>Presupuesto base (COP)</Text>
                 <TextInput
                   style={styles.input}
                   value={budgetText}
@@ -333,6 +338,7 @@ function EditProjectForm({
                   testID="edit-project-budget-input"
                 />
               </View>
+              )}
               <View style={styles.col}>
                 <Text style={styles.label}>Fecha estimada</Text>
                 <TouchableOpacity

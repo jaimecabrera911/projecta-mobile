@@ -1,10 +1,11 @@
-// src/lib/budget-api.ts
+// src/features/budgets/api.ts
 // Cliente HTTP tipado para el módulo de Presupuestos (/api/v1/budgets).
 import { apiRequest } from '@/services/api-client';
 import type {
   Budget,
   BudgetChapter,
   BudgetItem,
+  BudgetPaymentAgreement,
   BudgetSignature,
   BudgetStatus,
 } from '@/stores/budget-store';
@@ -24,13 +25,15 @@ interface BudgetItemApiDto {
   category: BudgetItem['category'];
   unit: string;
   quantity: number;
+  kind?: BudgetItem['kind'];
+  suppliers?: BudgetItem['suppliers'];
   unit_cost_internal?: number;
   unitCostInternal?: number;
   margin_percentage?: number;
   marginPercentage?: number;
 }
 
-interface BudgetChapterApiDto {
+export interface BudgetChapterApiDto {
   id: string;
   order_index?: number;
   orderIndex?: number;
@@ -39,6 +42,11 @@ interface BudgetChapterApiDto {
 }
 
 interface BudgetApiDto {
+  changesRequestedAt?: string | null;
+  changeRequestComment?: string | null;
+  changeRequestedBy?: string | null;
+  sentAt?: string | null;
+  openedAt?: string | null;
   id: string;
   code?: string;
   proposalCode?: string;
@@ -56,6 +64,8 @@ interface BudgetApiDto {
   sellerCommissionPercentage: number;
   sellerName?: string;
   chapters: (BudgetChapterApiDto | BudgetChapter)[];
+  paymentAgreements?: BudgetPaymentAgreement[];
+  payment_agreements?: BudgetPaymentAgreement[];
   signature?: BudgetSignature;
   createdAt: string;
   updatedAt: string;
@@ -71,6 +81,8 @@ function fromItemDto(dto: BudgetItemApiDto | BudgetItem): BudgetItem {
       : {}),
     ...(raw.code ? { code: raw.code } : {}),
     description: raw.description,
+    ...(raw.kind ? { kind: raw.kind } : {}),
+    ...(raw.suppliers?.length ? { suppliers: raw.suppliers } : {}),
     category: raw.category,
     unit: raw.unit,
     quantity: Number(raw.quantity) || 0,
@@ -79,7 +91,7 @@ function fromItemDto(dto: BudgetItemApiDto | BudgetItem): BudgetItem {
   };
 }
 
-function fromChapterDto(dto: BudgetChapterApiDto | BudgetChapter): BudgetChapter {
+export function fromChapterDto(dto: BudgetChapterApiDto | BudgetChapter): BudgetChapter {
   const raw = dto as BudgetChapterApiDto;
   return {
     id: raw.id,
@@ -119,8 +131,11 @@ interface SaveBudgetApiPayload {
       quantity: number;
       unitCostInternal: number;
       marginPercentage: number;
+      kind?: BudgetItem['kind'];
+      suppliers?: BudgetItem['suppliers'];
     }[];
   }[];
+  paymentAgreements?: BudgetPaymentAgreement[];
   signature?: BudgetSignature;
 }
 
@@ -142,9 +157,39 @@ function fromDto(dto: BudgetApiDto): Budget {
     seller_commission_percentage: dto.sellerCommissionPercentage,
     seller_name: dto.sellerName,
     chapters: (dto.chapters || []).map(fromChapterDto),
+    ...(dto.paymentAgreements ?? dto.payment_agreements
+      ? { payment_agreements: dto.paymentAgreements ?? dto.payment_agreements }
+      : {}),
     created_at: dto.createdAt,
     updated_at: dto.updatedAt,
     signature: dto.signature,
+    sent_at: dto.sentAt,
+    changes_requested_at: dto.changesRequestedAt ?? undefined,
+    change_request_comment: dto.changeRequestComment ?? undefined,
+    change_requested_by: dto.changeRequestedBy ?? undefined,
+    opened_at: dto.openedAt,
+  };
+}
+
+export function toChapterPayload(chapter: BudgetChapter): SaveBudgetApiPayload['chapters'][number] {
+  return {
+    id: chapter.id,
+    orderIndex: chapter.order_index,
+    name: chapter.name,
+    items: chapter.items.map((item) => ({
+      id: item.id,
+      chapterId: item.chapter_id,
+      ...(item.catalog_item_id ? { catalogItemId: item.catalog_item_id } : {}),
+      ...(item.code ? { code: item.code } : {}),
+      description: item.description,
+      category: item.category,
+      unit: item.unit,
+      quantity: item.quantity,
+      unitCostInternal: item.unit_cost_internal,
+      marginPercentage: item.margin_percentage,
+      ...(item.kind ? { kind: item.kind } : {}),
+      ...(item.suppliers?.length ? { suppliers: item.suppliers } : {}),
+    })),
   };
 }
 
@@ -163,23 +208,8 @@ function toPayload(budget: Budget, includeId: boolean): SaveBudgetApiPayload {
     vatPercentage: budget.vat_percentage,
     sellerCommissionPercentage: budget.seller_commission_percentage,
     ...(budget.seller_name ? { sellerName: budget.seller_name } : {}),
-    chapters: budget.chapters.map((chapter) => ({
-      id: chapter.id,
-      orderIndex: chapter.order_index,
-      name: chapter.name,
-      items: chapter.items.map((item) => ({
-        id: item.id,
-        chapterId: item.chapter_id,
-        ...(item.catalog_item_id ? { catalogItemId: item.catalog_item_id } : {}),
-        ...(item.code ? { code: item.code } : {}),
-        description: item.description,
-        category: item.category,
-        unit: item.unit,
-        quantity: item.quantity,
-        unitCostInternal: item.unit_cost_internal,
-        marginPercentage: item.margin_percentage,
-      })),
-    })),
+    chapters: budget.chapters.map(toChapterPayload),
+    ...(budget.payment_agreements ? { paymentAgreements: budget.payment_agreements } : {}),
     ...(budget.signature ? { signature: budget.signature } : {}),
   };
 }

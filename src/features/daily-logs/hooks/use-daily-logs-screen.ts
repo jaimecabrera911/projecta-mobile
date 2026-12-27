@@ -1,5 +1,6 @@
 // src/features/daily-logs/hooks/use-daily-logs-screen.ts
 // Hook que encapsula el estado, carga, formulario y acciones de la Bitácora Diaria.
+import { toLocalDate } from '@/lib/date';
 import { useEffect, useMemo, useState } from 'react';
 import { captureOrPickPhoto } from '@/lib/image-utils';
 import { buildProjectSelector } from '@/lib/project-selector';
@@ -127,7 +128,7 @@ export function useDailyLogsScreen() {
 
   const handleAddPhoto = async (source: 'camera' | 'library') => {
     setIsCapturing(true);
-    const uri = await captureOrPickPhoto({ source, maxDimension: 1200, quality: 0.7 });
+    const uri = await captureOrPickPhoto({ source, maxDimension: 1200 });
     setIsCapturing(false);
     if (uri) {
       setPendingPhotos((prev) => [
@@ -151,7 +152,7 @@ export function useDailyLogsScreen() {
     const helpCount = parseInt(helpers, 10) || 0;
     const downtime = parseFloat(downtimeHours) || 0;
     const input = {
-      date: new Date().toISOString().split('T')[0],
+      date: toLocalDate(),
       weather,
       officialsCount: offCount,
       helpersCount: helpCount,

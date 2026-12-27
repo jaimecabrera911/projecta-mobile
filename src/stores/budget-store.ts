@@ -10,6 +10,8 @@ import {
   type TaxTotals,
 } from '@/lib/budget-math';
 import { budgetApi } from '@/features/budgets/api';
+import { templatesApi } from '@/features/budgets/templates-api';
+import { errorMessage } from '@/lib/error-message';
 import { notify } from '@/lib/notify';
 import { UUID_REGEX, generateUuidV4 } from '@/lib/uuid';
 
@@ -59,6 +61,12 @@ export interface BudgetChapter {
 }
 
 export interface Budget {
+  /** Cuándo se compartió con el cliente y cuándo la abrió (los fija el servidor). */
+  sent_at?: string | null;
+  changes_requested_at?: string;
+  change_request_comment?: string;
+  change_requested_by?: string;
+  opened_at?: string | null;
   id: string;
   code?: string;
   proposal_code?: string;
@@ -497,21 +505,100 @@ function mapBudgetOrTemplateChapters(
       ),
     };
   });
-  if (!isTemplate) {
-    void syncUpdatedBudget(get, budgetId);
+  if (isTemplate) {
+    syncTemplate(budgetId);
+  } else {
+    syncUpdatedBudget(get, budgetId);
   }
 }
 
-async function syncUpdatedBudget(get: () => BudgetState, budgetId: string) {
-  if (!UUID_REGEX.test(budgetId)) return;
-  const pending = pendingCreates.get(budgetId);
-  if (pending) await pending;
-  const budget = get().budgets.find((b) => b.id === budgetId);
-  if (!budget) return;
+/** Última versión de cada presupuesto confirmada por el servidor: destino al revertir. */
+const confirmed = new Map<string, Budget>();
+/** Los guardados de un mismo presupuesto se envían en orden, uno a la vez. */
+const saveQueues = new Map<string, Promise<void>>();
+
+function replaceBudget(budget: Budget) {
+  useBudgetStore.setState((state) => ({
+    budgets: state.budgets.map((b) => (b.id === budget.id ? budget : b)),
+  }));
+}
+
+/** Guarda en el servidor; si falla, restaura lo confirmado, avisa y relanza el error. */
+function saveBudget(get: () => BudgetState, budgetId: string): Promise<void> {
+  if (!UUID_REGEX.test(budgetId)) return Promise.resolve();
+  const run = async () => {
+    await pendingCreates.get(budgetId);
+    const budget = get().budgets.find((b) => b.id === budgetId);
+    if (!budget) throw new Error('El presupuesto no se guardó en el servidor');
+    try {
+      await budgetApi.updateBudget(budgetId, budget);
+      confirmed.set(budgetId, budget);
+    } catch (err) {
+      const previous = confirmed.get(budgetId) ?? (await budgetApi.getBudget(budgetId).catch(() => null));
+      if (previous) replaceBudget(previous);
+      notify(
+        previous
+          ? `No se guardó el cambio y se restauró la versión anterior. ${errorMessage(err)}`
+          : `No se guardó el cambio en el servidor. ${errorMessage(err)}`,
+        'danger'
+      );
+      throw err;
+    }
+  };
+  const next = (saveQueues.get(budgetId) ?? Promise.resolve()).catch(() => {}).then(run);
+  saveQueues.set(budgetId, next);
+  return next;
+}
+
+/** Guardado en segundo plano: `saveBudget` ya avisa y revierte. */
+function syncUpdatedBudget(get: () => BudgetState, budgetId: string) {
+  saveBudget(get, budgetId).catch(() => {});
+}
+
+/** Igual que `confirmed`, para plantillas propias. Las de fábrica solo viven en la app. */
+const confirmedTemplates = new Map<string, BudgetTemplate>();
+
+/** Envía el estado actual de una plantilla (crear, actualizar o borrar); si falla, restaura y avisa. */
+function syncTemplate(id: string) {
+  if (!UUID_REGEX.test(id)) return;
+  const run = async () => {
+    const template = useBudgetStore.getState().templates.find((t) => t.id === id);
+    const previous = confirmedTemplates.get(id);
+    try {
+      if (!template) {
+        if (previous) await templatesApi.remove(id);
+        confirmedTemplates.delete(id);
+        return;
+      }
+      await (previous ? templatesApi.update(template) : templatesApi.create(template));
+      confirmedTemplates.set(id, template);
+    } catch (err) {
+      useBudgetStore.setState((state) => {
+        const others = state.templates.filter((t) => t.id !== id);
+        return { templates: previous ? [previous, ...others] : others };
+      });
+      notify(`No se guardó la plantilla. ${errorMessage(err)}`, 'danger');
+    }
+  };
+  saveQueues.set(id, (saveQueues.get(id) ?? Promise.resolve()).then(run, run));
+}
+
+/** Trae las plantillas de la empresa y sube las que solo existían en este equipo. */
+async function loadTemplates() {
   try {
-    await budgetApi.updateBudget(budgetId, budget);
+    const remote = await templatesApi.list();
+    const local = useBudgetStore.getState().templates;
+    const builtIn = INITIAL_BUDGET_TEMPLATES.filter((t) => local.some((l) => l.id === t.id));
+    const unsynced = local
+      .filter((t) => t.is_custom && !UUID_REGEX.test(t.id))
+      .map((t) => ({ ...t, id: generateUuidV4() }));
+    confirmedTemplates.clear();
+    remote.forEach((t) => confirmedTemplates.set(t.id, t));
+    useBudgetStore.setState({ templates: [...unsynced, ...remote, ...builtIn] });
+    unsynced.forEach((t) => syncTemplate(t.id));
   } catch (err) {
-    console.warn('Error sincronizando presupuesto con el backend:', err);
+    // Sin permiso o sin red se conservan las del equipo.
+    console.warn('No se pudieron cargar las plantillas:', err);
   }
 }
 
@@ -524,8 +611,11 @@ export const useBudgetStore = create<BudgetState>()(
 
       fetchBudgets: async () => {
         set({ loading: true });
+        void loadTemplates();
         try {
           const res = await budgetApi.listBudgets();
+          confirmed.clear();
+          (res.data || []).forEach((b) => confirmed.set(b.id, b));
           set({ budgets: res.data || [], loading: false });
         } catch (err) {
           console.warn('No se pudieron cargar los presupuestos desde el backend:', err);
@@ -542,8 +632,12 @@ export const useBudgetStore = create<BudgetState>()(
         set((state) => ({ budgets: [newBudget, ...state.budgets] }));
         const createReq = budgetApi
           .createBudget(newBudget)
+          .then(() => {
+            confirmed.set(newBudget.id, newBudget);
+          })
           .catch((err) => {
-            console.warn('Error creando presupuesto en el backend:', err);
+            set((state) => ({ budgets: state.budgets.filter((b) => b.id !== newBudget.id) }));
+            notify(`No se pudo crear el presupuesto. ${errorMessage(err)}`, 'danger');
           })
           .finally(() => {
             pendingCreates.delete(newBudget.id);
@@ -582,13 +676,16 @@ export const useBudgetStore = create<BudgetState>()(
             ),
           };
         });
-        if (!isTemplate) {
-          void syncUpdatedBudget(get, id);
+        if (isTemplate) {
+          syncTemplate(id);
+        } else {
+          syncUpdatedBudget(get, id);
         }
       },
 
       deleteBudget: (id) => {
         if (blockedBudget(get, id)) return;
+        const removed = get().budgets.find((b) => b.id === id);
         set((state) => ({
           budgets: state.budgets.filter((b) => b.id !== id),
         }));
@@ -597,7 +694,8 @@ export const useBudgetStore = create<BudgetState>()(
           void (pending ? pending : Promise.resolve())
             .then(() => budgetApi.deleteBudget(id))
             .catch((err) => {
-              console.warn('Error eliminando presupuesto en el backend:', err);
+              if (removed) set((state) => ({ budgets: [removed, ...state.budgets] }));
+              notify(`No se pudo eliminar el presupuesto. ${errorMessage(err)}`, 'danger');
             });
         }
       },
@@ -655,8 +753,10 @@ export const useBudgetStore = create<BudgetState>()(
             }),
           };
         });
-        if (!isTemplate) {
-          void syncUpdatedBudget(get, budgetId);
+        if (isTemplate) {
+          syncTemplate(budgetId);
+        } else {
+          syncUpdatedBudget(get, budgetId);
         }
       },
 
@@ -703,8 +803,10 @@ export const useBudgetStore = create<BudgetState>()(
             }),
           };
         });
-        if (!isTemplate) {
-          void syncUpdatedBudget(get, budgetId);
+        if (isTemplate) {
+          syncTemplate(budgetId);
+        } else {
+          syncUpdatedBudget(get, budgetId);
         }
       },
 
@@ -747,8 +849,10 @@ export const useBudgetStore = create<BudgetState>()(
             }),
           };
         });
-        if (!isTemplate) {
-          void syncUpdatedBudget(get, budgetId);
+        if (isTemplate) {
+          syncTemplate(budgetId);
+        } else {
+          syncUpdatedBudget(get, budgetId);
         }
       },
 
@@ -791,8 +895,10 @@ export const useBudgetStore = create<BudgetState>()(
             }),
           };
         });
-        if (!isTemplate) {
-          void syncUpdatedBudget(get, budgetId);
+        if (isTemplate) {
+          syncTemplate(budgetId);
+        } else {
+          syncUpdatedBudget(get, budgetId);
         }
       },
 
@@ -832,8 +938,10 @@ export const useBudgetStore = create<BudgetState>()(
             }),
           };
         });
-        if (!isTemplate) {
-          void syncUpdatedBudget(get, budgetId);
+        if (isTemplate) {
+          syncTemplate(budgetId);
+        } else {
+          syncUpdatedBudget(get, budgetId);
         }
       },
 
@@ -890,7 +998,7 @@ export const useBudgetStore = create<BudgetState>()(
               : b
           ),
         }));
-        await syncUpdatedBudget(get, budgetId);
+        await saveBudget(get, budgetId);
       },
 
       getBudgetTotals: (budgetId) => {
@@ -911,23 +1019,28 @@ export const useBudgetStore = create<BudgetState>()(
       addTemplate: (data) => {
         const newTemplate: BudgetTemplate = {
           ...data,
-          id: `tpl_${Date.now()}`,
+          id: generateUuidV4(),
           created_at: new Date().toISOString(),
           is_custom: true,
         };
         set((state) => ({ templates: [newTemplate, ...state.templates] }));
+        syncTemplate(newTemplate.id);
         return newTemplate;
       },
 
-      updateTemplate: (id, updates) =>
+      updateTemplate: (id, updates) => {
         set((state) => ({
           templates: state.templates.map((t) => (t.id === id ? { ...t, ...updates } : t)),
-        })),
+        }));
+        syncTemplate(id);
+      },
 
-      deleteTemplate: (id) =>
+      deleteTemplate: (id) => {
         set((state) => ({
           templates: state.templates.filter((t) => t.id !== id),
-        })),
+        }));
+        syncTemplate(id);
+      },
 
       getTemplateTotals: (templateId) => {
         const tpl = get().templates.find((t) => t.id === templateId);
@@ -1035,7 +1148,7 @@ export const useBudgetStore = create<BudgetState>()(
         });
 
         const newTemplate: BudgetTemplate = {
-          id: `tpl_${Date.now()}`,
+          id: generateUuidV4(),
           name: templateName.trim(),
           description: description.trim() || `Plantilla generada desde el presupuesto "${budget.title}"`,
           project_type: projectType,
@@ -1051,15 +1164,20 @@ export const useBudgetStore = create<BudgetState>()(
         };
 
         set((state) => ({ templates: [newTemplate, ...state.templates] }));
+        syncTemplate(newTemplate.id);
         return newTemplate;
       },
 
-      resetBudgets: () =>
+      resetBudgets: () => {
+        confirmed.clear();
+        confirmedTemplates.clear();
+        saveQueues.clear();
         set({
           budgets: [],
           templates: INITIAL_BUDGET_TEMPLATES,
           loading: false,
-        }),
+        });
+      },
     }),
     {
       name: 'obraflow_budget_storage',

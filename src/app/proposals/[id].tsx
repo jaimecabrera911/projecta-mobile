@@ -1,5 +1,6 @@
 // src/app/proposals/[id].tsx
 // RF-016 / RF-018: Propuesta Comercial Digital con Firma Electrónica Táctil.
+import { SharePortalButton } from '@/features/portal/components/SharePortalButton';
 import React, { useCallback, useState } from 'react';
 import {
   View,
@@ -43,6 +44,7 @@ import { usePdfDownload } from '@/features/documents/use-pdf-download';
 import { resolveCompanyIdentity } from '@/lib/company-config';
 import { ApiError } from '@/lib/api-client';
 import { safeBack } from '@/lib/navigation';
+import { errorMessage } from '@/lib/error-message';
 import { notify } from '@/lib/notify';
 
 export default function ProposalViewScreen() {
@@ -50,7 +52,6 @@ export default function ProposalViewScreen() {
   const { budgets, fetchBudgets, signBudget } = useBudgetStore();
   const {
     createProjectRemote,
-    addProject,
     projects,
     fetchProjects,
     isLoading: projectsLoading,
@@ -58,6 +59,7 @@ export default function ProposalViewScreen() {
   const canViewQuotes = useAuthStore((s) => s.hasPermission('budgets.view') || s.hasPermission('crm.quotes.view'));
   const canViewProjects = useAuthStore((s) => s.hasPermission('projects.view'));
   const activeTenantName = useAuthStore((s) => s.activeTenant?.name);
+  const canViewMargins = useAuthStore((s) => s.hasPermission('budgets.margins.view'));
 
   const budget = budgets.find((b) => b.id === id);
   const companyIdentity = resolveCompanyIdentity(activeTenantName);
@@ -92,12 +94,21 @@ export default function ProposalViewScreen() {
   );
 
   const [signerName, setSignerName] = useState(budget?.client_name || '');
-  const [signerId, setSignerId] = useState('CC. 1.020.345.678');
+  const [signerId, setSignerId] = useState('');
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [signatureUri, setSignatureUri] = useState<string | null>(null);
   const [isDrawing, setIsDrawing] = useState(false);
   const { assignees } = useCrmAssignees();
   const pdf = usePdfDownload();
+
+  if (!canViewMargins) {
+    return (
+      <View style={styles.notFoundContainer} testID="proposal-restricted">
+        <Text style={styles.notFoundText}>No tienes permiso para ver precios de venta.</Text>
+        <Button label="Volver" variant="outline" onPress={() => safeBack('/(tabs)')} />
+      </View>
+    );
+  }
 
   if (!budget) {
     return (
@@ -205,22 +216,16 @@ export default function ProposalViewScreen() {
                 .getState()
                 .projects.find((p) => p.budget_id === budget.id)?.id ?? null;
           } else {
-            const localProject = addProject({
-              budget_id: budget.id,
-              name: budget.title,
-              address: projectAddress || 'Dirección por confirmar',
-              client_name: budget.client_name,
-              status: 'active',
-              total_contract_value: taxCalculations.grandTotal,
-              budget_direct_cost: taxCalculations.directCost,
-            });
-            projectId = localProject.id;
+            notify(`La propuesta quedó firmada, pero no se pudo crear la obra. ${errorMessage(err)}`, 'danger');
           }
         }
       }
 
+      if (projectId) useProjectStore.getState().setActiveProjectId(projectId);
       setPostSignProjectId(projectId);
       setPostSignVisible(true);
+    } catch {
+      // signBudget ya avisó y revirtió la firma.
     } finally {
       setSigningProposal(false);
     }
@@ -249,6 +254,16 @@ export default function ProposalViewScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} scrollEnabled={!isDrawing}>
+        {budget.changes_requested_at ? (
+          <Card style={styles.coverCard} testID="proposal-change-request">
+            <Badge label="El cliente pidió cambios" variant="warning" />
+            <Text>
+              {budget.change_requested_by}: {budget.change_request_comment}
+            </Text>
+            <Text>Ajusta el presupuesto y vuelve a enviar el enlace: saldrá como nueva versión.</Text>
+          </Card>
+        ) : null}
+
         {/* Portada de la Propuesta */}
         <Card style={styles.coverCard}>
           <View style={styles.coverIconBox}>
@@ -323,6 +338,13 @@ export default function ProposalViewScreen() {
           loading={pdf.busy}
           testID="proposal-download-pdf-btn"
           onPress={() => pdf.run(() => downloadProposalPdf(budget.id, budget.title))}
+          style={{ marginBottom: Spacing.md }}
+        />
+
+        <SharePortalButton
+          target={{ budgetId: budget.id }}
+          label="Enviar al cliente para firma"
+          testID="proposal-share-portal-btn"
           style={{ marginBottom: Spacing.md }}
         />
 

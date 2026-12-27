@@ -1,5 +1,6 @@
 // src/app/_layout.tsx
 // Raíz de navegación de ObraFlow Mobile (Expo Router SDK 58) con protección de dashboard por JWT.
+import { ExpenseQueueSync } from '@/features/costing/offline/ExpenseQueueSync';
 import { Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React from 'react';
@@ -18,7 +19,7 @@ export default function RootLayout() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const pathname = usePathname();
   const { width } = useWindowDimensions();
-  const isPublicRoute = ['/login', '/portal', '/invitaciones'].some(
+  const isPublicRoute = ['/login', '/portal', '/cotizar', '/invitaciones'].some(
     (path) => pathname === path || pathname.startsWith(`${path}/`)
   );
   const hasNavigation = isAuthenticated && !isPublicRoute;
@@ -27,6 +28,7 @@ export default function RootLayout() {
     <AppProviders>
       <StatusBar style={isHydrated && !isAuthenticated ? 'light' : 'dark'} />
       <GlobalNotifier />
+      <ExpenseQueueSync />
       {!isHydrated ? (
         <AuthLoadingView message="Iniciando ObraFlow..." testID="root-hydration-loading" />
       ) : (
@@ -110,8 +112,9 @@ export default function RootLayout() {
               </Stack.Protected>
 
               {/* Portal público del cliente sin contraseña (RN-007) */}
+              <Stack.Screen name="cotizar/[code]" options={{ headerShown: false }} />
               <Stack.Screen
-                name="portal/[id]"
+                name="portal/[token]"
                 options={{
                   presentation: 'card',
                   headerShown: false,

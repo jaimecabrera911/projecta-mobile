@@ -19,27 +19,24 @@ export function ProductSuppliersSection({
 }: ProductSuppliersSectionProps) {
   const canManage = useAuthStore((s) => s.hasPermission('projects.create'));
   const [offerings, setOfferings] = useState<SupplierOffering[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res =
-        itemType === 'catalog'
-          ? await supplierApi.listByCatalogItem(itemId)
-          : await supplierApi.listByFinishItem(itemId);
-      setOfferings(res.data || []);
-    } catch {
-      setOfferings([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [itemId, itemType]);
+  const [version, setVersion] = useState(0);
+  const load = useCallback(() => setVersion((v) => v + 1), []);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    let alive = true;
+    const request =
+      itemType === 'catalog' ? supplierApi.listByCatalogItem(itemId) : supplierApi.listByFinishItem(itemId);
+    request
+      .then((res) => alive && setOfferings(res.data || []))
+      .catch(() => alive && setOfferings([]))
+      .finally(() => alive && setLoading(false));
+    return () => {
+      alive = false;
+    };
+  }, [itemId, itemType, version]);
 
   const openWhatsApp = (phone?: string) => {
     if (!phone) return;
@@ -116,7 +113,7 @@ export function ProductSuppliersSection({
       <OfferingFormModal
         visible={modalOpen}
         onClose={() => setModalOpen(false)}
-        onSaved={() => void load()}
+        onSaved={load}
         fixedCatalogItemId={itemType === 'catalog' ? itemId : undefined}
         fixedFinishItemId={itemType === 'finish' ? itemId : undefined}
       />

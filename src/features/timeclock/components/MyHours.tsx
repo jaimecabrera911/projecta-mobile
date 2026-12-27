@@ -4,7 +4,8 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Card } from '@/components/ui/Card';
 import { Colors, Spacing, Typography } from '@/theme/tokens';
 import type { TimeEntry } from '../api';
-import { dayLabel, fmtHours, groupByDay } from '../format';
+import { dayTitle, fmtHours, groupByDay } from '../format';
+import { Chip } from './Chip';
 import { EntryRow } from './EntryRow';
 
 export function MyHours({ entries }: { entries: TimeEntry[] }) {
@@ -13,8 +14,11 @@ export function MyHours({ entries }: { entries: TimeEntry[] }) {
   return (
     <Card testID="timeclock-mine" style={styles.card}>
       <View style={styles.head}>
-        <Text style={styles.heading}>Mis horas</Text>
-        <Text style={styles.week} testID="timeclock-week-total">Semana: {fmtHours(week)}</Text>
+        <View style={styles.headTitle}>
+          <Text style={styles.heading}>Mis horas</Text>
+          <Chip label={entries.length === 1 ? '1 registro' : `${entries.length} registros`} />
+        </View>
+        <Chip label={`Semana: ${fmtHours(week)}`} tone="success" testID="timeclock-week-total" />
       </View>
       {groups.length === 0 ? (
         <Text style={styles.empty}>Aún no tienes turnos esta semana.</Text>
@@ -22,8 +26,8 @@ export function MyHours({ entries }: { entries: TimeEntry[] }) {
         groups.map((g) => (
           <View key={g.key} testID={`timeclock-day-${g.key}`}>
             <View style={styles.dayHead}>
-              <Text style={styles.day}>{dayLabel(g.key)}</Text>
-              <Text style={styles.dayTotal}>{fmtHours(g.hours)}</Text>
+              <Text style={styles.day}>{dayTitle(g.key)}</Text>
+              <Text style={styles.day}>Total: {fmtHours(g.hours)}</Text>
             </View>
             {g.items.map((e) => (
               <EntryRow key={e.id} entry={e} />
@@ -36,12 +40,19 @@ export function MyHours({ entries }: { entries: TimeEntry[] }) {
 }
 
 const styles = StyleSheet.create({
-  card: { gap: Spacing.xs },
-  head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  heading: { ...Typography.title, color: Colors.text },
-  week: { ...Typography.title, color: Colors.successDark },
-  empty: { ...Typography.caption, color: Colors.textMuted },
-  dayHead: { flexDirection: 'row', justifyContent: 'space-between', marginTop: Spacing.md },
-  day: { ...Typography.caption, color: Colors.textSecondary, fontWeight: '700', textTransform: 'capitalize' },
-  dayTotal: { ...Typography.caption, color: Colors.textSecondary, fontWeight: '700' },
+  card: { padding: 0, overflow: 'hidden' },
+  head: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.sm, padding: Spacing.lg },
+  headTitle: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  heading: { ...Typography.headline, color: Colors.text },
+  empty: { ...Typography.caption, color: Colors.textMuted, paddingHorizontal: Spacing.lg, paddingBottom: Spacing.lg },
+  dayHead: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.sm,
+    backgroundColor: Colors.background,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
+  day: { ...Typography.caption, color: Colors.textSecondary, fontWeight: '700' },
 });

@@ -3,6 +3,8 @@
 // Gestiona Proyectos de Diseño, Espacios/Ambientes, Cotas de Medidas, Módulos tipificados,
 // Fichas de Materiales, Fotos/Planos 2D, Versionado (v1.0, v2.0), Aprobación contractual con firma y Conversión a Presupuesto.
 
+import { errorMessage } from '@/lib/error-message';
+import { notify } from '@/lib/notify';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -527,7 +529,7 @@ async function syncUpdatedProject(get: () => DesignStoreState, projectId: string
   try {
     await designApi.updateDesign(projectId, proj);
   } catch (err) {
-    console.warn('Error sincronizando diseño con el backend:', err);
+    notify(`El diseño no se guardó en el servidor. ${errorMessage(err)}`, 'danger');
   }
 }
 
@@ -745,7 +747,8 @@ export const useDesignStore = create<DesignStoreState>()(
         const createReq = designApi
           .createDesign(newProject)
           .catch((err) => {
-            console.warn('Error creando diseño en el backend:', err);
+            set((state) => ({ projects: state.projects.filter((p) => p.id !== newProject.id) }));
+            notify(`No se pudo crear el diseño. ${errorMessage(err)}`, 'danger');
           })
           .finally(() => {
             pendingCreates.delete(newProject.id);
@@ -770,12 +773,14 @@ export const useDesignStore = create<DesignStoreState>()(
       },
 
       deleteProject: (projectId) => {
+        const removed = get().projects.find((p) => p.id === projectId);
         set((state) => ({
           projects: state.projects.filter((p) => p.id !== projectId),
         }));
         if (UUID_REGEX.test(projectId)) {
           void designApi.deleteDesign(projectId).catch((err) => {
-            console.warn('Error eliminando diseño en el backend:', err);
+            if (removed) set((state) => ({ projects: [removed, ...state.projects] }));
+            notify(`No se pudo eliminar el diseño. ${errorMessage(err)}`, 'danger');
           });
         }
       },
@@ -1218,7 +1223,7 @@ export const useDesignStore = create<DesignStoreState>()(
         const match = targetPhoto?.uri.match(DESIGN_PHOTO_PATH_REGEX);
         if (UUID_REGEX.test(projectId) && match) {
           void designApi.deletePhoto(projectId, match[1]).catch((err) => {
-            console.warn('Error eliminando imagen del backend:', err);
+            notify(`No se pudo eliminar la imagen en el servidor. ${errorMessage(err)}`, 'danger');
           });
         }
       },

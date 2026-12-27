@@ -70,7 +70,10 @@ export function TimeclockScreen() {
         {tab === 'review' && (
           <ReviewSection
             projectName={projectName}
+            entries={t.reviewEntries}
             pending={t.pending}
+            dates={t.dates}
+            onDatesChange={t.setDates}
             onApproveMany={t.approveMany}
             onAdjust={t.adjustEntry}
             onExportCsv={t.exportCsv}
@@ -113,7 +116,7 @@ export function TimeclockScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
-  content: { padding: Spacing.lg, gap: Spacing.lg, paddingBottom: Spacing.xxl },
+  content: { padding: Spacing.lg, gap: Spacing.lg, paddingBottom: Spacing.xxl, width: '100%' },
   loader: { flex: 1, marginTop: Spacing.xxl },
   title: { ...Typography.headline, color: Colors.text },
 });

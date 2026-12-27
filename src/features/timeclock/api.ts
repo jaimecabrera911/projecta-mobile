@@ -58,8 +58,8 @@ export const timeclockApi = {
   clockOut: (m: MarkPayload) => apiRequest<TimeEntry>('/timeclock/clock-out', { method: 'POST', body: m, ...auth }),
   open: () => apiRequest<{ entry: TimeEntry | null }>('/timeclock/open', auth),
   mine: (from?: string) => apiRequest<{ items: TimeEntry[] }>(`/timeclock/mine${qs({ from })}`, auth),
-  byProject: (projectId: string, status?: EntryStatus) =>
-    apiRequest<{ items: TimeEntry[] }>(`/timeclock/projects/${projectId}/entries${qs({ status })}`, auth),
+  byProject: (projectId: string, status?: EntryStatus, range: { from?: string; to?: string } = {}) =>
+    apiRequest<{ items: TimeEntry[] }>(`/timeclock/projects/${projectId}/entries${qs({ status, ...range })}`, auth),
   approve: (id: string) => apiRequest<TimeEntry>(`/timeclock/entries/${id}/approve`, { method: 'POST', ...auth }),
   adjust: (id: string, body: { clockInAt?: string; clockOutAt?: string; breakMinutes?: number; note?: string }) =>
     apiRequest<TimeEntry>(`/timeclock/entries/${id}`, { method: 'PATCH', body, ...auth }),

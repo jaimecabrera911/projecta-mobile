@@ -341,7 +341,7 @@ export default function BudgetEditorScreen() {
         ? 'Régimen IVA'
         : 'Exento';
 
-  const fiscalSchemeCard = (
+  const fiscalSchemeCard = canViewMargins && (
     <BudgetFiscalSchemeCard
       budget={budget}
       taxCalculations={taxCalculations}
@@ -435,7 +435,7 @@ export default function BudgetEditorScreen() {
         canViewFinancials={canViewMargins}
       />
 
-      {!isTemplate && (
+      {!isTemplate && canViewMargins && (
         <View style={{ marginBottom: Spacing.md }}>
           <PaymentAgreementsCard
             agreements={paymentAgreements}

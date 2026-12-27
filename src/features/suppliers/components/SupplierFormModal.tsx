@@ -78,35 +78,40 @@ export function SupplierFormModal({
     };
   }, [visible]);
 
-  useEffect(() => {
-    if (!visible) return;
-    setError(null);
-    if (initialSupplier) {
-      setName(initialSupplier.name);
-      setCategoryId(initialSupplier.categoryId || '');
-      setPhone(initialSupplier.phone || '');
-      setDocumentType(initialSupplier.documentType || 'NIT');
-      setTaxId(initialSupplier.taxId || '');
-      setDepartmentId(initialSupplier.departmentId || '');
-      setCityId(initialSupplier.cityId || '');
-      setAddress(initialSupplier.address || '');
-      setEmail(initialSupplier.email || '');
-      setBankInfo(initialSupplier.bankInfo || '');
-      setNotes(initialSupplier.notes || '');
-    } else {
-      setName('');
-      setCategoryId('');
-      setPhone('');
-      setDocumentType('NIT');
-      setTaxId('');
-      setDepartmentId('');
-      setCityId('');
-      setAddress('');
-      setEmail('');
-      setBankInfo('');
-      setNotes('');
+  // El formulario se recarga al abrirse o al cambiar de registro (durante el render, sin efecto).
+  const formSource = visible ? JSON.stringify([initialSupplier]) : null;
+  const [loadedSource, setLoadedSource] = useState<string | null>(null);
+  if (formSource !== loadedSource) {
+    setLoadedSource(formSource);
+    if (formSource !== null) {
+      setError(null);
+      if (initialSupplier) {
+        setName(initialSupplier.name);
+        setCategoryId(initialSupplier.categoryId || '');
+        setPhone(initialSupplier.phone || '');
+        setDocumentType(initialSupplier.documentType || 'NIT');
+        setTaxId(initialSupplier.taxId || '');
+        setDepartmentId(initialSupplier.departmentId || '');
+        setCityId(initialSupplier.cityId || '');
+        setAddress(initialSupplier.address || '');
+        setEmail(initialSupplier.email || '');
+        setBankInfo(initialSupplier.bankInfo || '');
+        setNotes(initialSupplier.notes || '');
+      } else {
+        setName('');
+        setCategoryId('');
+        setPhone('');
+        setDocumentType('NIT');
+        setTaxId('');
+        setDepartmentId('');
+        setCityId('');
+        setAddress('');
+        setEmail('');
+        setBankInfo('');
+        setNotes('');
+      }
     }
-  }, [visible, initialSupplier]);
+  }
 
   // Sin elegir, la categoría por defecto es "General".
   const generalId = categories.find((c) => c.code === 'general')?.id ?? '';

@@ -30,7 +30,7 @@ export default function DesignApprovalScreen() {
   const activeVersion = getActiveVersion(projectId);
 
   const [signerName, setSignerName] = useState(activeVersion?.clientSignerName || project?.clientName || '');
-  const [signerId, setSignerId] = useState('CC. 1.020.345.678');
+  const [signerId, setSignerId] = useState('');
   const [observations, setObservations] = useState(activeVersion?.clientObservations || '');
   const [termsAccepted, setTermsAccepted] = useState(activeVersion?.status === 'approved');
   const [signatureUri, setSignatureUri] = useState<string | null>(

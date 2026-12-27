@@ -33,6 +33,8 @@ export interface KanbanCardProps {
   nativeDrag?: NativeDragHandlers;
 }
 
+const PROPOSAL_LABEL = { sent: 'Propuesta enviada', opened: 'Propuesta abierta', approved: 'Propuesta aprobada' } as const;
+
 function getClientInitials(fullName: string): string {
   if (!fullName) return 'LD';
   const clean = fullName.replace(/^(dr|dra|ing|arq|lic|sr|sra)\.?\s+/i, '').trim();
@@ -107,6 +109,13 @@ export function KanbanCard({
               </View>
             ) : null}
             <Badge label={lead.project_type} variant="primary" size="sm" />
+            {lead.proposal_status && lead.proposal_status !== 'draft' ? (
+              <Badge
+                label={PROPOSAL_LABEL[lead.proposal_status]}
+                variant={lead.proposal_status === 'approved' ? 'success' : 'warning'}
+                size="sm"
+              />
+            ) : null}
           </View>
           <View style={styles.topRight}>
             <Text style={styles.timeText}>{timeLabel}</Text>
@@ -154,6 +163,19 @@ export function KanbanCard({
             {photosCount > 0 ? `${photosCount} fotos` : hasDesign ? 'Con diseño' : ''}
           </Text>
         </View>
+
+        <TouchableOpacity
+          onPress={() => onVisit(lead.id)}
+          style={styles.projectBtn}
+          accessibilityRole="button"
+          accessibilityLabel={`Visita técnica de ${lead.name}`}
+          testID={`lead-visit-btn-${lead.id}`}
+        >
+          <Ionicons name="camera-outline" size={15} color={Colors.primaryHover} />
+          <Text style={styles.projectBtnText} numberOfLines={1}>
+            Visita Técnica
+          </Text>
+        </TouchableOpacity>
 
         {onOpenProject && (
           <TouchableOpacity

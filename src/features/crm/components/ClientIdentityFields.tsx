@@ -11,6 +11,7 @@ interface Props {
   /** Mensaje de error ya calculado (se muestra bajo los campos de nombre). */
   error?: string;
   testIDPrefix: string;
+  autoFocus?: boolean;
 }
 
 const TYPES: { value: ClientType; label: string }[] = [
@@ -19,7 +20,7 @@ const TYPES: { value: ClientType; label: string }[] = [
 ];
 
 /** Selector persona/empresa y campos de nombre según el tipo: nombres + apellidos, o razón social. */
-export function ClientIdentityFields({ value, onChange, error, testIDPrefix }: Props) {
+export function ClientIdentityFields({ value, onChange, error, testIDPrefix, autoFocus }: Props) {
   const set = (patch: Partial<IdentityValue>) => onChange({ ...value, ...patch });
   const nameOk = value.clientType === 'company' ? value.companyName.trim().length >= 2 : Boolean(value.firstName.trim() && value.lastName.trim());
   const pickType = (clientType: ClientType) =>
@@ -76,6 +77,7 @@ export function ClientIdentityFields({ value, onChange, error, testIDPrefix }: P
       {value.clientType === 'company' ? (
         <Input
           testID={`${testIDPrefix}-company-input`}
+          autoFocus={autoFocus}
           label="Razón social"
           required
           autoCapitalize="words"
@@ -88,6 +90,7 @@ export function ClientIdentityFields({ value, onChange, error, testIDPrefix }: P
         <View style={styles.row}>
           <Input
             testID={`${testIDPrefix}-first-name-input`}
+            autoFocus={autoFocus}
             containerStyle={styles.col}
             label="Nombres"
             required

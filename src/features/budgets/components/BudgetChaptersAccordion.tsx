@@ -116,6 +116,8 @@ export function BudgetChaptersAccordion({
             >
               <Ionicons name="chevron-down" size={15} color={Colors.textMuted} />
             </TouchableOpacity>
+          </>
+        )}
             <TouchableOpacity
               onPress={() => onEditItem(item, chapterId, chapterName)}
               style={[styles.actionBtn, compact && styles.actionBtnCompact]}
@@ -140,8 +142,7 @@ export function BudgetChaptersAccordion({
             >
               <Ionicons name="trash-outline" size={15} color={Colors.danger} />
             </TouchableOpacity>
-          </>
-        )}
+
       </View>
     );
   };

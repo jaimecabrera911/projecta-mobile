@@ -8,7 +8,7 @@ export interface MarkPhoto {
 }
 
 export async function captureMarkPhoto(): Promise<MarkPhoto | null> {
-  const uri = await captureOrPickPhoto({ source: 'camera', maxDimension: 1024, quality: 0.6 });
+  const uri = await captureOrPickPhoto({ source: 'camera', maxDimension: 1024 });
   if (!uri) return null;
   const out = await ImageManipulator.manipulateAsync(uri, [], {
     compress: 1,

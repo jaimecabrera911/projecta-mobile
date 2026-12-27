@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import type { CatalogGroup, CatalogKind, OfferAvailability } from '@/lib/catalog-api';
 import type { Supplier } from '@/lib/supplier-api';
+import { SelectChip } from '@/components/ui/SelectChip';
 import { Colors, Radii, Spacing, Typography } from '@/theme/tokens';
 import { ancestorPath } from '../../catalog-hub';
 import type { CatalogHubFilters } from '../../hooks/use-catalog-hub';
@@ -29,6 +30,14 @@ const KINDS: { value: CatalogKind | 'all'; label: string }[] = [
   { value: 'all', label: 'Todos' },
   { value: 'acabado', label: 'Acabados' },
   { value: 'insumo', label: 'Insumos' },
+];
+
+const CATEGORY_CHIPS: { value: CatalogHubFilters['category']; label: string }[] = [
+  { value: 'all', label: 'Todos los tipos' },
+  { value: 'material', label: 'Materiales' },
+  { value: 'labor', label: 'Mano de Obra' },
+  { value: 'equipment', label: 'Equipos' },
+  { value: 'subcontract', label: 'Subcontratos' },
 ];
 
 const AVAILABILITY: { value: OfferAvailability | 'all'; label: string; short: string }[] = [
@@ -143,6 +152,14 @@ export function CatalogToolbar({ filters, onChange, onClear, hasActiveFilters, s
             );
           })}
         </View>
+
+        <SelectChip
+          testID="catalog-type-filter"
+          options={CATEGORY_CHIPS}
+          selectedValue={filters.category}
+          onSelect={(category) => onChange({ category: category as CatalogHubFilters['category'] })}
+          scrollable
+        />
 
         <View style={[styles.dropdowns, wide && { flex: 2 }]}>
           <FilterDropdown

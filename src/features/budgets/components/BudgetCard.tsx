@@ -66,7 +66,9 @@ export function BudgetCard({
     budget.status === 'approved'
       ? 'APROBADO'
       : budget.status === 'sent'
-      ? 'ENVIADO'
+      ? budget.opened_at
+        ? 'ABIERTO'
+        : 'ENVIADO'
       : budget.status === 'frozen'
       ? 'CONGELADO'
       : 'BORRADOR';

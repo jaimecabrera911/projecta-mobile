@@ -75,22 +75,16 @@ export function PanelDetalle({
   isWide,
   onCloseMobile,
 }: PanelDetalleProps) {
-  const [partida, setPartida] = useState<string>(
-    presupuestoActivo?.partidas[0] || 'Obra Negra'
-  );
+  const [partidaElegida, setPartida] = useState<string>('');
+  const partidas = presupuestoActivo?.partidas ?? [];
+  const partida = partidas.includes(partidaElegida) ? partidaElegida : (partidas[0] ?? 'Obra Negra');
+
   const [duplicatePromptOpen, setDuplicatePromptOpen] = useState(false);
-
-  useEffect(() => {
-    if (presupuestoActivo && presupuestoActivo.partidas.length > 0) {
-      if (!presupuestoActivo.partidas.includes(partida)) {
-        setPartida(presupuestoActivo.partidas[0]);
-      }
-    }
-  }, [presupuestoActivo, partida]);
-
-  useEffect(() => {
+  const [promptInsumoId, setPromptInsumoId] = useState(insumo?.id);
+  if (insumo?.id !== promptInsumoId) {
+    setPromptInsumoId(insumo?.id);
     setDuplicatePromptOpen(false);
-  }, [insumo?.id]);
+  }
 
   if (!insumo) {
     if (!isWide) return null;

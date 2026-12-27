@@ -58,6 +58,7 @@ export interface Lead {
   project_type: 'Cocina' | 'Baño' | 'Pintura' | 'Remodelación Total' | 'Comercial' | 'Otro';
   stage: LeadStage;
   origin: LeadOrigin;
+  proposal_status?: 'draft' | 'sent' | 'opened' | 'approved' | null;
   estimated_budget?: number;
   notes?: string;
   lost_reason?: string;
@@ -268,7 +269,8 @@ export const useLeadStore = create<LeadState>()(
             city: client?.city ?? undefined,
             project_type: meta.project_type || inferProjectType(deal.title),
             stage: BACKEND_TO_LEAD_STAGE[deal.stage] || 'new',
-            origin: meta.origin || 'manual',
+            origin: deal.origin === 'web' ? 'web' : meta.origin || 'manual',
+            proposal_status: deal.proposalStatus ?? null,
             estimated_budget: deal.estimatedValue > 0 ? fromCents(deal.estimatedValue) : undefined,
             notes: deal.notes || undefined,
             lost_reason: deal.lostReason || undefined,

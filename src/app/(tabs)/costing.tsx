@@ -1,5 +1,13 @@
 // src/app/(tabs)/costing.tsx
 // Tab 3: Control Financiero de Obras (Job Costing) y Órdenes de Cambio.
+import { TextSheet } from '@/features/flow/TextSheet';
+import { flowApi } from '@/features/flow/api';
+import { notify } from '@/lib/notify';
+import { errorMessage } from '@/lib/error-message';
+import type { ChangeOrder } from '@/stores/costing-store';
+import type { PortalSignature } from '@/features/portal/api';
+import { SignSheet } from '@/features/portal/components/SignSheet';
+import { PendingExpensesBanner } from '@/features/costing/offline/PendingExpensesBanner';
 import { useState } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -31,12 +39,48 @@ const EXPENSE_CATEGORY_OPTIONS = (
 const isProtectedReceiptPath = (uri: string) =>
   uri.startsWith('/crm/') || uri.startsWith('/designs/');
 
+const CO_STATUS = { draft: 'Por valorar', pending_signature: 'Pendiente Firma', approved: 'Firmado', rejected: 'Rechazado' } as const;
+
 export default function CostingScreen() {
   const costing = useCostingScreen();
   const [teamVisible, setTeamVisible] = useState(false);
   const [collapsedBudgetItemIds, setCollapsedBudgetItemIds] = useState<Record<string, boolean>>({});
   const canManageTeam = useAuthStore((st) => st.hasPermission('projects.manage'));
   const { router, projects, activeProjectId, setActiveProjectId, fetchProjects, activeProject, projectsLoading, projectsError, chapters, expenses, changeOrders, fetchProjectCosting, approveChangeOrderRemote, costingLoading, costingError, budgets, linkedBudget, linkedBudgetIds, canViewCosting, canManageCosting, canViewMargins, selectedReceipt, setSelectedReceipt, projectSelectorVisible, projectSearch, setProjectSearch, collapsedChapterIds, setCollapsedChapterIds, createProjectVisible, setCreateProjectVisible, createChapterVisible, setCreateChapterVisible, selectedExpense, setSelectedExpense, editingExpense, setEditingExpense, expenseToDelete, setExpenseToDelete, editConcept, setEditConcept, editVendor, setEditVendor, editCategory, setEditCategory, editChapterId, setEditChapterId, editNotes, setEditNotes, editReceiptPhoto, isPickingEditReceipt, editExpenseError, deleteExpenseError, isSavingExpense, isDeletingExpense, newProjectName, setNewProjectName, newProjectAddress, setNewProjectAddress, newProjectClient, setNewProjectClient, newProjectBudgetId, setNewProjectBudgetId, newProjectInitialBudget, setNewProjectInitialBudget, createProjectError, isSavingProject, newChapterName, setNewChapterName, newChapterBaseCost, setNewChapterBaseCost, createChapterError, setCreateChapterError, isSavingChapter, openCreateProjectModal, handleCreateProject, handleCreateChapter, summary, chapterNameById, filteredProjects, openProjectSelector, closeProjectSelector, chapterOptions, openExpenseDetail, openExpenseEdit, handleReplaceEditReceipt, requestDeleteExpense, handleSaveExpenseEdit, handleConfirmDeleteExpense } = costing;
+  const [signingOrder, setSigningOrder] = useState<ChangeOrder | null>(null);
+  const [signingBusy, setSigningBusy] = useState(false);
+  const [requesting, setRequesting] = useState(false);
+  const [quoting, setQuoting] = useState<ChangeOrder | null>(null);
+
+  const runFlow = async (action: Promise<unknown>, done: string) => {
+    try {
+      await action;
+      notify(done, 'success');
+      if (activeProjectId) await fetchProjectCosting(activeProjectId);
+      return true;
+    } catch (err) {
+      notify(errorMessage(err), 'danger');
+      return false;
+    }
+  };
+
+  const signOrder = async (signature: PortalSignature) => {
+    if (!signingOrder || !activeProjectId) return;
+    setSigningBusy(true);
+    try {
+      await approveChangeOrderRemote(activeProjectId, signingOrder.id, {
+        signerName: signature.signerName,
+        signerIdNumber: signature.signerIdNumber,
+        clientSignature: signature.signaturePng,
+      });
+      setSigningOrder(null);
+      notify('Adicional firmado y aprobado.', 'success');
+    } catch (err) {
+      notify(`No se registró la firma. ${errorMessage(err)}`, 'danger');
+    } finally {
+      setSigningBusy(false);
+    }
+  };
 
   const getStatusColor = (status: 'normal' | 'warning' | 'danger') => {
     switch (status) {
@@ -104,6 +148,8 @@ export default function CostingScreen() {
             <Text style={styles.loadingText}>Sincronizando costos con el servidor...</Text>
           </View>
         )}
+
+        <PendingExpensesBanner />
 
         {(projectsError || costingError) && (
           <View style={styles.errorBanner} testID="costing-error-banner">
@@ -416,7 +462,7 @@ export default function CostingScreen() {
                                       concept: item.description,
                                       unit: item.unit,
                                       quantity: String(item.quantity),
-                                      unitPrice: String(item.unit_cost_internal ?? 0),
+                                      unitPrice: canViewMargins ? String(item.unit_cost_internal ?? 0) : '',
                                     },
                                   } as any)
                                 }
@@ -575,11 +621,11 @@ export default function CostingScreen() {
         <View style={[styles.sectionHeader, { marginTop: Spacing.lg }]}>
           <Text style={styles.sectionTitle}>Órdenes de Cambio (Adicionales)</Text>
           <TouchableOpacity
-            onPress={() => router.push('/change-orders/new' as any)}
+            onPress={() => (canManageCosting ? router.push('/change-orders/new' as any) : setRequesting(true))}
             style={styles.addCoBtn}
           >
             <Ionicons name="add" size={16} color={Colors.primary} />
-            <Text style={styles.addCoText}>Adicional</Text>
+            <Text style={styles.addCoText}>{canManageCosting ? 'Adicional' : 'Solicitar adicional'}</Text>
           </TouchableOpacity>
         </View>
 
@@ -595,11 +641,12 @@ export default function CostingScreen() {
               <View style={styles.coHeader}>
                 <Text style={styles.coTitle}>{co.title}</Text>
                 <Badge
-                  label={co.status === 'approved' ? 'Firmado' : 'Pendiente Firma'}
+                  label={CO_STATUS[co.status]}
                   variant={co.status === 'approved' ? 'success' : 'warning'}
                 />
               </View>
               <Text style={styles.coDesc}>{co.description}</Text>
+              {co.rejection_comment ? <Text style={styles.coDesc}>Cliente: {co.rejection_comment}</Text> : null}
               {canViewMargins && (
                 <View style={styles.coPrices}>
                   <Text style={styles.coCost}>Costo: {formatMoney(co.cost_amount)}</Text>
@@ -608,13 +655,24 @@ export default function CostingScreen() {
               )}
               {co.status === 'pending_signature' && canManageCosting && activeProjectId && (
                 <TouchableOpacity
-                  onPress={() => void approveChangeOrderRemote(activeProjectId, co.id)}
+                  onPress={() => setSigningOrder(co)}
                   style={styles.approveCoBtn}
                   testID={`costing-approve-co-${co.id}`}
                 >
                   <Ionicons name="checkmark-circle-outline" size={16} color={Colors.successDark} />
-                  <Text style={styles.approveCoText}>Aprobar / Marcar Firmado</Text>
+                  <Text style={styles.approveCoText}>Firmar con el cliente</Text>
                 </TouchableOpacity>
+              )}
+              {co.status === 'draft' && canManageCosting && activeProjectId && (
+                <View style={styles.coPrices}>
+                  <Button testID={`costing-quote-co-${co.id}`} label="Valorar y enviar a firma" onPress={() => setQuoting(co)} />
+                  <Button
+                    testID={`costing-reject-co-${co.id}`}
+                    label="Descartar"
+                    variant="ghost"
+                    onPress={() => void runFlow(flowApi.rejectChangeOrder(activeProjectId, co.id), 'Solicitud descartada.')}
+                  />
+                </View>
               )}
             </Card>
           ))
@@ -628,6 +686,29 @@ export default function CostingScreen() {
 
         {expenses.map((exp) => (
           <Card key={exp.id} style={styles.expenseCard}>
+            {exp.approval_status && exp.approval_status !== 'approved' && (
+              <View style={styles.coPrices} testID={`costing-expense-review-${exp.id}`}>
+                <Badge
+                  label={exp.approval_status === 'pending' ? 'Supera el presupuesto: por aprobar' : 'No aprobado'}
+                  variant="warning"
+                />
+                {exp.approval_status === 'pending' && canManageCosting && activeProjectId && (
+                  <>
+                    <Button
+                      testID={`costing-expense-approve-${exp.id}`}
+                      label="Aprobar"
+                      onPress={() => void runFlow(flowApi.reviewExpense(activeProjectId, exp.id, 'approve'), 'Gasto aprobado.')}
+                    />
+                    <Button
+                      testID={`costing-expense-reject-${exp.id}`}
+                      label="No aprobar"
+                      variant="ghost"
+                      onPress={() => void runFlow(flowApi.reviewExpense(activeProjectId, exp.id, 'reject'), 'Gasto no aprobado.')}
+                    />
+                  </>
+                )}
+              </View>
+            )}
             <View style={styles.expenseRow}>
               <TouchableOpacity
                 activeOpacity={0.75}
@@ -688,6 +769,56 @@ export default function CostingScreen() {
       </ScrollView>
 
       <CostingModals costing={costing} />
+      {requesting && activeProjectId && (
+        <TextSheet
+          testID="costing-request-co"
+          title="Solicitar un adicional"
+          help="El dueño le pondrá precio y lo enviará a firma del cliente."
+          fields={[
+            { key: 'title', label: 'Qué se necesita' },
+            { key: 'description', label: 'Por qué se necesita', multiline: true },
+          ]}
+          submitLabel="Enviar solicitud"
+          onClose={() => setRequesting(false)}
+          onSubmit={(v) =>
+            runFlow(
+              flowApi.requestChangeOrder(activeProjectId, { title: v.title.trim(), description: v.description.trim() }),
+              'Solicitud enviada.'
+            )
+          }
+        />
+      )}
+      {quoting && activeProjectId && (
+        <TextSheet
+          testID="costing-quote-co"
+          title={quoting.title}
+          help={quoting.description}
+          fields={[
+            { key: 'cost', label: 'Costo interno (COP)', numeric: true },
+            { key: 'sale', label: 'Precio para el cliente (COP)', numeric: true },
+          ]}
+          submitLabel="Enviar a firma"
+          onClose={() => setQuoting(null)}
+          onSubmit={(v) =>
+            runFlow(
+              flowApi.quoteChangeOrder(activeProjectId, quoting.id, {
+                costAmount: Number(v.cost.replace(/\D/g, '')),
+                saleAmount: Number(v.sale.replace(/\D/g, '')),
+              }),
+              'Adicional listo para firma.'
+            )
+          }
+        />
+      )}
+      {signingOrder && (
+        <SignSheet
+          key={signingOrder.id}
+          title={signingOrder.title}
+          busy={signingBusy}
+          onCancel={() => setSigningOrder(null)}
+          onSign={(signature) => void signOrder(signature)}
+        />
+      )}
       <ProjectTeamModal
         visible={teamVisible}
         projectId={activeProjectId || null}

@@ -1,6 +1,7 @@
 // src/stores/daily-log-store.ts
 // HU-17 / HU-18: Bitácora Diaria de Obra con Fotos y Selector de Privacidad.
 // Estado remoto por obra: las entradas y sus fotos viven en el backend.
+import { notify } from '@/lib/notify';
 import { create } from 'zustand';
 import { dailyLogApi, type DailyLogInput } from '@/lib/daily-log-api';
 
@@ -54,12 +55,10 @@ function entryToInput(entry: DailyLogEntry, overrides: Partial<DailyLogInput> = 
 
 interface DailyLogState {
   logs: DailyLogEntry[];
-  publicLogs: DailyLogEntry[];
   isLoading: boolean;
   isSaving: boolean;
   error: string | null;
   fetchDailyLogs: (projectId: string) => Promise<void>;
-  fetchPublicLogs: (projectId: string) => Promise<void>;
   createLogRemote: (
     projectId: string,
     input: DailyLogInput,
@@ -78,7 +77,6 @@ interface DailyLogState {
 
 export const useDailyLogStore = create<DailyLogState>()((set, get) => ({
   logs: [],
-  publicLogs: [],
   isLoading: false,
   isSaving: false,
   error: null,
@@ -98,24 +96,11 @@ export const useDailyLogStore = create<DailyLogState>()((set, get) => ({
     }
   },
 
-  fetchPublicLogs: async (projectId) => {
-    if (!projectId) {
-      set({ publicLogs: [] });
-      return;
-    }
-    try {
-      const publicLogs = await dailyLogApi.listPublicDailyLogs(projectId);
-      set({ publicLogs });
-    } catch {
-      // El portal público es de solo lectura; un fallo no debe bloquear la vista.
-      set({ publicLogs: [] });
-    }
-  },
-
   createLogRemote: async (projectId, input, photos) => {
     set({ isSaving: true, error: null });
     try {
       const created = await dailyLogApi.createDailyLog(projectId, input);
+      let failed = 0;
       for (const photo of photos) {
         try {
           await dailyLogApi.uploadDailyLogPhoto(projectId, created.id, {
@@ -123,8 +108,12 @@ export const useDailyLogStore = create<DailyLogState>()((set, get) => ({
             caption: photo.caption,
           });
         } catch {
-          // Si una foto falla, la entrada ya quedó creada; se recarga para reflejar lo real.
+          // La entrada ya quedó creada; se avisa y se recarga para reflejar lo real.
+          failed += 1;
         }
+      }
+      if (failed > 0) {
+        notify(`La bitácora se guardó, pero ${failed} de ${photos.length} fotos no se subieron.`, 'warning');
       }
       const logs = await dailyLogApi.listDailyLogs(projectId);
       set({ logs, isSaving: false });
@@ -196,5 +185,5 @@ export const useDailyLogStore = create<DailyLogState>()((set, get) => ({
     }
   },
 
-  resetLogs: () => set({ logs: [], publicLogs: [], isLoading: false, isSaving: false, error: null }),
+  resetLogs: () => set({ logs: [], isLoading: false, isSaving: false, error: null }),
 }));

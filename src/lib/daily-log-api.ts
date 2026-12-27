@@ -108,14 +108,6 @@ export const dailyLogApi = {
     return (res.items || []).map(mapDailyLog);
   },
 
-  async listPublicDailyLogs(projectId: string): Promise<DailyLogEntry[]> {
-    const res = await apiRequest<{ items: DailyLogApiDto[] }>(
-      `/public/projects/${projectId}/daily-logs`,
-      { method: 'GET' }
-    );
-    return (res.items || []).map(mapDailyLog);
-  },
-
   async createDailyLog(projectId: string, input: DailyLogInput): Promise<DailyLogEntry> {
     const dto = await apiRequest<DailyLogApiDto>(
       `/crm/projects/${projectId}/daily-logs`,

@@ -33,9 +33,14 @@ PARA: Presentar una oferta estructurada al cliente y controlar la rentabilidad n
 ## 3. CRITERIOS DE ACEPTACIÓN (GHERKIN)
 --------------------------------------------------------------------------------
 ```gherkin
-Dado que el contratista edita un presupuesto en "src/app/budgets/[id].tsx"
+Dado que el contratista edita un presupuesto con esquema IVA en "src/app/budgets/[id].tsx"
 Cuando agrega la partida "Pintura Vinilo Tipo 1" con cantidad 50 m2, costo $12,500 y margen 25%
 Entonces el precio de venta unitario se calcula en $15,625
 Y el subtotal de venta para esa partida se fija en $781,250
 Y la tarjeta resumen actualiza el costo directo y precio total en tiempo real.
+
+Dado que el presupuesto usa el esquema AIU (predeterminado)
+Cuando agrega la misma partida
+Entonces el margen por partida no se aplica y la partida se presenta a $12,500 por unidad ($625,000)
+Y la ganancia se liquida con Administración, Imprevistos y Utilidad sobre el costo directo (HU-07).
 ```

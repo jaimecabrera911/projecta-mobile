@@ -26,8 +26,8 @@ export async function enqueue(mark: QueuedMark): Promise<void> {
   await write([...(await readQueue()), mark]);
 }
 
-/** Un error sin respuesta del servidor (red caída, timeout) es reintentable; un ApiError no. */
-export const isOffline = (e: unknown) => !(e instanceof ApiError);
+/** Sin respuesta del servidor (red caída, timeout; api-client lo marca con statusCode 0) es reintentable. */
+export const isOffline = (e: unknown) => !(e instanceof ApiError) || e.statusCode === 0;
 
 /**
  * Envía la cola en orden. Se detiene al primer error de red. Una marca rechazada por el servidor

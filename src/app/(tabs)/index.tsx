@@ -224,13 +224,12 @@ export default function CRMScreen() {
           onContentSizeChange={onBoardContentSizeChange}
           testID="crm-kanban-board-scroll"
         >
-          {kanbanStages.map((stageKey) => {
+          {kanbanStages.filter((stage) => selectedFilter === 'all' || selectedFilter === stage).map((stageKey) => {
             const stageConfig = LEAD_STAGES_CONFIG[stageKey];
             const stageLeads = leads.filter((l) => l.stage === stageKey);
             const stageSum = stageLeads.reduce((acc, l) => acc + (l.estimated_budget || 0), 0);
 
             const isHovered = hoveredColumnStage === stageKey;
-            const isFilteredStage = selectedFilter === 'all' || selectedFilter === stageKey;
 
             const columnContent = (
               <>
@@ -376,7 +375,6 @@ export default function CRMScreen() {
                 collapsable={false}
                 style={[
                   styles.kanbanColumn,
-                  !isFilteredStage && styles.kanbanColumnDimmed,
                   isHovered && styles.kanbanColumnHovered,
                 ]}
                 testID={`kanban-column-${stageKey}`}

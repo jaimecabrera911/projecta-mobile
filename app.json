@@ -8,6 +8,7 @@
     "scheme": "projectamobile",
     "userInterfaceStyle": "automatic",
     "ios": {
+      "bundleIdentifier": "com.obraflow",
       "icon": "./assets/expo.icon"
     },
     "android": {
@@ -22,7 +23,7 @@
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION"
       ],
-      "package": "com.anonymous.projectamobile"
+      "package": "com.obraflow"
     },
     "web": {
       "output": "single",
@@ -44,7 +45,9 @@
         {
           "locationWhenInUsePermission": "ObraFlow usa tu ubicacion al marcar entrada y salida como evidencia de asistencia en obra."
         }
-      ]
+      ],
+      "expo-image",
+      "expo-status-bar"
     ],
     "experiments": {
       "typedRoutes": true,

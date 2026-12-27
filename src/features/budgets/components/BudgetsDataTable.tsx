@@ -252,7 +252,9 @@ export function BudgetsDataTable({
                         isApproved ? styles.pillApprovedText : styles.pillDraftText,
                       ]}
                     >
-                      {STATUS_LABELS[budget.status] || budget.status.toUpperCase()}
+                      {budget.status === 'sent' && budget.opened_at
+                        ? 'ABIERTO'
+                        : STATUS_LABELS[budget.status] || budget.status.toUpperCase()}
                     </Text>
                   </View>
                 </View>

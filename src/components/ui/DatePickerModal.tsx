@@ -8,22 +8,27 @@ import { useMemo, useState } from 'react';
 import {
     Modal,
     Pressable,
+    ScrollView,
     StyleSheet,
     Text,
     TouchableOpacity,
     View,
 } from 'react-native';
 import { Button } from './Button';
+import { TimeSelector } from './TimeSelector';
 
 export interface DatePickerModalProps {
   visible: boolean;
   value: string; // Formato YYYY-MM-DD
   minDate?: string;
-  onChange: (date: string) => void;
+  /** `time` llega solo cuando el calendario se abre con selector de hora. */
+  onChange: (date: string, time?: string) => void;
   onClose: () => void;
   title?: string;
   testID?: string;
   embedded?: boolean;
+  /** "HH:mm" en 24 horas. Si se pasa, el calendario también pide la hora. */
+  time?: string;
 }
 
 const MONTH_NAMES = [
@@ -58,10 +63,11 @@ export function formatReadableDate(dateString: string): string {
 interface CalendarDialogContentProps {
   value: string;
   minDate?: string;
-  onChange: (date: string) => void;
+  onChange: (date: string, time?: string) => void;
   onClose: () => void;
   title: string;
   testID: string;
+  time?: string;
 }
 
 function CalendarDialogContent({
@@ -71,7 +77,9 @@ function CalendarDialogContent({
   onClose,
   title,
   testID,
+  time,
 }: CalendarDialogContentProps) {
+  const [selectedTime, setSelectedTime] = useState(time);
   // Parsing inicial seguro sin desfase horario
   const initialParts = useMemo(() => {
     const initial = value && (!minDate || value >= minDate) ? value : minDate;
@@ -86,6 +94,8 @@ function CalendarDialogContent({
   const [viewYear, setViewYear] = useState(initialParts.year);
   const [viewMonth, setViewMonth] = useState(initialParts.month);
   const [selectedDate, setSelectedDate] = useState(value && (!minDate || value >= minDate) ? value : '');
+
+  const missingDate = selectedTime !== undefined && !selectedDate;
 
   const todayStr = useMemo(() => {
     const d = new Date();
@@ -157,12 +167,14 @@ function CalendarDialogContent({
 
   const handleConfirm = () => {
     if (minDate && (!selectedDate || selectedDate < minDate)) return;
-    onChange(selectedDate);
+    if (missingDate) return;
+    onChange(selectedDate, selectedTime);
     onClose();
   };
 
   return (
     <Pressable style={styles.modalCard} onPress={(e) => e.stopPropagation()}>
+      <ScrollView contentContainerStyle={styles.modalContent} keyboardShouldPersistTaps="handled">
       {/* Cabecera del Modal */}
           <View style={styles.modalHeader}>
             <View style={styles.headerTitleWrap}>
@@ -187,7 +199,20 @@ function CalendarDialogContent({
             </TouchableOpacity>
           </View>
 
-          {/* Atajos Rápidos de Obra */}
+          {selectedTime !== undefined ? (
+            <View style={styles.presetsRow}>
+              {([[0, 'Hoy'], [-1, 'Ayer']] as const).map(([offset, label]) => (
+                <TouchableOpacity
+                  key={label}
+                  onPress={() => handleQuickPreset(offset)}
+                  style={[styles.presetChip, styles.presetChipTall, selectedDate === presetDate(offset) && styles.presetChipActive]}
+                  testID={`preset-${offset === 0 ? 'today' : 'yesterday'}`}
+                >
+                  <Text style={[styles.presetChipText, selectedDate === presetDate(offset) && styles.presetChipTextActive]}>{label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          ) : (
           <View style={styles.presetsRow}>
             <TouchableOpacity
               onPress={() => handleQuickPreset(0)}
@@ -235,6 +260,8 @@ function CalendarDialogContent({
               <Text style={styles.presetChipText}>+1 Semana</Text>
             </TouchableOpacity>
           </View>
+
+          )}
 
           {/* Navegador de Mes y Año (Operate Mode >= 48dp) */}
           <View style={styles.monthNavigator}>
@@ -316,6 +343,10 @@ function CalendarDialogContent({
             ))}
           </View>
 
+          {selectedTime !== undefined && (
+            <TimeSelector value={selectedTime} onChange={setSelectedTime} testID={`${testID}-time`} />
+          )}
+
           {/* Botones de Acción Inferiores */}
           <View style={styles.actionButtonsRow}>
             <Button
@@ -327,16 +358,17 @@ function CalendarDialogContent({
               testID="cancel-date-btn"
             />
             <Button
-              label="Confirmar Fecha"
+              label={selectedTime !== undefined ? 'Confirmar' : 'Confirmar Fecha'}
               variant="primary"
               size="md"
               icon={<Ionicons name="checkmark" size={18} color={Colors.textInverse} />}
               onPress={handleConfirm}
-              disabled={Boolean(minDate && (!selectedDate || selectedDate < minDate))}
+              disabled={missingDate || Boolean(minDate && (!selectedDate || selectedDate < minDate))}
               style={styles.confirmBtn}
               testID="confirm-date-btn"
             />
           </View>
+      </ScrollView>
         </Pressable>
   );
 }
@@ -350,6 +382,7 @@ export function DatePickerModal({
   title = 'Programar Fecha de Visita',
   testID = 'date-picker-modal',
   embedded = false,
+  time,
 }: DatePickerModalProps) {
   if (!visible) return null;
 
@@ -362,6 +395,7 @@ export function DatePickerModal({
         onClose={onClose}
         title={title}
         testID={testID}
+        time={time}
       />
     </Pressable>
   );
@@ -407,11 +441,12 @@ const styles = StyleSheet.create({
     padding: Spacing.lg,
     width: '100%',
     maxWidth: 380,
-    gap: Spacing.sm,
+    maxHeight: '100%',
     borderWidth: 1,
     borderColor: Colors.border,
     ...Shadows.modal,
   },
+  modalContent: { gap: Spacing.sm },
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -470,6 +505,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     minHeight: 34,
   },
+  presetChipTall: { minHeight: 48 },
   presetChipActive: {
     backgroundColor: Colors.primaryLight,
     borderColor: Colors.primary,

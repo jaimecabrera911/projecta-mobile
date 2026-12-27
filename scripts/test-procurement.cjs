@@ -1,3 +1,5 @@
+/* eslint-env node */
+/* global __dirname */
 // scripts/test-procurement.cjs
 const assert = require('node:assert/strict');
 const test = require('node:test');

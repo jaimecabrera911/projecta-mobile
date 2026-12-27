@@ -86,4 +86,9 @@ export function buildPublicQuoteLink(branchCode?: string | null): string {
   return `${PUBLIC_WEB_URL}/cotizar/${slug || 'principal'}`;
 }
 
+/** Enlace que abre el cliente para ver y firmar sin contraseña. */
+export function buildPortalLink(token: string): string {
+  return `${PUBLIC_WEB_URL}/portal/${encodeURIComponent(token)}`;
+}
+
 export default API_BASE_URL;

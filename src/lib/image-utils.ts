@@ -1,19 +1,18 @@
 // src/lib/image-utils.ts
 // Captura y compresión automática de fotografías para obras (RN-006: < 800 KB).
 import * as ImagePicker from 'expo-image-picker';
-import * as ImageManipulator from 'expo-image-manipulator';
+import { compressImage } from '@/lib/compress-image';
 import { notify } from '@/lib/notify';
 
 export interface PickPhotoOptions {
   source?: 'camera' | 'library';
   maxDimension?: number;
-  quality?: number;
 }
 
 export async function captureOrPickPhoto(
   options: PickPhotoOptions = {}
 ): Promise<string | null> {
-  const { source = 'camera', maxDimension = 1200, quality = 0.7 } = options;
+  const { source = 'camera', maxDimension = 1200 } = options;
 
   try {
     let result: ImagePicker.ImagePickerResult;
@@ -44,18 +43,11 @@ export async function captureOrPickPhoto(
       return null;
     }
 
-    const rawUri = result.assets[0].uri;
-
-    // Compresión automática forzada (RN-006: Garantizar < 800 KB)
-    const manipResult = await ImageManipulator.manipulateAsync(
-      rawUri,
-      [{ resize: { width: maxDimension } }],
-      { compress: quality, format: ImageManipulator.SaveFormat.JPEG }
-    );
-
-    return manipResult.uri;
+    const asset = result.assets[0];
+    return await compressImage(asset.uri, maxDimension, asset.width);
   } catch (error) {
     console.error('Error al capturar o comprimir fotografía:', error);
+    notify('No se pudo procesar la foto. Intenta de nuevo.', 'danger');
     return null;
   }
 }
