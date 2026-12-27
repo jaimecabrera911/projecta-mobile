@@ -32,6 +32,7 @@ interface ProjectApiDto {
   initialBudget: number;
   contractValue?: number;
   hasContract?: boolean;
+  teamCount?: number;
   createdAt: string;
 }
 
@@ -129,6 +130,7 @@ function mapProject(dto: ProjectApiDto): Project {
     initial_spaces: Array.isArray(dto.initialSpaces) ? dto.initialSpaces : [],
     status,
     has_contract: dto.hasContract,
+    team_count: dto.teamCount,
     total_contract_value: dto.contractValue || dto.initialBudget || 0,
     budget_direct_cost: dto.initialBudget || 0,
     created_at: dto.createdAt,

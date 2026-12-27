@@ -51,6 +51,7 @@ export default function NewExpenseModal() {
   const userName = useAuthStore((s) => s.user?.name) || 'Usuario';
   const canCreateExpense = useAuthStore((s) => s.hasPermission('costing.view'));
   const canViewMargins = useAuthStore((s) => s.hasPermission('budgets.margins.view'));
+  const canManageSuppliers = useAuthStore((s) => s.hasPermission('suppliers.manage'));
   const routeParams = useLocalSearchParams<{
     chapterId?: string;
     budgetItemId?: string;
@@ -384,24 +385,26 @@ export default function NewExpenseModal() {
             }}
             placeholder="Ej: Homecenter, Ferretería El Punto..."
           />
-          <TouchableOpacity
-            onPress={() => setQuickSupplierModalOpen(true)}
-            style={{
-              minHeight: 40,
-              alignSelf: 'flex-start',
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 4,
-              paddingHorizontal: 10,
-              borderRadius: 8,
-              backgroundColor: Colors.primaryLight,
-            }}
-          >
-            <Ionicons name="add-circle-outline" size={16} color={Colors.primary} />
-            <Text style={{ ...Typography.caption, fontWeight: '700', color: Colors.primary }}>
-              Crear proveedor rápido
-            </Text>
-          </TouchableOpacity>
+          {canManageSuppliers && (
+            <TouchableOpacity
+              onPress={() => setQuickSupplierModalOpen(true)}
+              style={{
+                minHeight: 40,
+                alignSelf: 'flex-start',
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 4,
+                paddingHorizontal: 10,
+                borderRadius: 8,
+                backgroundColor: Colors.primaryLight,
+              }}
+            >
+              <Ionicons name="add-circle-outline" size={16} color={Colors.primary} />
+              <Text style={{ ...Typography.caption, fontWeight: '700', color: Colors.primary }}>
+                Crear proveedor rápido
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* Categoría de Gasto */}

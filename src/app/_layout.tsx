@@ -1,5 +1,6 @@
 // src/app/_layout.tsx
 // Raíz de navegación de ObraFlow Mobile (Expo Router SDK 58) con protección de dashboard por JWT.
+import { NewProjectTeamPrompt } from '@/features/projects/components/NewProjectTeamPrompt';
 import { ExpenseQueueSync } from '@/features/costing/offline/ExpenseQueueSync';
 import { Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -29,6 +30,7 @@ export default function RootLayout() {
       <StatusBar style={isHydrated && !isAuthenticated ? 'light' : 'dark'} />
       <GlobalNotifier />
       <ExpenseQueueSync />
+      <NewProjectTeamPrompt />
       {!isHydrated ? (
         <AuthLoadingView message="Iniciando ObraFlow..." testID="root-hydration-loading" />
       ) : (

@@ -28,7 +28,6 @@ export function AppHeader({ showNavigationMenu = false }: { showNavigationMenu?:
   const { user, activeTenant, logout } = useAuthStore();
   const [loggingOut, setLoggingOut] = useState(false);
   const canManageCompany = useAuthStore((s) => s.hasPermission('tenant.manage'));
-  const canViewMargins = useAuthStore((s) => s.hasPermission('budgets.margins.view'));
 
   const avatarInitials = getInitials(user?.name, 'OF');
   const accountBadgeLabel = user?.isPlatformAdmin
@@ -95,7 +94,7 @@ export function AppHeader({ showNavigationMenu = false }: { showNavigationMenu?:
             </View>
           </View>
 
-          {canViewMargins && <NotificationsBell />}
+          <NotificationsBell />
           <ActionSheetMenu
             testID="header-account-menu"
             accessibilityLabel="Abrir menú de usuario"

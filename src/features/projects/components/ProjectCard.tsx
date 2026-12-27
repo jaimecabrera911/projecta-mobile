@@ -54,6 +54,7 @@ export function ProjectCard({
         </View>
         <Badge label={statusMeta.label} variant={statusMeta.variant} size="sm" />
         {project.has_contract === false && <Badge label="Sin contrato" variant="warning" size="sm" />}
+        {project.team_count === 0 && project.status === 'active' && <Badge label="Sin equipo" variant="warning" size="sm" />}
       </View>
 
       {project.project_type ? (

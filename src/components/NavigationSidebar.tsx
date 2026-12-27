@@ -44,7 +44,7 @@ function NavigationItems({ onSelect, collapsed = false }: { onSelect?: () => voi
   const canViewDailyLogs = canViewProjects && hasPermission('dailylogs.view');
   const canViewCosting = canViewProjects && hasPermission('costing.view');
   const canViewCatalog = hasPermission('catalog.view');
-  const canViewAnyCatalog = !isPlatformContext && (canViewCatalog || canViewDesigns || canViewProjects);
+  const canViewAnyCatalog = !isPlatformContext && (canViewCatalog || canViewDesigns);
   const items = navigationItems.filter((item) => {
     if (isPlatformContext) return item.name === 'platform';
     if (item.name === 'index') return canViewDeals;

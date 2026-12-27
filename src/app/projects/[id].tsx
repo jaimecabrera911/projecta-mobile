@@ -1,5 +1,6 @@
 // src/app/projects/[id].tsx
 // Detalle del Proyecto: datos base, responsable, alcance, espacios iniciales, diseños vinculados y accesos a Costos/Cronograma.
+import { ProjectTeamCard } from '@/features/projects/components/ProjectTeamCard';
 import { CloseoutCard } from '@/features/flow/CloseoutCard';
 import { SharePortalButton } from '@/features/portal/components/SharePortalButton';
 import { useAuthStore } from '@/stores/auth-store';
@@ -256,6 +257,8 @@ export default function ProjectDetailScreen() {
             <Text style={styles.quickActionText}>Costos</Text>
           </TouchableOpacity>
         </View>
+
+        <ProjectTeamCard projectId={project.id} projectName={project.name} />
 
         <CloseoutCard projectId={project.id} onClosed={() => void loadData(true)} />
 

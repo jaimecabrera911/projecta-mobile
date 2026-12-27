@@ -25,6 +25,8 @@ export interface Project {
   initial_spaces?: string[];
   status: 'active' | 'completed' | 'paused';
   has_contract?: boolean;
+  /** Participantes de campo (sin permiso para ver todas las obras). */
+  team_count?: number;
   total_contract_value: number;
   budget_direct_cost: number;
   created_at: string;
@@ -51,6 +53,9 @@ interface ProjectState {
   fetchVersion: number;
   setActiveProjectId: (id: string) => void;
   fetchProjects: () => Promise<Project[]>;
+  /** Obra recién creada a la que falta asignar equipo. */
+  teamPromptProjectId: string | null;
+  dismissTeamPrompt: () => void;
   createProjectRemote: (input: {
     name: string;
     clientId?: string;
@@ -99,6 +104,8 @@ export const useProjectStore = create<ProjectState>()(
     (set, get) => ({
       projects: [],
       activeProjectId: '',
+      teamPromptProjectId: null,
+      dismissTeamPrompt: () => set({ teamPromptProjectId: null }),
       isLoading: false,
       error: null,
       fetchVersion: 0,
@@ -130,7 +137,8 @@ export const useProjectStore = create<ProjectState>()(
         set({ isLoading: true, error: null });
         try {
           const created = await costingApi.createProject(input);
-          if (get().fetchVersion !== version) return created;
+          if (get().fetchVersion !== version) set({ teamPromptProjectId: created.id });
+        return created;
           set((state) => ({
             projects: [created, ...state.projects.filter((p) => p.id !== created.id)],
             activeProjectId: created.id,

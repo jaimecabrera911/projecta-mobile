@@ -47,6 +47,8 @@ export default function CRMScreen() {
   const draggedLead = leads.find((l) => l.id === draggedLeadId) ?? null;
 
   if (isPlatformContext) { return <Redirect href="/(tabs)/platform" />; }
+  // Los roles de campo no usan el CRM: entran directo a sus obras.
+  if (!canViewDeals) { return <Redirect href="/projects" />; }
 
   return (
     <View style={styles.container}>
