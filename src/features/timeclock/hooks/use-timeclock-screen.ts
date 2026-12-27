@@ -14,6 +14,7 @@ import { captureMarkPhoto, type MarkPhoto } from '../photo';
 
 const errMsg = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 const SYNC_EVERY_MS = 60_000;
+const POOR_ACCURACY_M = 100;
 
 /** idle | locating (esperando GPS) | sending (enviando al servidor). */
 export type MarkPhase = 'idle' | 'locating' | 'sending';
@@ -110,8 +111,10 @@ export function useTimeclockScreen() {
   const mark = async (kind: 'in' | 'out') => {
     if (kind === 'in' && !activeProjectId) return notify('Selecciona una obra', 'danger');
     setPhase('locating');
-    const { denied, ...coords } = await currentCoords();
+    const { denied, accuracy, ...coords } = await currentCoords();
     if (denied) notify('Sin permiso de ubicación: la marca se registrará sin GPS', 'warning');
+    else if (accuracy && accuracy > POOR_ACCURACY_M)
+      notify(`Ubicación poco precisa (margen de ${accuracy} m). Activa el GPS y el Wi-Fi del teléfono.`, 'warning');
     setPhase('sending');
     const deviceAt = new Date().toISOString();
     const payload = { ...coords, deviceAt, photoBase64: photo?.base64 };
@@ -120,7 +123,8 @@ export function useTimeclockScreen() {
       else await timeclockApi.clockOut(payload);
       setPhoto(null);
       notify(kind === 'in' ? 'Entrada registrada' : 'Salida registrada', 'success');
-      if (kind === 'out') await reload(true);
+      // La marca cambia "Mis horas" y también la lista de aprobación y el costo de la obra.
+      await Promise.all([reload(true), reloadReview()]);
     } catch (e) {
       if (isOffline(e)) {
         await enqueue(kind === 'in' ? { kind, projectId: activeProjectId, ...payload } : { kind, ...payload });
@@ -195,7 +199,7 @@ export function useTimeclockScreen() {
     open, localOpen, queuedCount: queue.length, mine, reviewEntries,
     pending, dates, setDates, cost, rates,
     phase, syncing, loading, photo, takePhoto: async () => setPhoto(await captureMarkPhoto()), clearPhoto: () => setPhoto(null),
-    reload: () => reload(false), clockIn: () => mark('in'), clockOut: () => mark('out'),
+    reload: async () => { await Promise.all([reload(false), reloadReview()]); }, clockIn: () => mark('in'), clockOut: () => mark('out'),
     approveMany, adjustEntry, exportCsv, saveRates,
   };
 }

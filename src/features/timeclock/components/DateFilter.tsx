@@ -80,7 +80,7 @@ export function DateFilter({ value, onChange }: { value: DateSelection; onChange
 }
 
 const styles = StyleSheet.create({
-  wrap: { flexGrow: 1, flexBasis: 220, gap: Spacing.sm },
+  wrap: { flexGrow: 1, flexBasis: 190, gap: Spacing.sm },
   list: { maxHeight: 420 },
   range: { flexDirection: 'row', gap: Spacing.sm },
   edge: { flex: 1 },

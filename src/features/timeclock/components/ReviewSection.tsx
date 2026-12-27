@@ -168,7 +168,7 @@ const styles = StyleSheet.create({
   },
   search: {
     flexGrow: 2,
-    flexBasis: 240,
+    flexBasis: 200,
     minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
@@ -179,7 +179,7 @@ const styles = StyleSheet.create({
     borderRadius: Radii.md,
   },
   input: { ...Typography.body, flex: 1, minWidth: 0, color: Colors.text },
-  filter: { flexGrow: 1, flexBasis: 200 },
+  filter: { flexGrow: 1, flexBasis: 190 },
   reset: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: Colors.borderMedium, borderRadius: Radii.md },
   empty: { ...Typography.caption, color: Colors.textMuted, padding: Spacing.lg },
   dayHead: {

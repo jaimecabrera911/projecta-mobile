@@ -77,8 +77,6 @@ export function weekStart(now = new Date()): Date {
   return d;
 }
 
-export const mapsUrl = (l: { lat: number; lng: number }) => `https://www.google.com/maps?q=${l.lat},${l.lng}`;
-
 const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' });
 
 /** "27 de dic, 10:45 a. m. – 10:45 a. m."; repite la fecha solo si la salida es otro día. */

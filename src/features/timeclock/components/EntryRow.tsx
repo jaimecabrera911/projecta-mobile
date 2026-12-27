@@ -1,13 +1,15 @@
 // Fila de un turno. En aprobación muestra persona, evidencia y acciones; en "Mis horas", la obra y el GPS.
-import React from 'react';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AuthenticatedImage } from '@/components/ui/AuthenticatedImage';
 import { Button } from '@/components/ui/Button';
 import { Colors, Radii, Spacing, Typography } from '@/theme/tokens';
 import { photoEndpoint, type TimeEntry } from '../api';
-import { flagLabel, fmtHours, fmtMoney, fmtRange, mapsUrl } from '../format';
+import { flagLabel, fmtHours, fmtMoney, fmtRange } from '../format';
 import { Chip } from './Chip';
+import { EntryDetailModal } from './EntryDetailModal';
+import { LocationModal, type MarkKind } from './LocationModal';
 
 interface Props {
   entry: TimeEntry;
@@ -27,6 +29,9 @@ const initials = (name: string) =>
   name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('');
 
 export function EntryRow({ entry, review, onApprove, onEdit }: Props) {
+  const [mapAt, setMapAt] = useState<MarkKind | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const hasLocation = entry.inLocation !== null || entry.outLocation !== null;
   const costVisible = entry.cost !== undefined;
   const noRate = costVisible && entry.hourlyCost === null;
   const missingGps = entry.flags.some((f) => f === 'no_gps_in' || f === 'no_gps_out');
@@ -34,7 +39,14 @@ export function EntryRow({ entry, review, onApprove, onEdit }: Props) {
   const status = <Chip label={STATUS[entry.status].label} tone={STATUS[entry.status].tone} testID={`timeclock-entry-status-${entry.id}`} />;
 
   return (
-    <View style={styles.row} testID={`timeclock-entry-${entry.id}`}>
+    // Los modales van fuera de la tarjeta: en web sus clics llegarían al `onPress` de la fila.
+    <>
+    <Pressable
+      style={({ pressed }) => [styles.row, review && pressed && styles.rowPressed]}
+      onPress={review ? () => setDetailOpen(true) : undefined}
+      accessible={false}
+      testID={`timeclock-entry-${entry.id}`}
+    >
       {review && (
         <View style={styles.avatar}>
           <Text style={styles.avatarText}>{initials(entry.userName)}</Text>
@@ -44,6 +56,9 @@ export function EntryRow({ entry, review, onApprove, onEdit }: Props) {
         <View style={styles.line}>
           <Text style={styles.title}>{review ? entry.userName : entry.projectName}</Text>
           {review && status}
+          {review && (
+            <Chip label="Ver detalle" icon="chevron-forward" testID={`timeclock-detail-btn-${entry.id}`} onPress={() => setDetailOpen(true)} />
+          )}
         </View>
         <View style={styles.line}>
           <Ionicons name="time-outline" size={16} color={Colors.textSecondary} />
@@ -51,8 +66,13 @@ export function EntryRow({ entry, review, onApprove, onEdit }: Props) {
           <Text style={styles.hours}>{fmtHours(entry.hours)}</Text>
           {entry.breakMinutes ? <Text style={styles.sub}>descanso {entry.breakMinutes} min</Text> : null}
           {costVisible && entry.cost !== null && !noRate ? <Text style={styles.sub}>{fmtMoney(entry.cost ?? 0)}</Text> : null}
-          {!review && fullGps && <Chip label="GPS entrada y salida" tone="success" icon="location-outline" />}
+          {!review && fullGps && (
+            <Chip label="GPS entrada y salida" tone="success" icon="location-outline" testID={`timeclock-location-both-${entry.id}`} onPress={() => setMapAt('in')} />
+          )}
           {!review && entry.flags.map((f) => <Chip key={f} label={flagLabel(f)} tone="warning" icon="alert-circle-outline" />)}
+          {!review && !fullGps && hasLocation && (
+            <Chip label="Ver mapa" tone="info" icon="map-outline" testID={`timeclock-location-map-${entry.id}`} onPress={() => setMapAt('in')} />
+          )}
         </View>
         {review && (
           <View style={styles.line}>
@@ -63,10 +83,10 @@ export function EntryRow({ entry, review, onApprove, onEdit }: Props) {
               <Chip key={f} label={flagLabel(f)} tone="warning" icon="alert-circle-outline" />
             ))}
             {entry.inLocation && (
-              <Chip label="Ubicación entrada" tone="info" icon="location-outline" testID={`timeclock-location-in-${entry.id}`} onPress={() => void Linking.openURL(mapsUrl(entry.inLocation!))} />
+              <Chip label="Ubicación entrada" tone="info" icon="location-outline" testID={`timeclock-location-in-${entry.id}`} onPress={() => setMapAt('in')} />
             )}
             {entry.outLocation && (
-              <Chip label="Ubicación salida" tone="info" icon="location-outline" testID={`timeclock-location-out-${entry.id}`} onPress={() => void Linking.openURL(mapsUrl(entry.outLocation!))} />
+              <Chip label="Ubicación salida" tone="info" icon="location-outline" testID={`timeclock-location-out-${entry.id}`} onPress={() => setMapAt('out')} />
             )}
           </View>
         )}
@@ -88,7 +108,10 @@ export function EntryRow({ entry, review, onApprove, onEdit }: Props) {
           )}
         </View>
       )}
-    </View>
+    </Pressable>
+      {mapAt && <LocationModal entry={entry} initial={mapAt} onClose={() => setMapAt(null)} />}
+      {detailOpen && <EntryDetailModal entry={entry} onClose={() => setDetailOpen(false)} onApprove={onApprove} onEdit={onEdit} />}
+    </>
   );
 }
 
@@ -103,6 +126,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: Colors.border,
   },
+  rowPressed: { backgroundColor: Colors.background },
   avatar: { width: 40, height: 40, borderRadius: Radii.full, backgroundColor: Colors.primaryLight, alignItems: 'center', justifyContent: 'center' },
   avatarText: { ...Typography.caption, fontWeight: '700', color: Colors.warningDark },
   body: { flexGrow: 1, flexShrink: 1, flexBasis: 220, gap: Spacing.sm },
