@@ -423,7 +423,7 @@ interface BudgetState {
     itemId: string,
     direction: 'up' | 'down'
   ) => void;
-  signBudget: (budgetId: string, signature: BudgetSignature) => void;
+  signBudget: (budgetId: string, signature: BudgetSignature) => Promise<void>;
   getBudgetTotals: (budgetId: string) => TaxTotals | null;
 
   // Gestión de Plantillas
@@ -877,7 +877,7 @@ export const useBudgetStore = create<BudgetState>()(
         );
       },
 
-      signBudget: (budgetId, signature) => {
+      signBudget: async (budgetId, signature) => {
         set((state) => ({
           budgets: state.budgets.map((b) =>
             b.id === budgetId
@@ -890,7 +890,7 @@ export const useBudgetStore = create<BudgetState>()(
               : b
           ),
         }));
-        void syncUpdatedBudget(get, budgetId);
+        await syncUpdatedBudget(get, budgetId);
       },
 
       getBudgetTotals: (budgetId) => {

@@ -11,7 +11,8 @@ import { CostingModals, useCostingScreen, type ExpenseCategory } from '@/feature
 import { ProjectTeamModal } from '@/features/costing/components/ProjectTeamModal';
 import { useAuthStore } from '@/stores/auth-store';
 import { costingStyles as styles } from '@/features/costing/components/costing-styles';
-import { formatMoney } from '@/lib/budget-math';
+import { formatMoney, calcLine, round2 } from '@/lib/budget-math';
+import { findBudgetChapterByCostingName } from '@/features/costing/transfer-budget';
 import { Colors, Radii, Shadows, Spacing, Typography } from '@/theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
 import { ActivityIndicator, ScrollView, Text, TouchableOpacity, View } from 'react-native';
@@ -33,8 +34,9 @@ const isProtectedReceiptPath = (uri: string) =>
 export default function CostingScreen() {
   const costing = useCostingScreen();
   const [teamVisible, setTeamVisible] = useState(false);
+  const [collapsedBudgetItemIds, setCollapsedBudgetItemIds] = useState<Record<string, boolean>>({});
   const canManageTeam = useAuthStore((st) => st.hasPermission('projects.manage'));
-  const { router, projects, activeProjectId, setActiveProjectId, fetchProjects, activeProject, projectsLoading, projectsError, chapters, expenses, changeOrders, fetchProjectCosting, approveChangeOrderRemote, costingLoading, costingError, budgets, linkedBudgetIds, canViewCosting, canManageCosting, canViewMargins, selectedReceipt, setSelectedReceipt, projectSelectorVisible, projectSearch, setProjectSearch, collapsedChapterIds, setCollapsedChapterIds, createProjectVisible, setCreateProjectVisible, createChapterVisible, setCreateChapterVisible, selectedExpense, setSelectedExpense, editingExpense, setEditingExpense, expenseToDelete, setExpenseToDelete, editConcept, setEditConcept, editAmount, setEditAmount, editVendor, setEditVendor, editCategory, setEditCategory, editChapterId, setEditChapterId, editNotes, setEditNotes, editReceiptPhoto, isPickingEditReceipt, editExpenseError, deleteExpenseError, isSavingExpense, isDeletingExpense, newProjectName, setNewProjectName, newProjectAddress, setNewProjectAddress, newProjectClient, setNewProjectClient, newProjectBudgetId, setNewProjectBudgetId, newProjectInitialBudget, setNewProjectInitialBudget, createProjectError, isSavingProject, newChapterName, setNewChapterName, newChapterBaseCost, setNewChapterBaseCost, createChapterError, setCreateChapterError, isSavingChapter, openCreateProjectModal, handleCreateProject, handleCreateChapter, summary, chapterNameById, filteredProjects, openProjectSelector, closeProjectSelector, chapterOptions, openExpenseDetail, openExpenseEdit, handleReplaceEditReceipt, requestDeleteExpense, handleSaveExpenseEdit, handleConfirmDeleteExpense } = costing;
+  const { router, projects, activeProjectId, setActiveProjectId, fetchProjects, activeProject, projectsLoading, projectsError, chapters, expenses, changeOrders, fetchProjectCosting, approveChangeOrderRemote, costingLoading, costingError, budgets, linkedBudget, linkedBudgetIds, canViewCosting, canManageCosting, canViewMargins, selectedReceipt, setSelectedReceipt, projectSelectorVisible, projectSearch, setProjectSearch, collapsedChapterIds, setCollapsedChapterIds, createProjectVisible, setCreateProjectVisible, createChapterVisible, setCreateChapterVisible, selectedExpense, setSelectedExpense, editingExpense, setEditingExpense, expenseToDelete, setExpenseToDelete, editConcept, setEditConcept, editVendor, setEditVendor, editCategory, setEditCategory, editChapterId, setEditChapterId, editNotes, setEditNotes, editReceiptPhoto, isPickingEditReceipt, editExpenseError, deleteExpenseError, isSavingExpense, isDeletingExpense, newProjectName, setNewProjectName, newProjectAddress, setNewProjectAddress, newProjectClient, setNewProjectClient, newProjectBudgetId, setNewProjectBudgetId, newProjectInitialBudget, setNewProjectInitialBudget, createProjectError, isSavingProject, newChapterName, setNewChapterName, newChapterBaseCost, setNewChapterBaseCost, createChapterError, setCreateChapterError, isSavingChapter, openCreateProjectModal, handleCreateProject, handleCreateChapter, summary, chapterNameById, filteredProjects, openProjectSelector, closeProjectSelector, chapterOptions, openExpenseDetail, openExpenseEdit, handleReplaceEditReceipt, requestDeleteExpense, handleSaveExpenseEdit, handleConfirmDeleteExpense } = costing;
 
   const getStatusColor = (status: 'normal' | 'warning' | 'danger') => {
     switch (status) {
@@ -239,6 +241,20 @@ export default function CostingScreen() {
             0
           );
           const isExpensesExpanded = !collapsedChapterIds[ch.chapter_id];
+          const budgetChapter = linkedBudget
+            ? findBudgetChapterByCostingName(linkedBudget.chapters, ch.name)
+            : undefined;
+          const chapterItems = budgetChapter?.items ?? [];
+          const isItemsExpanded = !collapsedBudgetItemIds[ch.chapter_id];
+          const budgetItemIds = new Set(chapterItems.map((item) => item.id));
+          const unassignedExpensesTotal = round2(
+            chapterExpenses
+              .filter(
+                (expense) =>
+                  !expense.budget_item_id || !budgetItemIds.has(expense.budget_item_id)
+              )
+              .reduce((total, expense) => total + expense.amount, 0)
+          );
 
           return (
           <Card key={ch.chapter_id} style={styles.chapterCard}>
@@ -293,6 +309,153 @@ export default function CostingScreen() {
                 ]}
               />
             </View>
+
+            {/* Detalle de partidas del presupuesto firmado vinculado al proyecto */}
+            {chapterItems.length > 0 ? (
+              <View
+                style={styles.chapterBudgetItemsSection}
+                testID={`costing-chapter-budget-items-${ch.chapter_id}`}
+              >
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={() =>
+                    setCollapsedBudgetItemIds((prev) => ({
+                      ...prev,
+                      [ch.chapter_id]: !prev[ch.chapter_id],
+                    }))
+                  }
+                  style={styles.chapterBudgetItemsToggle}
+                  testID={`costing-chapter-budget-items-toggle-${ch.chapter_id}`}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: isItemsExpanded }}
+                  accessibilityLabel={`${isItemsExpanded ? 'Ocultar' : 'Mostrar'} las ${
+                    chapterItems.length
+                  } partidas del presupuesto en la sección ${ch.name}`}
+                >
+                  <Ionicons name="list-outline" size={16} color={Colors.info} />
+                  <Text style={styles.chapterBudgetItemsToggleText} numberOfLines={1}>
+                    {chapterItems.length}{' '}
+                    {chapterItems.length === 1
+                      ? 'partida del presupuesto'
+                      : 'partidas del presupuesto'}
+                  </Text>
+                  <Ionicons
+                    name={isItemsExpanded ? 'chevron-up' : 'chevron-down'}
+                    size={16}
+                    color={Colors.textMuted}
+                  />
+                </TouchableOpacity>
+
+                {isItemsExpanded ? (
+                  <View style={styles.chapterBudgetItemsList}>
+                    {chapterItems.map((item) => {
+                      const line = calcLine(item);
+                      const targetCost = line.directSubtotal;
+                      const actualSpent = round2(
+                        expenses
+                          .filter((expense) => expense.budget_item_id === item.id)
+                          .reduce((acc, expense) => acc + expense.amount, 0)
+                      );
+                      const diff = round2(actualSpent - targetCost);
+                      const meta = [
+                        item.code,
+                        `${item.quantity} ${item.unit}`,
+                        item.kind === 'acabado'
+                          ? 'Acabado'
+                          : item.kind === 'insumo'
+                            ? 'Insumo'
+                            : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ');
+                      return (
+                        <View
+                          key={item.id}
+                          style={styles.chapterBudgetItemRow}
+                          testID={`costing-budget-item-${item.id}`}
+                        >
+                          <View style={styles.chapterBudgetItemMain}>
+                            <Text style={styles.chapterBudgetItemDesc}>
+                              {item.description}
+                            </Text>
+                            <Text style={styles.chapterBudgetItemMeta}>{meta}</Text>
+                            {canViewMargins ? (
+                              <View style={styles.chapterBudgetItemFigures}>
+                                <Text style={styles.chapterBudgetItemFigure}>
+                                  Meta {formatMoney(targetCost)}
+                                </Text>
+                                <Text style={styles.chapterBudgetItemFigure}>
+                                  Real {formatMoney(actualSpent)}
+                                </Text>
+                                <Text
+                                  style={[
+                                    styles.chapterBudgetItemFigure,
+                                    diff > 0 && styles.chapterBudgetItemOver,
+                                    diff < 0 && styles.chapterBudgetItemUnder,
+                                  ]}
+                                >
+                                  {actualSpent === 0
+                                    ? 'Sin gastos aún'
+                                    : diff > 0
+                                      ? `Sobrecosto ${formatMoney(diff)}`
+                                      : diff < 0
+                                        ? `Ahorro ${formatMoney(-diff)}`
+                                        : 'En meta'}
+                                </Text>
+                              </View>
+                            ) : null}
+                            {actualSpent === 0 ? (
+                              <TouchableOpacity
+                                activeOpacity={0.75}
+                                onPress={() =>
+                                  router.push({
+                                    pathname: '/expenses/new',
+                                    params: {
+                                      chapterId: ch.chapter_id,
+                                      budgetItemId: item.id,
+                                      concept: item.description,
+                                      unit: item.unit,
+                                      quantity: String(item.quantity),
+                                      unitPrice: String(item.unit_cost_internal ?? 0),
+                                    },
+                                  } as any)
+                                }
+                                style={styles.chapterBudgetItemAddBtn}
+                                testID={`costing-budget-item-add-expense-${item.id}`}
+                                accessibilityRole="button"
+                                accessibilityLabel={`Registrar gasto para la partida ${item.description}`}
+                              >
+                                <Ionicons
+                                  name="add-circle-outline"
+                                  size={16}
+                                  color={Colors.info}
+                                />
+                                <Text style={styles.chapterBudgetItemAddText}>
+                                  Registrar gasto
+                                </Text>
+                              </TouchableOpacity>
+                            ) : null}
+                          </View>
+                        </View>
+                      );
+                    })}
+                    {canViewMargins && unassignedExpensesTotal > 0 ? (
+                      <View
+                        style={styles.chapterBudgetUnassignedRow}
+                        testID={`costing-chapter-unassigned-${ch.chapter_id}`}
+                      >
+                        <Text style={styles.chapterBudgetUnassignedLabel}>
+                          Gastos sin partida asignada
+                        </Text>
+                        <Text style={styles.chapterBudgetItemAmount}>
+                          {formatMoney(unassignedExpensesTotal)}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
 
             {/* Gastos imputados y acción rápida de esta sección */}
             <View style={styles.chapterFooterRow}>

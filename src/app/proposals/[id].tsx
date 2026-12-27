@@ -7,6 +7,7 @@ import {
   ScrollView,
   TouchableOpacity,
   StyleSheet,
+  Modal,
   } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,6 +20,7 @@ import { useCrmAssignees } from '@/features/crm/hooks/use-crm-assignees';
 import { SignatureImage } from '@/features/budgets/components/SignatureImage';
 import { SignatureInput } from '@/features/budgets/components/SignatureInput';
 import { ProposalScopeTable } from '@/features/budgets/components/ProposalScopeTable';
+import { ProposalTransferCard } from '@/features/budgets/components/ProposalTransferCard';
 import { useBudgetStore } from '@/stores/budget-store';
 import { useProjectStore } from '@/stores/project-store';
 import { useAuthStore } from '@/stores/auth-store';
@@ -39,25 +41,54 @@ import { Toast } from '@/components/ui/Toast';
 import { downloadProposalPdf } from '@/features/documents/api';
 import { usePdfDownload } from '@/features/documents/use-pdf-download';
 import { resolveCompanyIdentity } from '@/lib/company-config';
+import { ApiError } from '@/lib/api-client';
 import { safeBack } from '@/lib/navigation';
 import { notify } from '@/lib/notify';
 
 export default function ProposalViewScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { budgets, fetchBudgets, signBudget } = useBudgetStore();
-  const { createProjectRemote, addProject, projects } = useProjectStore();
+  const {
+    createProjectRemote,
+    addProject,
+    projects,
+    fetchProjects,
+    isLoading: projectsLoading,
+  } = useProjectStore();
   const canViewQuotes = useAuthStore((s) => s.hasPermission('budgets.view') || s.hasPermission('crm.quotes.view'));
+  const canViewProjects = useAuthStore((s) => s.hasPermission('projects.view'));
   const activeTenantName = useAuthStore((s) => s.activeTenant?.name);
 
   const budget = budgets.find((b) => b.id === id);
   const companyIdentity = resolveCompanyIdentity(activeTenantName);
+  const [signingProposal, setSigningProposal] = useState(false);
+  const [postSignVisible, setPostSignVisible] = useState(false);
+  const [postSignProjectId, setPostSignProjectId] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
       if (!budget && canViewQuotes) {
         void fetchBudgets();
       }
-    }, [budget, canViewQuotes, fetchBudgets])
+      if (
+        budget &&
+        budget.status === 'approved' &&
+        budget.signature &&
+        canViewProjects &&
+        !signingProposal &&
+        !postSignVisible
+      ) {
+        void fetchProjects();
+      }
+    }, [
+      budget,
+      canViewQuotes,
+      fetchBudgets,
+      canViewProjects,
+      fetchProjects,
+      signingProposal,
+      postSignVisible,
+    ])
   );
 
   const [signerName, setSignerName] = useState(budget?.client_name || '');
@@ -82,6 +113,7 @@ export default function ProposalViewScreen() {
   const { taxTotals: taxCalculations } = calcBudgetSummary(allItems, pricingConfig);
 
   const isAlreadySigned = budget.status === 'approved' && budget.signature;
+  const linkedProject = projects.find((p) => p.budget_id === budget.id);
   const paymentAgreements = resolvePaymentAgreements(budget.payment_agreements);
   const agreementBaseDate = getAgreementBaseDate(budget.signature?.signed_at);
 
@@ -94,7 +126,8 @@ export default function ProposalViewScreen() {
     budget.seller_name?.trim() ||
     null;
 
-  const handleSignProposal = () => {
+  const handleSignProposal = async () => {
+    if (signingProposal) return;
     if (!termsAccepted) {
       notify('Aceptación de términos: Debes aceptar las condiciones y alcance técnico de la propuesta.', 'warning');
       return;
@@ -116,49 +149,85 @@ export default function ProposalViewScreen() {
       terms_accepted: true,
     };
 
-    signBudget(budget.id, signature);
+    setSigningProposal(true);
+    try {
+      await signBudget(budget.id, signature);
 
-    // RN-004 / RF-020: Conversión automática a Obra Activa
-    const projectExists = projects.some((p) => p.budget_id === budget.id);
-    if (!projectExists) {
-      // La dirección de la obra proviene del prospecto/cliente asociado al
-      // presupuesto; no se fija una ubicación por defecto.
-      const lead = budget.lead_id
-        ? useLeadStore.getState().leads.find((l) => l.id === budget.lead_id)
-        : undefined;
-      const client = useCrmStore
-        .getState()
-        .clients.find((c) => c.id === lead?.clientId);
+      // RN-004 / RF-020: Conversión automática a Obra Activa.
+      // El backend crea la obra al aprobar el presupuesto, así que primero se recupera
+      // la obra vinculada y solo se crea manualmente si no existe.
+      let projectId = linkedProject?.id ?? null;
+      if (!projectId && canViewProjects) {
+        await fetchProjects();
+        projectId =
+          useProjectStore
+            .getState()
+            .projects.find((p) => p.budget_id === budget.id)?.id ?? null;
+      }
 
-      const projectAddress = [
-        client?.address,
-        client?.city,
-        lead?.address,
-      ]
-        .filter(Boolean)
-        .join(', ')
-        .trim();
+      if (!projectId) {
+        // La dirección de la obra proviene del prospecto/cliente asociado al
+        // presupuesto; no se fija una ubicación por defecto.
+        const lead = budget.lead_id
+          ? useLeadStore.getState().leads.find((l) => l.id === budget.lead_id)
+          : undefined;
+        const client = useCrmStore
+          .getState()
+          .clients.find((c) => c.id === lead?.clientId);
 
-      void createProjectRemote({
-        budgetId: budget.id,
-        name: budget.title,
-        address: projectAddress || 'Dirección por confirmar',
-        clientName: budget.client_name,
-        initialBudget: Math.round(taxCalculations.directCost),
-      }).catch(() => {
-        addProject({
-          budget_id: budget.id,
-          name: budget.title,
-          address: projectAddress || 'Dirección por confirmar',
-          client_name: budget.client_name,
-          status: 'active',
-          total_contract_value: taxCalculations.grandTotal,
-          budget_direct_cost: taxCalculations.directCost,
-        });
-      });
+        const projectAddress = [
+          client?.address,
+          client?.city,
+          lead?.address,
+        ]
+          .filter(Boolean)
+          .join(', ')
+          .trim();
+
+        try {
+          const created = await createProjectRemote({
+            budgetId: budget.id,
+            name: budget.title,
+            address: projectAddress || 'Dirección por confirmar',
+            clientName: budget.client_name,
+            initialBudget: Math.round(taxCalculations.directCost),
+          });
+          projectId = created.id;
+        } catch (err) {
+          const code = err instanceof ApiError ? err.errorCode : '';
+          if (
+            code === 'BUDGET_ALREADY_HAS_PROJECT' ||
+            code === 'DEAL_ALREADY_HAS_PROJECT'
+          ) {
+            await fetchProjects();
+            projectId =
+              useProjectStore
+                .getState()
+                .projects.find((p) => p.budget_id === budget.id)?.id ?? null;
+          } else {
+            const localProject = addProject({
+              budget_id: budget.id,
+              name: budget.title,
+              address: projectAddress || 'Dirección por confirmar',
+              client_name: budget.client_name,
+              status: 'active',
+              total_contract_value: taxCalculations.grandTotal,
+              budget_direct_cost: taxCalculations.directCost,
+            });
+            projectId = localProject.id;
+          }
+        }
+      }
+
+      setPostSignProjectId(projectId);
+      setPostSignVisible(true);
+    } finally {
+      setSigningProposal(false);
     }
+  };
 
-    notify('¡Propuesta Firmada!: El presupuesto se ha congelado como Línea Base Contractual y se ha creado la obra activa en Job Costing.', 'success');
+  const handleClosePostSign = () => {
+    setPostSignVisible(false);
     safeBack('/(tabs)/budgets');
   };
 
@@ -282,38 +351,45 @@ export default function ProposalViewScreen() {
 
         {/* ================= SECCIÓN DE FIRMA ELECTRÓNICA ================= */}
         {isAlreadySigned ? (
-          <Card style={styles.signedSealCard}>
-            <View style={styles.sealHeader}>
-              <Ionicons name="shield-checkmark" size={28} color="#047857" />
-              <View style={{ flex: 1, marginLeft: Spacing.sm }}>
-                <Text style={styles.sealTitle}>DOCUMENTO FIRMADO Y APROBADO</Text>
-                <Text style={styles.sealSub}>Línea Base Contractual Congelada</Text>
+          <>
+            <Card style={styles.signedSealCard}>
+              <View style={styles.sealHeader}>
+                <Ionicons name="shield-checkmark" size={28} color="#047857" />
+                <View style={{ flex: 1, marginLeft: Spacing.sm }}>
+                  <Text style={styles.sealTitle}>DOCUMENTO FIRMADO Y APROBADO</Text>
+                  <Text style={styles.sealSub}>Línea Base Contractual Congelada</Text>
+                </View>
               </View>
-            </View>
-            <View style={styles.sealInfoRow}>
-              <Text style={styles.sealLabel}>Firmado por:</Text>
-              <Text style={styles.sealVal}>{budget.signature?.signer_name}</Text>
-            </View>
-            {sellerName ? (
               <View style={styles.sealInfoRow}>
-                <Text style={styles.sealLabel}>Vendedor:</Text>
-                <Text style={styles.sealVal}>{sellerName}</Text>
+                <Text style={styles.sealLabel}>Firmado por:</Text>
+                <Text style={styles.sealVal}>{budget.signature?.signer_name}</Text>
               </View>
-            ) : null}
-            <View style={styles.sealInfoRow}>
-              <Text style={styles.sealLabel}>Documento:</Text>
-              <Text style={styles.sealVal}>{budget.signature?.signer_id_number}</Text>
-            </View>
-            <View style={styles.sealInfoRow}>
-              <Text style={styles.sealLabel}>Fecha y Hora:</Text>
-              <Text style={styles.sealVal}>
-                {budget.signature?.signed_at ? new Date(budget.signature.signed_at).toLocaleString('es-CO') : ''}
-              </Text>
-            </View>
-            {budget.signature?.signature_png_base64?.startsWith('data:image/') ? (
-              <SignatureImage uri={budget.signature.signature_png_base64} style={{ marginTop: Spacing.sm }} testID="proposal-signature-image" />
-            ) : null}
-          </Card>
+              {sellerName ? (
+                <View style={styles.sealInfoRow}>
+                  <Text style={styles.sealLabel}>Vendedor:</Text>
+                  <Text style={styles.sealVal}>{sellerName}</Text>
+                </View>
+              ) : null}
+              <View style={styles.sealInfoRow}>
+                <Text style={styles.sealLabel}>Documento:</Text>
+                <Text style={styles.sealVal}>{budget.signature?.signer_id_number}</Text>
+              </View>
+              <View style={styles.sealInfoRow}>
+                <Text style={styles.sealLabel}>Fecha y Hora:</Text>
+                <Text style={styles.sealVal}>
+                  {budget.signature?.signed_at ? new Date(budget.signature.signed_at).toLocaleString('es-CO') : ''}
+                </Text>
+              </View>
+              {budget.signature?.signature_png_base64?.startsWith('data:image/') ? (
+                <SignatureImage uri={budget.signature.signature_png_base64} style={{ marginTop: Spacing.sm }} testID="proposal-signature-image" />
+              ) : null}
+            </Card>
+            <ProposalTransferCard
+              budget={budget}
+              projectId={linkedProject?.id}
+              loadingProject={!linkedProject && projectsLoading}
+            />
+          </>
         ) : (
           <Card style={styles.signatureBox}>
             <Text style={styles.signatureTitle}>Firma Electrónica del Cliente</Text>
@@ -359,12 +435,55 @@ export default function ProposalViewScreen() {
               label="Firmar y Aprobar Propuesta"
               variant="primary"
               size="lg"
-              onPress={handleSignProposal}
+              loading={signingProposal}
+              disabled={signingProposal}
+              onPress={() => void handleSignProposal()}
               style={{ marginTop: Spacing.md }}
             />
           </Card>
         )}
       </ScrollView>
+
+      {/* Modal posterior a la firma: opción de trasladar secciones e ítems al proyecto */}
+      <Modal
+        visible={postSignVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={handleClosePostSign}
+      >
+        <View style={styles.postSignOverlay}>
+          <View style={styles.postSignCard} testID="proposal-post-sign-modal">
+            <View style={styles.postSignHeaderRow}>
+              <View style={styles.postSignIconBox}>
+                <Ionicons name="checkmark-circle" size={28} color={Colors.successDark} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.postSignTitle}>Propuesta firmada</Text>
+                <Text style={styles.postSignSubtitle}>
+                  Presupuesto congelado como línea base contractual
+                </Text>
+              </View>
+            </View>
+            <Text style={styles.postSignBody}>
+              La obra quedó activa. Puedes trasladar ahora las secciones e ítems del
+              presupuesto al control de Costos del proyecto.
+            </Text>
+            <ProposalTransferCard
+              budget={budget}
+              projectId={postSignProjectId ?? undefined}
+              testID="post-sign-transfer-card"
+            />
+            <Button
+              label="Volver a presupuestos"
+              variant="outline"
+              size="md"
+              onPress={handleClosePostSign}
+              testID="proposal-post-sign-close-btn"
+            />
+          </View>
+        </View>
+      </Modal>
+
       <Toast
         visible={pdf.toast.visible}
         message={pdf.toast.message}
@@ -611,6 +730,53 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: Colors.success,
     padding: Spacing.lg,
+    marginBottom: Spacing.md,
+  },
+  postSignOverlay: {
+    flex: 1,
+    backgroundColor: Colors.backdrop,
+    justifyContent: 'center',
+    padding: Spacing.lg,
+  },
+  postSignCard: {
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
+    backgroundColor: Colors.surface,
+    borderRadius: Radii.xl,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: Spacing.lg,
+  },
+  postSignHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    marginBottom: Spacing.sm,
+  },
+  postSignIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: Radii.md,
+    backgroundColor: Colors.successLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  postSignTitle: {
+    ...Typography.headline,
+    fontSize: 18,
+    color: Colors.secondary,
+  },
+  postSignSubtitle: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+  },
+  postSignBody: {
+    ...Typography.body,
+    fontSize: 13,
+    lineHeight: 18,
+    color: Colors.textSecondary,
+    marginBottom: Spacing.md,
   },
   sealHeader: {
     flexDirection: 'row',

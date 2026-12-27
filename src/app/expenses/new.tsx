@@ -15,8 +15,20 @@ import { Colors, Spacing, Radii, Typography } from '@/theme/tokens';
 import { Input } from '@/components/ui/Input';
 import { ResponsiveModalSurface } from '@/components/ui/ResponsiveModalSurface';
 import { Button } from '@/components/ui/Button';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { SelectChip } from '@/components/ui/SelectChip';
+import { useBudgetStore } from '@/stores/budget-store';
 import { useCostingStore, type ExpenseCategory } from '@/stores/costing-store';
+import {
+  ExpenseCostFields,
+  type ExpenseCostValues,
+} from '@/features/costing/components/ExpenseCostFields';
+import {
+  calcExpenseCostBreakdown,
+  parseCurrencyInput,
+  parseDecimalInput,
+} from '@/features/costing/expense-cost';
+import { findBudgetChapterByCostingName } from '@/features/costing/transfer-budget';
 import { useProjectStore } from '@/stores/project-store';
 import { useAuthStore } from '@/stores/auth-store';
 import { useSupplierStore } from '@/stores/supplier-store';
@@ -28,16 +40,37 @@ export default function NewExpenseModal() {
   const { activeProjectId, getActiveProject } = useProjectStore();
   const activeProject = getActiveProject();
   const { chapters, createExpenseRemote, uploadExpenseReceiptRemote } = useCostingStore();
+  const { budgets, fetchBudgets } = useBudgetStore();
   const userName = useAuthStore((s) => s.user?.name) || 'Usuario';
   const canCreateExpense = useAuthStore((s) => s.hasPermission('costing.view'));
-  const { chapterId } = useLocalSearchParams<{ chapterId?: string }>();
+  const routeParams = useLocalSearchParams<{
+    chapterId?: string;
+    budgetItemId?: string;
+    concept?: string;
+    unit?: string;
+    quantity?: string;
+    unitPrice?: string;
+  }>();
+  const requestedChapterId =
+    typeof routeParams.chapterId === 'string' ? routeParams.chapterId : '';
+  const initialBudgetItemId =
+    typeof routeParams.budgetItemId === 'string' ? routeParams.budgetItemId : '';
+  const initialConcept =
+    typeof routeParams.concept === 'string' ? routeParams.concept : '';
+  const initialUnit =
+    typeof routeParams.unit === 'string' && routeParams.unit ? routeParams.unit : 'un';
+  const initialQuantity =
+    typeof routeParams.quantity === 'string' && routeParams.quantity
+      ? routeParams.quantity
+      : '1';
+  const initialUnitPrice =
+    typeof routeParams.unitPrice === 'string' ? routeParams.unitPrice : '';
 
   const [category, setCategory] = useState<ExpenseCategory>('material');
   const [chapterOverride, setChapterOverride] = useState<string | null>(null);
 
   // La sección inicial viene de ?chapterId=... (acción rápida desde Costos).
   // Si el capítulo aún no está cargado o el override ya no existe, se usa el primero.
-  const requestedChapterId = typeof chapterId === 'string' ? chapterId : '';
   const defaultChapterId = chapters.some(
     (chapter) => chapter.chapter_id === requestedChapterId
   )
@@ -48,11 +81,21 @@ export default function NewExpenseModal() {
     chapters.some((chapter) => chapter.chapter_id === chapterOverride)
       ? chapterOverride
       : defaultChapterId;
-  const [amount, setAmount] = useState('');
-  const [concept, setConcept] = useState('');
+  const [concept, setConcept] = useState(initialConcept);
+  const [selectedBudgetItemId, setSelectedBudgetItemId] = useState(initialBudgetItemId);
+  const [unit, setUnit] = useState(initialUnit);
+  const [quantity, setQuantity] = useState(initialQuantity);
+  const [unitPrice, setUnitPrice] = useState(initialUnitPrice);
+  const [taxEnabled, setTaxEnabled] = useState(false);
+  const [taxPercentage, setTaxPercentage] = useState('19');
   const [selectedSupplierId, setSelectedSupplierId] = useState<string | null>(null);
   const [vendor, setVendor] = useState('');
   const [quickSupplierModalOpen, setQuickSupplierModalOpen] = useState(false);
+  const [receiptPhoto, setReceiptPhoto] = useState<string | null>(null);
+  const [isCapturing, setIsCapturing] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isUploadingReceipt, setIsUploadingReceipt] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const { suppliers, fetchSuppliers, createSupplier } = useSupplierStore();
 
   useEffect(() => {
@@ -60,11 +103,11 @@ export default function NewExpenseModal() {
       void fetchSuppliers();
     }
   }, [suppliers.length, fetchSuppliers]);
-  const [receiptPhoto, setReceiptPhoto] = useState<string | null>(null);
-  const [isCapturing, setIsCapturing] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-  const [isUploadingReceipt, setIsUploadingReceipt] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
+  useEffect(() => {
+    if (budgets.length === 0) {
+      void fetchBudgets();
+    }
+  }, [budgets.length, fetchBudgets]);
 
   const categoryOptions: { value: ExpenseCategory; label: string }[] = [
     { value: 'material', label: 'Material' },
@@ -77,6 +120,55 @@ export default function NewExpenseModal() {
     value: ch.chapter_id,
     label: ch.name,
   }));
+
+  const linkedBudget = activeProject?.budget_id
+    ? budgets.find((b) => b.id === activeProject.budget_id)
+    : undefined;
+  const selectedChapter = chapters.find((ch) => ch.chapter_id === selectedChapterId);
+  const budgetChapter =
+    linkedBudget && selectedChapter
+      ? findBudgetChapterByCostingName(linkedBudget.chapters, selectedChapter.name)
+      : undefined;
+  const budgetItemOptions = [
+    { value: '', label: 'Sin partida asignada' },
+    ...(budgetChapter?.items ?? []).map((item) => ({
+      value: item.id,
+      label: item.code ? `${item.code} · ${item.description}` : item.description,
+    })),
+  ];
+
+  const handleSelectChapter = (nextChapterId: string) => {
+    setChapterOverride(nextChapterId);
+    const nextChapter = chapters.find((ch) => ch.chapter_id === nextChapterId);
+    const nextBudgetChapter =
+      linkedBudget && nextChapter
+        ? findBudgetChapterByCostingName(linkedBudget.chapters, nextChapter.name)
+        : undefined;
+    if (!nextBudgetChapter?.items.some((item) => item.id === selectedBudgetItemId)) {
+      setSelectedBudgetItemId('');
+    }
+  };
+
+  const handleSelectBudgetItem = (itemId: string) => {
+    setSelectedBudgetItemId(itemId);
+    if (!itemId) return;
+    const item = budgetChapter?.items.find((candidate) => candidate.id === itemId);
+    if (!item) return;
+    setConcept(item.description);
+    setUnit(item.unit || 'un');
+    setQuantity(String(item.quantity || 1));
+    setUnitPrice(String(Math.round(item.unit_cost_internal ?? 0)));
+    if (formError) setFormError(null);
+  };
+
+  const handleCostChange = (patch: Partial<ExpenseCostValues>) => {
+    if (patch.quantity !== undefined) setQuantity(patch.quantity);
+    if (patch.unit !== undefined) setUnit(patch.unit);
+    if (patch.unitPrice !== undefined) setUnitPrice(patch.unitPrice);
+    if (patch.taxEnabled !== undefined) setTaxEnabled(patch.taxEnabled);
+    if (patch.taxPercentage !== undefined) setTaxPercentage(patch.taxPercentage);
+    if (formError) setFormError(null);
+  };
 
   const handleCaptureReceipt = async (source: 'camera' | 'library') => {
     setIsCapturing(true);
@@ -106,14 +198,26 @@ export default function NewExpenseModal() {
       return;
     }
 
-    const cleanAmount = parseInt(amount.replace(/[^0-9]/g, ''), 10);
-    if (!cleanAmount || cleanAmount <= 0) {
-      setFormError('Ingresa un monto válido mayor a cero.');
-      return;
-    }
-
     if (!concept.trim()) {
       setFormError('Indica qué insumo o servicio se pagó.');
+      return;
+    }
+    if (!unit.trim()) {
+      setFormError('Indica la unidad de medida del gasto.');
+      return;
+    }
+    const breakdown = calcExpenseCostBreakdown({
+      quantity: parseDecimalInput(quantity),
+      unitPrice: parseCurrencyInput(unitPrice),
+      taxEnabled,
+      taxPercentage: parseDecimalInput(taxPercentage),
+    });
+    if (breakdown.quantity <= 0) {
+      setFormError('Ingresa una cantidad mayor a cero.');
+      return;
+    }
+    if (breakdown.unitPrice <= 0) {
+      setFormError('Ingresa un valor unitario mayor a cero.');
       return;
     }
 
@@ -130,10 +234,15 @@ export default function NewExpenseModal() {
 
       await createExpenseRemote(activeProjectId, {
         ...(selectedChapterId ? { chapterId: selectedChapterId } : {}),
+        ...(selectedBudgetItemId ? { budgetItemId: selectedBudgetItemId } : {}),
         concept: concept.trim(),
         category,
         registeredBy: userName,
-        amount: cleanAmount,
+        amount: breakdown.total,
+        quantity: breakdown.quantity,
+        unit: unit.trim(),
+        unitPrice: breakdown.unitPrice,
+        taxPercentage: breakdown.taxPercentage,
         receiptUrl: uploadedReceipt.url,
         ...(selectedSupplierId ? { supplierId: selectedSupplierId } : {}),
         vendor: vendor.trim() || 'Proveedor Local',
@@ -206,17 +315,6 @@ export default function NewExpenseModal() {
             </View>
           )}
         </View>
-
-        {/* Monto del Gasto */}
-        <Input
-          label="Monto Pagado en Efectivo / Transferencia"
-          required
-          keyboardType="numeric"
-          value={amount}
-          onChangeText={setAmount}
-          placeholder="$ 150000"
-          style={styles.amountInput}
-        />
 
         {/* Concepto / Detalle */}
         <Input
@@ -292,8 +390,26 @@ export default function NewExpenseModal() {
           label="Sección de la Obra a Imputar"
           options={chapterOptions}
           selectedValue={selectedChapterId}
-          onSelect={setChapterOverride}
+          onSelect={handleSelectChapter}
           scrollable
+        />
+
+        {budgetItemOptions.length > 1 ? (
+          <SearchableSelect
+            label="Partida del presupuesto (opcional)"
+            options={budgetItemOptions}
+            value={selectedBudgetItemId}
+            placeholder="Sin partida asignada"
+            onChange={handleSelectBudgetItem}
+            testID="expense-budget-item-select"
+          />
+        ) : null}
+
+        <ExpenseCostFields
+          values={{ quantity, unit, unitPrice, taxEnabled, taxPercentage }}
+          onChange={handleCostChange}
+          disabled={isSaving || isUploadingReceipt}
+          testIDPrefix="expense-cost"
         />
 
         {formError && (

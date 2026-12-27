@@ -1,8 +1,13 @@
 // src/features/costing/hooks/use-costing-screen.ts
 // Hook que encapsula toda la lógica de estado, carga y acciones del Control Financiero (Job Costing).
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { captureOrPickPhoto } from '@/lib/image-utils';
+import {
+  calcExpenseCostBreakdown,
+  parseCurrencyInput,
+  parseDecimalInput,
+} from '../expense-cost';
 import { ApiError } from '@/services/api-client';
 import { useAuthStore } from '@/stores/auth-store';
 import { useBudgetStore } from '@/stores/budget-store';
@@ -44,6 +49,9 @@ export function useCostingScreen() {
   } = useCostingStore();
 
   const { budgets, fetchBudgets } = useBudgetStore();
+  const linkedBudget = activeProject?.budget_id
+    ? budgets.find((budget) => budget.id === activeProject.budget_id)
+    : undefined;
   const linkedBudgetIds = useMemo(
     () => new Set(projects.map((project) => project.budget_id).filter(Boolean)),
     [projects]
@@ -67,10 +75,15 @@ export function useCostingScreen() {
   const [editingExpense, setEditingExpense] = useState<ExpenseRecord | null>(null);
   const [expenseToDelete, setExpenseToDelete] = useState<ExpenseRecord | null>(null);
   const [editConcept, setEditConcept] = useState('');
-  const [editAmount, setEditAmount] = useState('');
+  const [editQuantity, setEditQuantity] = useState('1');
+  const [editUnit, setEditUnit] = useState('un');
+  const [editUnitPrice, setEditUnitPrice] = useState('');
+  const [editTaxEnabled, setEditTaxEnabled] = useState(false);
+  const [editTaxPercentage, setEditTaxPercentage] = useState('19');
   const [editVendor, setEditVendor] = useState('');
   const [editCategory, setEditCategory] = useState<ExpenseCategory>('material');
   const [editChapterId, setEditChapterId] = useState('');
+  const [editBudgetItemId, setEditBudgetItemId] = useState('');
   const [editNotes, setEditNotes] = useState('');
   const [editReceiptPhoto, setEditReceiptPhoto] = useState<string | null>(null);
   const [isPickingEditReceipt, setIsPickingEditReceipt] = useState(false);
@@ -109,6 +122,14 @@ export function useCostingScreen() {
       clearCosting();
     }
   }, [activeProjectId, canViewCosting, fetchProjectCosting, clearCosting]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (activeProjectId && canViewCosting) {
+        void fetchProjectCosting(activeProjectId);
+      }
+    }, [activeProjectId, canViewCosting, fetchProjectCosting])
+  );
 
   const openCreateProjectModal = () => {
     setProjectSelectorVisible(false);
@@ -223,11 +244,28 @@ export function useCostingScreen() {
   const openExpenseEdit = (expense: ExpenseRecord) => {
     setSelectedExpense(null);
     setEditingExpense(expense);
+    const expenseQuantity =
+      expense.quantity && expense.quantity > 0 ? expense.quantity : 1;
+    const expenseTaxPct =
+      expense.tax_percentage && expense.tax_percentage > 0
+        ? expense.tax_percentage
+        : 0;
     setEditConcept(expense.concept);
-    setEditAmount(String(expense.amount));
+    setEditQuantity(String(expenseQuantity));
+    setEditUnit(expense.unit || 'un');
+    setEditUnitPrice(
+      String(
+        expense.unit_price && expense.unit_price > 0
+          ? expense.unit_price
+          : expense.amount
+      )
+    );
+    setEditTaxEnabled(expenseTaxPct > 0);
+    setEditTaxPercentage(expenseTaxPct > 0 ? String(expenseTaxPct) : '19');
     setEditVendor(expense.vendor);
     setEditCategory(expense.category);
     setEditChapterId(expense.chapter_id ?? '');
+    setEditBudgetItemId(expense.budget_item_id ?? '');
     setEditNotes(expense.notes ?? '');
     setEditReceiptPhoto(expense.receipt_url);
     setEditExpenseError(null);
@@ -252,13 +290,26 @@ export function useCostingScreen() {
   const handleSaveExpenseEdit = async () => {
     if (!editingExpense || !activeProjectId) return;
 
-    const cleanAmount = parseInt(editAmount.replace(/[^0-9]/g, ''), 10);
     if (!editConcept.trim()) {
       setEditExpenseError('El concepto del gasto es obligatorio.');
       return;
     }
-    if (!cleanAmount || cleanAmount <= 0) {
-      setEditExpenseError('Ingresa un monto válido mayor a cero.');
+    if (!editUnit.trim()) {
+      setEditExpenseError('Indica la unidad de medida del gasto.');
+      return;
+    }
+    const breakdown = calcExpenseCostBreakdown({
+      quantity: parseDecimalInput(editQuantity),
+      unitPrice: parseCurrencyInput(editUnitPrice),
+      taxEnabled: editTaxEnabled,
+      taxPercentage: parseDecimalInput(editTaxPercentage),
+    });
+    if (breakdown.quantity <= 0) {
+      setEditExpenseError('Ingresa una cantidad mayor a cero.');
+      return;
+    }
+    if (breakdown.unitPrice <= 0) {
+      setEditExpenseError('Ingresa un valor unitario mayor a cero.');
       return;
     }
 
@@ -275,10 +326,15 @@ export function useCostingScreen() {
 
       await updateExpenseRemote(activeProjectId, editingExpense.id, {
         ...(editChapterId ? { chapterId: editChapterId } : {}),
+        budgetItemId: editBudgetItemId || null,
         concept: editConcept.trim(),
         category: editCategory,
         registeredBy: editingExpense.registered_by,
-        amount: cleanAmount,
+        amount: breakdown.total,
+        quantity: breakdown.quantity,
+        unit: editUnit.trim(),
+        unitPrice: breakdown.unitPrice,
+        taxPercentage: breakdown.taxPercentage,
         receiptUrl,
         vendor: editVendor.trim() || 'Proveedor Local',
         date: editingExpense.date,
@@ -328,6 +384,7 @@ export function useCostingScreen() {
     costingLoading,
     costingError,
     budgets,
+    linkedBudget,
     linkedBudgetIds,
     canViewCosting,
     canManageCosting,
@@ -351,14 +408,24 @@ export function useCostingScreen() {
     setExpenseToDelete,
     editConcept,
     setEditConcept,
-    editAmount,
-    setEditAmount,
+    editQuantity,
+    setEditQuantity,
+    editUnit,
+    setEditUnit,
+    editUnitPrice,
+    setEditUnitPrice,
+    editTaxEnabled,
+    setEditTaxEnabled,
+    editTaxPercentage,
+    setEditTaxPercentage,
     editVendor,
     setEditVendor,
     editCategory,
     setEditCategory,
     editChapterId,
     setEditChapterId,
+    editBudgetItemId,
+    setEditBudgetItemId,
     editNotes,
     setEditNotes,
     editReceiptPhoto,

@@ -13,10 +13,15 @@ export interface ExpenseRecord {
   id: string;
   project_id: string;
   chapter_id: string;
+  budget_item_id?: string;
   concept: string;
   category: ExpenseCategory;
   registered_by: string;
   amount: number;
+  quantity?: number;
+  unit?: string;
+  unit_price?: number;
+  tax_percentage?: number;
   receipt_url: string; // Uri de la foto del recibo o comprobante
   supplier_id?: string;
   vendor: string;
@@ -157,10 +162,15 @@ interface CostingState {
     projectId: string,
     input: {
       chapterId?: string;
+      budgetItemId?: string | null;
       concept: string;
       category: ExpenseCategory;
       registeredBy: string;
       amount: number;
+      quantity?: number;
+      unit?: string;
+      unitPrice?: number;
+      taxPercentage?: number;
       receiptUrl: string;
       supplierId?: string;
       vendor: string;
@@ -173,10 +183,15 @@ interface CostingState {
     expenseId: string,
     input: {
       chapterId?: string;
+      budgetItemId?: string | null;
       concept: string;
       category: ExpenseCategory;
       registeredBy: string;
       amount: number;
+      quantity?: number;
+      unit?: string;
+      unitPrice?: number;
+      taxPercentage?: number;
       receiptUrl: string;
       supplierId?: string;
       vendor: string;

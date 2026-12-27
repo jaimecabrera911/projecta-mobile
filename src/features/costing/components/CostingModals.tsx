@@ -9,6 +9,14 @@ import { Input } from '@/components/ui/Input';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { SelectChip } from '@/components/ui/SelectChip';
 import { useClientOptions } from '../hooks/use-client-options';
+import {
+  findBudgetChapterByCostingName,
+  findBudgetItemById,
+} from '../transfer-budget';
+import {
+  ExpenseCostFields,
+  type ExpenseCostValues,
+} from './ExpenseCostFields';
 import { formatMoney } from '@/lib/budget-math';
 import { Colors, Spacing } from '@/theme/tokens';
 import type { ExpenseCategory } from '../store';
@@ -25,11 +33,34 @@ const EXPENSE_CATEGORY_OPTIONS = (Object.keys(EXPENSE_CATEGORY_LABELS) as Expens
 const isProtectedReceiptPath = (uri: string) => uri.startsWith('/crm/') || uri.startsWith('/designs/');
 
 export function CostingModals({ costing }: { costing: ReturnType<typeof useCostingScreen> }) {
-  const { projects, activeProjectId, setActiveProjectId, fetchProjects, activeProject, projectsLoading, projectsError, budgets, linkedBudgetIds, canManageCosting, canViewMargins, selectedReceipt, setSelectedReceipt, projectSelectorVisible, projectSearch, setProjectSearch, createProjectVisible, setCreateProjectVisible, createChapterVisible, setCreateChapterVisible, selectedExpense, setSelectedExpense, editingExpense, setEditingExpense, expenseToDelete, setExpenseToDelete, editConcept, setEditConcept, editAmount, setEditAmount, editVendor, setEditVendor, editCategory, setEditCategory, editChapterId, setEditChapterId, editNotes, setEditNotes, editReceiptPhoto, isPickingEditReceipt, editExpenseError, deleteExpenseError, isSavingExpense, isDeletingExpense, newProjectName, setNewProjectName, newProjectAddress, setNewProjectAddress, newProjectClient, setNewProjectClient, newProjectBudgetId, setNewProjectBudgetId, newProjectInitialBudget, setNewProjectInitialBudget, createProjectError, isSavingProject, newChapterName, setNewChapterName, newChapterBaseCost, setNewChapterBaseCost, createChapterError, setCreateChapterError, isSavingChapter, openCreateProjectModal, handleCreateProject, handleCreateChapter, chapterNameById, filteredProjects, closeProjectSelector, chapterOptions, openExpenseEdit, handleReplaceEditReceipt, requestDeleteExpense, handleSaveExpenseEdit, handleConfirmDeleteExpense } = costing;
+  const { projects, activeProjectId, setActiveProjectId, fetchProjects, activeProject, projectsLoading, projectsError, budgets, linkedBudget, linkedBudgetIds, canManageCosting, canViewMargins, selectedReceipt, setSelectedReceipt, projectSelectorVisible, projectSearch, setProjectSearch, createProjectVisible, setCreateProjectVisible, createChapterVisible, setCreateChapterVisible, selectedExpense, setSelectedExpense, editingExpense, setEditingExpense, expenseToDelete, setExpenseToDelete, editConcept, setEditConcept, editQuantity, setEditQuantity, editUnit, setEditUnit, editUnitPrice, setEditUnitPrice, editTaxEnabled, setEditTaxEnabled, editTaxPercentage, setEditTaxPercentage, editVendor, setEditVendor, editCategory, setEditCategory, editChapterId, setEditChapterId, editBudgetItemId, setEditBudgetItemId, editNotes, setEditNotes, editReceiptPhoto, isPickingEditReceipt, editExpenseError, deleteExpenseError, isSavingExpense, isDeletingExpense, newProjectName, setNewProjectName, newProjectAddress, setNewProjectAddress, newProjectClient, setNewProjectClient, newProjectBudgetId, setNewProjectBudgetId, newProjectInitialBudget, setNewProjectInitialBudget, createProjectError, isSavingProject, newChapterName, setNewChapterName, newChapterBaseCost, setNewChapterBaseCost, createChapterError, setCreateChapterError, isSavingChapter, openCreateProjectModal, handleCreateProject, handleCreateChapter, chapterNameById, filteredProjects, closeProjectSelector, chapterOptions, openExpenseEdit, handleReplaceEditReceipt, requestDeleteExpense, handleSaveExpenseEdit, handleConfirmDeleteExpense } = costing;
   const clientOptions = useClientOptions(createProjectVisible, newProjectClient);
   const budgetOptions = budgets
     .filter((b) => !linkedBudgetIds.has(b.id))
     .map((b) => ({ value: b.id, label: b.client_name ? `${b.title} · ${b.client_name}` : b.title }));
+
+  const editChapterName = editingExpense ? chapterNameById.get(editChapterId) ?? '' : '';
+  const editBudgetChapter = linkedBudget
+    ? findBudgetChapterByCostingName(linkedBudget.chapters, editChapterName)
+    : undefined;
+  const editBudgetItemOptions = [
+    { value: '', label: 'Sin partida asignada' },
+    ...(editBudgetChapter?.items ?? []).map((item) => ({
+      value: item.id,
+      label: item.code ? `${item.code} · ${item.description}` : item.description,
+    })),
+  ];
+  const selectedExpenseBudgetItem = selectedExpense?.budget_item_id
+    ? findBudgetItemById(linkedBudget, selectedExpense.budget_item_id)
+    : undefined;
+
+  const handleEditCostChange = (patch: Partial<ExpenseCostValues>) => {
+    if (patch.quantity !== undefined) setEditQuantity(patch.quantity);
+    if (patch.unit !== undefined) setEditUnit(patch.unit);
+    if (patch.unitPrice !== undefined) setEditUnitPrice(patch.unitPrice);
+    if (patch.taxEnabled !== undefined) setEditTaxEnabled(patch.taxEnabled);
+    if (patch.taxPercentage !== undefined) setEditTaxPercentage(patch.taxPercentage);
+  };
   return (
     <>
       {/* Lightbox Modal de Recibo / Factura */}
@@ -416,6 +447,18 @@ export function CostingModals({ costing }: { costing: ReturnType<typeof useCosti
                   />
                 </View>
 
+                {selectedExpenseBudgetItem ? (
+                  <View
+                    style={styles.expenseDetailLinkedItem}
+                    testID="expense-detail-budget-item"
+                  >
+                    <Ionicons name="pricetag-outline" size={14} color={Colors.info} />
+                    <Text style={styles.expenseDetailLinkedItemText} numberOfLines={2}>
+                      Partida: {selectedExpenseBudgetItem.description}
+                    </Text>
+                  </View>
+                ) : null}
+
                 <View style={styles.expenseDetailGrid}>
                   <View style={styles.expenseDetailCol}>
                     <Text style={styles.expenseDetailLabel}>Monto</Text>
@@ -560,13 +603,17 @@ export function CostingModals({ costing }: { costing: ReturnType<typeof useCosti
                 onChangeText={setEditConcept}
                 testID="expense-edit-concept-input"
               />
-              <Input
-                label="Monto ($) *"
-                placeholder="Ej. 150000"
-                keyboardType="numeric"
-                value={editAmount}
-                onChangeText={setEditAmount}
-                testID="expense-edit-amount-input"
+              <ExpenseCostFields
+                values={{
+                  quantity: editQuantity,
+                  unit: editUnit,
+                  unitPrice: editUnitPrice,
+                  taxEnabled: editTaxEnabled,
+                  taxPercentage: editTaxPercentage,
+                }}
+                onChange={handleEditCostChange}
+                disabled={isSavingExpense}
+                testIDPrefix="expense-edit-cost"
               />
               <Input
                 label="Proveedor"
@@ -590,10 +637,33 @@ export function CostingModals({ costing }: { costing: ReturnType<typeof useCosti
               <SelectChip
                 options={chapterOptions}
                 selectedValue={editChapterId}
-                onSelect={setEditChapterId}
+                onSelect={(chapterId) => {
+                  setEditChapterId(chapterId);
+                  const chapterName = chapterNameById.get(chapterId) ?? '';
+                  const budgetChapter = linkedBudget
+                    ? findBudgetChapterByCostingName(linkedBudget.chapters, chapterName)
+                    : undefined;
+                  const stillBelongs = budgetChapter?.items.some(
+                    (item) => item.id === editBudgetItemId
+                  );
+                  if (!stillBelongs) setEditBudgetItemId('');
+                }}
                 scrollable
                 testID="expense-edit-chapter-chip"
               />
+
+              {editBudgetItemOptions.length > 1 ? (
+                <View style={{ marginTop: Spacing.md }}>
+                  <SearchableSelect
+                    label="Partida del presupuesto (opcional)"
+                    options={editBudgetItemOptions}
+                    value={editBudgetItemId}
+                    placeholder="Sin partida asignada"
+                    onChange={setEditBudgetItemId}
+                    testID="expense-edit-budget-item-select"
+                  />
+                </View>
+              ) : null}
 
               <Input
                 label="Notas"

@@ -50,10 +50,15 @@ interface ExpenseApiDto {
   id: string;
   projectId: string;
   chapterId?: string | null;
+  budgetItemId?: string | null;
   concept: string;
   category: ExpenseCategory;
   registeredBy: string;
   amount: number;
+  quantity?: number;
+  unit?: string;
+  unitPrice?: number;
+  taxPercentage?: number;
   receiptUrl: string;
   vendor: string;
   date: string;
@@ -145,10 +150,15 @@ function mapExpense(dto: ExpenseApiDto): ExpenseRecord {
     id: dto.id,
     project_id: dto.projectId,
     chapter_id: dto.chapterId ?? '',
+    ...(dto.budgetItemId ? { budget_item_id: dto.budgetItemId } : {}),
     concept: dto.concept,
     category: dto.category,
     registered_by: dto.registeredBy,
     amount: dto.amount,
+    quantity: typeof dto.quantity === 'number' ? dto.quantity : 1,
+    unit: dto.unit || 'un',
+    unit_price: typeof dto.unitPrice === 'number' ? dto.unitPrice : dto.amount,
+    tax_percentage: typeof dto.taxPercentage === 'number' ? dto.taxPercentage : 0,
     receipt_url: dto.receiptUrl,
     vendor: dto.vendor,
     date: dto.date,
@@ -312,11 +322,17 @@ export const costingApi = {
     projectId: string,
     input: {
       chapterId?: string;
+      budgetItemId?: string | null;
       concept: string;
       category: ExpenseCategory;
       registeredBy: string;
       amount: number;
+      quantity?: number;
+      unit?: string;
+      unitPrice?: number;
+      taxPercentage?: number;
       receiptUrl: string;
+      supplierId?: string;
       vendor: string;
       date: string;
       notes?: string;
@@ -334,11 +350,17 @@ export const costingApi = {
     expenseId: string,
     input: {
       chapterId?: string;
+      budgetItemId?: string | null;
       concept: string;
       category: ExpenseCategory;
       registeredBy: string;
       amount: number;
+      quantity?: number;
+      unit?: string;
+      unitPrice?: number;
+      taxPercentage?: number;
       receiptUrl: string;
+      supplierId?: string;
       vendor: string;
       date: string;
       notes?: string;
