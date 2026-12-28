@@ -12,6 +12,15 @@ export interface Closeout {
   settlement: { contractTotal: number; paidTotal: number; pendingTotal: number };
 }
 
+/** Requisitos para entregar la obra; `progressPercent` es null si no hay avance medible. */
+export interface CloseoutChecklist {
+  progressPercent: number | null;
+  openTimeEntries: number;
+  pendingChangeOrders: number;
+  pendingExpenses: number;
+  pendingBalance: number | null;
+}
+
 export const flowApi = {
   requestChangeOrder: (projectId: string, body: { title: string; description: string }) =>
     apiRequest(`${project(projectId)}/change-orders/request`, { method: 'POST', requiresAuth: true, body }),
@@ -22,9 +31,5 @@ export const flowApi = {
   reviewExpense: (projectId: string, id: string, decision: 'approve' | 'reject', reason?: string) =>
     apiRequest(`${project(projectId)}/expenses/${id}/${decision}`, { method: 'POST', requiresAuth: true, body: reason ? { reason } : {} }),
   getCloseout: (projectId: string) =>
-    apiRequest<{ closeout: Closeout | null }>(`${project(projectId)}/closeout`, { requiresAuth: true }),
-  closeProject: (
-    projectId: string,
-    body: { deliveryNotes: string; warrantyMonths: number; signerName: string; signerIdNumber: string; clientSignature: string }
-  ) => apiRequest(`${project(projectId)}/closeout`, { method: 'POST', requiresAuth: true, body }),
+    apiRequest<{ closeout: Closeout | null; checklist?: CloseoutChecklist }>(`${project(projectId)}/closeout`, { requiresAuth: true }),
 };

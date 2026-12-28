@@ -15,6 +15,9 @@ export interface DailyLogPhoto {
 }
 
 export interface DailyLogEntry {
+  /** Entrada generada al emitir un acta de entrega: no se edita. */
+  delivery_act_id?: string;
+  delivery_act_number?: string;
   id: string;
   project_id: string;
   date: string; // YYYY-MM-DD

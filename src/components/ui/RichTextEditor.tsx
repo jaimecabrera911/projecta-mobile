@@ -1,5 +1,5 @@
 // Editor de texto enriquecido (react-native-enriched-html): HTML de entrada y salida, igual en iOS, Android y web.
-import React, { forwardRef, useImperativeHandle, useRef, useState } from 'react';
+import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import {
@@ -41,8 +41,17 @@ export const RichTextEditor = forwardRef<RichTextEditorRef, RichTextEditorProps>
 ) {
   const input = useRef<EnrichedTextInputInstance>(null);
   const [format, setFormat] = useState<OnChangeStateEvent | null>(null);
+  // La librería destruye y recrea el editor si cambia `defaultValue`, y luego falla al leer el anterior:
+  // se congela al montar y los eventos se entregan con funciones estables.
+  const [defaultValue] = useState(initialHtml);
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
+  const handleHtml = useCallback((e: { nativeEvent: OnChangeHtmlEvent }) => onChangeRef.current?.(e.nativeEvent.value), []);
+  const handleState = useCallback((e: { nativeEvent: OnChangeStateEvent }) => setFormat(e.nativeEvent), []);
 
-  useImperativeHandle(ref, () => ({ getHTML: async () => (await input.current?.getHTML()) ?? initialHtml }));
+  useImperativeHandle(ref, () => ({ getHTML: async () => (await input.current?.getHTML()) ?? defaultValue }));
 
   return (
     <View style={[styles.box, { height }]} testID={testID}>
@@ -69,12 +78,12 @@ export const RichTextEditor = forwardRef<RichTextEditorRef, RichTextEditorProps>
       <EnrichedTextInput
         ref={input}
         testID={`${testID}-input`}
-        defaultValue={initialHtml}
+        defaultValue={defaultValue}
         editable={!readOnly}
         placeholder={placeholder}
         placeholderTextColor={Colors.textMuted}
-        onChangeHtml={(e: { nativeEvent: OnChangeHtmlEvent }) => onChange?.(e.nativeEvent.value)}
-        onChangeState={(e: { nativeEvent: OnChangeStateEvent }) => setFormat(e.nativeEvent)}
+        onChangeHtml={handleHtml}
+        onChangeState={handleState}
         style={styles.input}
       />
     </View>

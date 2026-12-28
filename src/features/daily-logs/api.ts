@@ -13,6 +13,8 @@ interface DailyLogPhotoApiDto {
 }
 
 interface DailyLogApiDto {
+  deliveryActId?: string | null;
+  deliveryActNumber?: string | null;
   id: string;
   projectId: string;
   date: string;
@@ -81,6 +83,8 @@ function mapDailyLog(dto: DailyLogApiDto): DailyLogEntry {
     author_role: dto.authorRole,
     photos: (dto.photos || []).map(mapPhoto),
     created_at: dto.createdAt,
+    delivery_act_id: dto.deliveryActId ?? undefined,
+    delivery_act_number: dto.deliveryActNumber ?? undefined,
   };
 }
 

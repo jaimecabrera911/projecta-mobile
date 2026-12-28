@@ -4,8 +4,9 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
-import { TextSheet } from '@/features/flow/TextSheet';
-import { canCancel, NEXT_STEPS, PROJECT_STATUS, toProjectStatus, type ProjectStatus } from '@/features/projects/lifecycle';
+import { StatusChangeModal } from '@/features/projects/components/StatusChangeModal';
+import { StatusHistoryList } from '@/features/projects/components/StatusHistoryList';
+import { canCancel, NEXT_STEPS, PROJECT_STATUS, type ProjectStatus } from '@/features/projects/lifecycle';
 import { statusApi, type StatusChange } from '@/features/projects/status-api';
 import { errorMessage } from '@/lib/error-message';
 import { notify } from '@/lib/notify';
@@ -51,22 +52,15 @@ export function ProjectStatusCard({ projectId, status }: { projectId: string; st
         </View>
       )}
       {canManage && status === 'review' && <Text style={styles.sub}>Para pasar a Terminado usa «Entregar obra» (acta firmada).</Text>}
-      {history.map((h) => (
-        <Text key={h.id} style={styles.sub} testID={`project-status-history-${h.id}`}>
-          {new Date(h.createdAt).toLocaleDateString('es-CO')} · {PROJECT_STATUS[toProjectStatus(h.to)].label} · {h.note}
-          {h.userName ? ` (${h.userName})` : ''}
-        </Text>
-      ))}
+      <StatusHistoryList history={history} />
       {target && (
-        <TextSheet
-          testID="project-status-sheet"
-          title={target.action}
-          fields={[{ key: 'note', label: `${target.milestone} (número, fecha u observación)`, multiline: true }]}
-          submitLabel="Confirmar cambio"
+        <StatusChangeModal
+          from={status}
+          step={target}
           onClose={() => setTarget(null)}
-          onSubmit={async (v) => {
+          onSubmit={async (note) => {
             try {
-              await statusApi.change(projectId, target.to, v.note.trim());
+              await statusApi.change(projectId, target.to, note);
               await fetchProjects();
               load();
               notify('Estado actualizado.', 'success');

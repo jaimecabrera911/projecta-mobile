@@ -259,7 +259,7 @@ export default function ProjectDetailScreen() {
 
         <ProjectStatusCard projectId={project.id} status={project.status} />
 
-        {['review', 'completed', 'liquidated'].includes(project.status) && <CloseoutCard projectId={project.id} onClosed={() => void loadData(true)} />}
+        {['active', 'review', 'completed', 'liquidated'].includes(project.status) && <CloseoutCard projectId={project.id} projectName={project.name} status={project.status} />}
 
         {/* Diseños vinculados */}
         <View style={styles.sectionHeader}>

@@ -14,6 +14,9 @@ import { AuthenticatedImage } from '@/components/ui/AuthenticatedImage';
 import { Button } from '@/components/ui/Button';
 import type { DailyLogEntry } from '@/stores/daily-log-store';
 import { Colors, Radii, Shadows, Spacing, Typography } from '@/theme/tokens';
+import { downloadActPdf } from '@/features/delivery/api';
+import { errorMessage } from '@/lib/error-message';
+import { notify } from '@/lib/notify';
 
 export interface DailyLogDetailModalProps {
   visible: boolean;
@@ -183,7 +186,20 @@ export function DailyLogDetailModal({
 
           <View style={styles.footer}>
             <Button label="Cerrar" variant="outline" onPress={onClose} style={styles.footerBtn} />
-            {canEdit && (
+            {log.delivery_act_id && (
+              <Button
+                testID="daily-log-detail-act-btn"
+                label={`Descargar ${log.delivery_act_number ?? 'acta'}`}
+                variant="outline"
+                style={styles.footerBtn}
+                onPress={() =>
+                  void downloadActPdf(log.project_id, { id: log.delivery_act_id!, number: log.delivery_act_number ?? 'acta' }).catch((err) =>
+                    notify(errorMessage(err), 'danger')
+                  )
+                }
+              />
+            )}
+            {canEdit && !log.delivery_act_id && (
               <Button
                 label="Editar"
                 variant="primary"

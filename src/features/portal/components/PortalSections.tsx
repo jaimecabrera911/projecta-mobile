@@ -1,5 +1,6 @@
 import React from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
+import { RichNote } from '@/components/ui/RichNote';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -151,7 +152,7 @@ export function CloseoutSection({ closeout }: { closeout: NonNullable<PortalData
       <Text style={styles.label}>
         Recibida por {closeout.signerName} el {new Date(closeout.deliveredAt).toLocaleDateString('es-CO')}.
       </Text>
-      <Text style={styles.label}>{closeout.deliveryNotes}</Text>
+      <RichNote note={closeout.deliveryNotes} testID="portal-closeout-notes" />
       <Row label="Garantía hasta" value={new Date(closeout.warrantyUntil).toLocaleDateString('es-CO')} />
     </Card>
   );

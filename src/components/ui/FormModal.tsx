@@ -10,13 +10,14 @@ interface Props {
   onClose: () => void;
   testID: string;
   children: React.ReactNode;
+  maxWidth?: number;
 }
 
-export function FormModal({ title, visible, onClose, testID, children }: Props) {
+export function FormModal({ title, visible, onClose, testID, children, maxWidth }: Props) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.overlay}>
-        <View style={styles.card} testID={testID}>
+        <View style={[styles.card, maxWidth ? { maxWidth } : null]} testID={testID}>
           <View style={styles.header}>
             <Text style={styles.title}>{title}</Text>
             <TouchableOpacity onPress={onClose} style={styles.close} accessibilityLabel="Cerrar" testID={`${testID}-close`}>

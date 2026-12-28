@@ -169,7 +169,7 @@ export function DailyLogsDataTable({
 
               {(canCreate || canDelete) && (
                 <View style={styles.colActions}>
-                  {canCreate && (
+                  {canCreate && !log.delivery_act_id && (
                     <TouchableOpacity
                       onPress={(e) => {
                         e.stopPropagation();
@@ -182,7 +182,7 @@ export function DailyLogsDataTable({
                       <Ionicons name="pencil" size={16} color={Colors.secondary} />
                     </TouchableOpacity>
                   )}
-                  {canDelete && (
+                  {canDelete && !log.delivery_act_id && (
                     <TouchableOpacity
                       onPress={(e) => {
                         e.stopPropagation();

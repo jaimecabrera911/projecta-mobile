@@ -30,3 +30,7 @@ export function downloadSpaceSheetPdf(designId: string, spaceId: string, spaceNa
     `Ficha-${spaceName}`,
   );
 }
+
+export function downloadCloseoutPdf(projectId: string, projectName: string) {
+  return download(`/documents/projects/${encodeURIComponent(projectId)}/closeout.pdf`, `Acta-de-entrega-${projectName}`);
+}

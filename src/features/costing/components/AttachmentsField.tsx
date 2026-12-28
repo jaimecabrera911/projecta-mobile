@@ -14,9 +14,11 @@ interface Props {
   /** Amplía una imagen. */
   onPreview?: (uri: string) => void;
   testID: string;
+  /** Rótulo del primer adjunto; `null` cuando ninguno es obligatorio. */
+  primaryLabel?: string | null;
 }
 
-export function AttachmentsField({ items, onChange, onPreview, testID }: Props) {
+export function AttachmentsField({ items, onChange, onPreview, testID, primaryLabel = 'Comprobante' }: Props) {
   const [busy, setBusy] = useState(false);
   const full = items.length >= MAX_ATTACHMENTS;
 
@@ -46,7 +48,7 @@ export function AttachmentsField({ items, onChange, onPreview, testID }: Props) 
                 style={styles.preview}
                 accessibilityLabel={`Ver ${item.name}`}
                 testID={`${testID}-open-${index}`}
-                onPress={() => (isPdf(item) ? void openFile(item) : onPreview?.(item.uri))}
+                onPress={() => (!isPdf(item) && onPreview ? onPreview(item.uri) : void openFile(item))}
               >
                 {isPdf(item) ? (
                   <Ionicons name="document-text-outline" size={36} color={Colors.danger} />
@@ -54,8 +56,8 @@ export function AttachmentsField({ items, onChange, onPreview, testID }: Props) 
                   <AuthenticatedImage uri={item.uri} requiresAuth={isRemote(item)} style={styles.image} />
                 )}
               </TouchableOpacity>
-              <Text style={[styles.caption, index === 0 && styles.main]} numberOfLines={1}>
-                {index === 0 ? 'Comprobante' : item.name}
+              <Text style={[styles.caption, index === 0 && primaryLabel && styles.main]} numberOfLines={1}>
+                {index === 0 && primaryLabel ? primaryLabel : item.name}
               </Text>
               {onChange && (
                 <TouchableOpacity
@@ -89,7 +91,7 @@ export function AttachmentsField({ items, onChange, onPreview, testID }: Props) 
       )}
       {onChange && (
         <Text style={styles.caption}>
-          {items.length} de {MAX_ATTACHMENTS}. El primero es el comprobante obligatorio.
+          {items.length} de {MAX_ATTACHMENTS}.{primaryLabel ? ' El primero es el comprobante obligatorio.' : ' Fotos o PDF.'}
         </Text>
       )}
     </View>
