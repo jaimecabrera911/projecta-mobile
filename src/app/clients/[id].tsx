@@ -311,6 +311,7 @@ export default function ClientDetailScreen() {
                     ) : null}
                     {ct.phone ? <Text style={styles.contactMeta}>{ct.phone}</Text> : null}
                     {ct.email ? <Text style={styles.contactMeta}>{ct.email}</Text> : null}
+                    {ct.address ? <Text style={styles.contactMeta}>{ct.address}</Text> : null}
                   </View>
 
                   {canManageClients && (

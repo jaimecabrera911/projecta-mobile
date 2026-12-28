@@ -30,6 +30,7 @@ function AddContactForm({
   const [jobTitle, setJobTitle] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
+  const [address, setAddress] = useState('');
   const [isPrimary, setIsPrimary] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -49,6 +50,7 @@ function AddContactForm({
         jobTitle: jobTitle.trim() || null,
         phone: phone.trim() || null,
         email: email.trim() || null,
+        address: address.trim() || null,
         isPrimary,
       });
       onClose();
@@ -117,6 +119,14 @@ function AddContactForm({
             value={email}
             onChangeText={setEmail}
             testID="add-contact-email-input"
+          />
+
+          <Input
+            label="Dirección"
+            placeholder="Calle 85 # 12-30"
+            value={address}
+            onChangeText={setAddress}
+            testID="add-contact-address-input"
           />
 
           <TouchableOpacity

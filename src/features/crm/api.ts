@@ -4,6 +4,8 @@ import { Platform } from 'react-native';
 import { apiRequest } from '@/services/api-client';
 import type { PaginationMeta } from '@/features/platform/api';
 
+import type { ContactDraft } from '@/features/contacts/types';
+
 export type BackendDealStage =
   | 'prospecting'
   | 'site_visit'
@@ -82,6 +84,7 @@ export interface CrmContact {
   jobTitle?: string | null;
   email?: string | null;
   phone?: string | null;
+  address?: string | null;
   isPrimary: boolean;
   createdAt: string;
   updatedAt: string;
@@ -271,13 +274,7 @@ export interface CreateClientRequest {
   departmentId?: string | null;
   cityId?: string | null;
   notes?: string | null;
-  contacts?: {
-    name: string;
-    jobTitle?: string | null;
-    email?: string | null;
-    phone?: string | null;
-    isPrimary: boolean;
-  }[];
+  contacts?: ContactDraft[] | (Omit<CreateContactRequest, 'isPrimary'> & { isPrimary: boolean })[];
 }
 
 export interface UpdateClientRequest {
@@ -295,6 +292,8 @@ export interface UpdateClientRequest {
   departmentId?: string | null;
   cityId?: string | null;
   notes?: string | null;
+  /** Si se envía, reemplaza la lista completa de contactos. */
+  contacts?: ContactDraft[];
 }
 
 export interface CreateContactRequest {
@@ -302,6 +301,7 @@ export interface CreateContactRequest {
   jobTitle?: string | null;
   email?: string | null;
   phone?: string | null;
+  address?: string | null;
   isPrimary: boolean;
 }
 

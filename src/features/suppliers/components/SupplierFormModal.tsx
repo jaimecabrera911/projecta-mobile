@@ -1,4 +1,6 @@
 // src/features/suppliers/components/SupplierFormModal.tsx
+import { ContactsEditor } from '@/features/contacts/components/ContactsEditor';
+import { toContactPayload, type ContactDraft } from '@/features/contacts/types';
 import { PaymentMethodSelect } from '@/features/treasury/components/PaymentMethodSelect';
 import React, { useEffect, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -65,6 +67,7 @@ export function SupplierFormModal({
   const [bankInfo, setBankInfo] = useState('');
   const [preferredMethodId, setPreferredMethodId] = useState('');
   const [notes, setNotes] = useState('');
+  const [contacts, setContacts] = useState<ContactDraft[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -105,6 +108,7 @@ export function SupplierFormModal({
         setBankInfo(initialSupplier.bankInfo || '');
         setPreferredMethodId(initialSupplier.preferredPaymentMethodId || '');
         setNotes(initialSupplier.notes || '');
+        setContacts((initialSupplier.contacts ?? []).map(toContactPayload));
       } else {
         setName(initialName);
         setTradeName('');
@@ -119,6 +123,7 @@ export function SupplierFormModal({
         setBankInfo('');
         setPreferredMethodId('');
         setNotes('');
+        setContacts([]);
       }
     }
   }
@@ -173,6 +178,8 @@ export function SupplierFormModal({
         // Vacío quita la preferencia; si nunca tuvo, no se envía.
         ...(preferredMethodId || initialSupplier?.preferredPaymentMethodId ? { preferredPaymentMethodId: preferredMethodId } : {}),
         isActive: true,
+        // En el alta rápida no se piden contactos; al editar solo se envían si se conocen.
+        ...(!quickMode && (!initialSupplier || initialSupplier.contacts) ? { contacts } : {}),
       });
       onClose();
     } catch {
@@ -328,6 +335,7 @@ export function SupplierFormModal({
                     onChangeText={setBankInfo}
                   />
                 )}
+                <ContactsEditor testID="supplier-contacts" contacts={contacts} onChange={setContacts} />
                 <Input
                   label="Notas operativas"
                   placeholder="Ej. Crédito a 15 días, despacho gratis desde $500.000"

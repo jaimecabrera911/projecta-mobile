@@ -26,6 +26,8 @@ import { Colors, Radii, Spacing, Typography } from '@/theme/tokens';
 import { Button, Input, SearchableSelect, XStack } from '@/components/ui';
 import { emptyIdentity, identityError, identityFrom, identityName, identityPayload, type IdentityValue } from '@/features/crm/client-identity';
 import { ClientIdentityFields } from '@/features/crm/components/ClientIdentityFields';
+import { ContactsEditor } from '@/features/contacts/components/ContactsEditor';
+import { toContactPayload, type ContactDraft } from '@/features/contacts/types';
 
 export interface ClientFormModalProps {
   visible: boolean;
@@ -75,9 +77,16 @@ function ClientFormContent({
       .catch(() => setCities([]));
   }, [departmentId]);
 
-  // Contacto principal opcional al crear cliente nuevo
-  const [contactName, setContactName] = useState('');
-  const [contactJobTitle, setContactJobTitle] = useState('');
+  // Al editar se consultan los contactos guardados; hasta tenerlos no se envían, para no borrarlos.
+  const [contacts, setContacts] = useState<ContactDraft[] | null>(client ? null : []);
+  const clientId = client?.id;
+  useEffect(() => {
+    if (!clientId) return;
+    crmApi.getClient(clientId).then(
+      (detail) => setContacts((detail.contacts ?? []).map(toContactPayload)),
+      () => setContacts(null)
+    );
+  }, [clientId]);
 
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -105,30 +114,16 @@ function ClientFormContent({
            departmentId: departmentId || null,
            cityId: cityId || null,
            notes: notes.trim() || null,
+          ...(contacts ? { contacts } : {}),
         };
         await onUpdate(client.id, payload);
       } else {
-        const cleanContact = contactName.trim();
-        const contacts = cleanContact
-          ? [
-              {
-                name: cleanContact,
-                jobTitle: contactJobTitle.trim() || null,
-                phone: phone.trim() || null,
-                email: email.trim() || null,
-                isPrimary: true,
-              },
-            ]
+        // Sin contactos, el teléfono y el correo del cliente quedan como contacto principal.
+        const initialContacts = contacts?.length
+          ? contacts
           : phone.trim() || email.trim()
-          ? [
-              {
-                name: cleanName,
-                phone: phone.trim() || null,
-                email: email.trim() || null,
-                isPrimary: true,
-              },
-            ]
-          : [];
+            ? [{ name: cleanName, phone: phone.trim() || null, email: email.trim() || null, isPrimary: true }]
+            : [];
 
         const payload: CreateClientRequest = {
           ...(branchId ? { branchId } : {}),
@@ -140,7 +135,7 @@ function ClientFormContent({
            departmentId: departmentId || null,
            cityId: cityId || null,
            notes: notes.trim() || null,
-          contacts,
+          contacts: initialContacts,
         };
         await onCreate(payload);
       }
@@ -310,31 +305,7 @@ function ClientFormContent({
           </View>
           </View>
  
-           {!isEditing && (
-            <View style={styles.optionalContactBox}>
-              <Text style={styles.optionalContactHeading}>
-                Contacto Principal (opcional)
-              </Text>
-              <View style={styles.row}>
-              <Input
-                containerStyle={styles.col}
-                label="Nombre de la persona de contacto"
-                placeholder="Si es distinto a la razón social"
-                value={contactName}
-                onChangeText={setContactName}
-                testID="client-form-contact-name-input"
-              />
-              <Input
-                containerStyle={styles.col}
-                label="Cargo"
-                placeholder="Ej. Directora de Compras"
-                value={contactJobTitle}
-                onChangeText={setContactJobTitle}
-                testID="client-form-contact-job-input"
-              />
-              </View>
-            </View>
-          )}
+          {contacts && <ContactsEditor testID="client-form-contacts" contacts={contacts} onChange={setContacts} />}
 
           <Input
             label="Notas internas"
@@ -518,20 +489,6 @@ const styles = StyleSheet.create({
     ...Typography.caption,
     color: Colors.textSecondary,
     marginTop: -Spacing.sm,
-  },
-  optionalContactBox: {
-    backgroundColor: Colors.background,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: Radii.md,
-    padding: Spacing.md,
-    gap: Spacing.sm + 2,
-  },
-  optionalContactHeading: {
-    fontSize: 12.5,
-    fontWeight: '800',
-    color: Colors.textSecondary,
-    textTransform: 'uppercase',
   },
   notesInput: {
     minHeight: 84,

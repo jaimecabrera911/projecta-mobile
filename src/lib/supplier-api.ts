@@ -1,5 +1,6 @@
 // src/lib/supplier-api.ts
 // Cliente HTTP tipado para Proveedores, Ofertas (N:M Insumos/Acabados) y Resumen de Gastos.
+import type { ContactDraft } from '@/features/contacts/types';
 import { apiRequest } from './api-client';
 
 /** Código de la categoría: material, finish... o uno propio del tenant. */
@@ -50,6 +51,7 @@ export interface Supplier {
   notes?: string;
   isActive: boolean;
   offeringsCount: number;
+  contacts?: ContactDraft[];
   createdAt: string;
   updatedAt: string;
 }
@@ -122,6 +124,8 @@ export interface SaveSupplierPayload {
   preferredPaymentMethodId?: string;
   notes?: string;
   isActive?: boolean;
+  /** Si se envía, reemplaza la lista completa de contactos. */
+  contacts?: ContactDraft[];
 }
 
 export interface SaveOfferingPayload {
