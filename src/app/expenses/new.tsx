@@ -178,7 +178,7 @@ export default function NewExpenseModal() {
       return;
     }
     if (!activeProjectId) {
-      setFormError('Selecciona o crea una obra antes de registrar un gasto.');
+      setFormError('Selecciona una obra antes de registrar un gasto.');
       return;
     }
 

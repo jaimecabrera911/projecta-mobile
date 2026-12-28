@@ -231,8 +231,8 @@ export function LeadActionMenuModal({
                   </TouchableOpacity>
                 )}
 
-                {/* 5. Crear o Abrir Proyecto (CRM -> Proyecto -> Diseños) */}
-                {onOpenProject && (
+                {/* 5. Abrir Proyecto: existe desde que el cliente aprueba */}
+                {onOpenProject && hasProject && (
                   <TouchableOpacity
                     style={styles.actionItem}
                     onPress={() => {
@@ -240,20 +240,18 @@ export function LeadActionMenuModal({
                       onOpenProject(lead);
                     }}
                     testID="lead-action-project"
-                    accessibilityLabel={
-                      hasProject ? 'Ver proyecto y diseños' : 'Crear proyecto desde este prospecto'
-                    }
+                    accessibilityLabel="Ver proyecto y diseños"
                   >
                     <View style={[styles.iconContainer, styles.iconContainerDesign]}>
                       <Ionicons
-                        name={hasProject ? 'folder-open-outline' : 'add-circle-outline'}
+                        name="folder-open-outline"
                         size={18}
                         color={Colors.primary}
                       />
                     </View>
                     <View style={styles.actionTextGroup}>
                       <Text style={styles.actionTitle}>
-                        {hasProject ? 'Ver Proyecto / Diseños' : 'Crear Proyecto'}
+                        Ver Proyecto / Diseños
                       </Text>
                       <Text style={styles.actionSubtitle}>
                         {hasProject

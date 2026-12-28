@@ -1,14 +1,13 @@
 // src/features/costing/hooks/use-costing-screen.ts
 // Hook que encapsula toda la lógica de estado, carga y acciones del Control Financiero (Job Costing).
 import { uploadAttachments, type Attachment } from '@/features/costing/attachments';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import {
   calcExpenseCostBreakdown,
   parseCurrencyInput,
   parseDecimalInput,
 } from '../expense-cost';
-import { ApiError } from '@/services/api-client';
 import { useAuthStore } from '@/stores/auth-store';
 import { useBudgetStore } from '@/stores/budget-store';
 import {
@@ -25,7 +24,6 @@ export function useCostingScreen() {
     activeProjectId,
     setActiveProjectId,
     fetchProjects,
-    createProjectRemote,
     getActiveProject,
     isLoading: projectsLoading,
     error: projectsError,
@@ -51,10 +49,6 @@ export function useCostingScreen() {
   const linkedBudget = activeProject?.budget_id
     ? budgets.find((budget) => budget.id === activeProject.budget_id)
     : undefined;
-  const linkedBudgetIds = useMemo(
-    () => new Set(projects.map((project) => project.budget_id).filter(Boolean)),
-    [projects]
-  );
 
   const hasPermission = useAuthStore((s) => s.hasPermission);
   const canViewProjects = hasPermission('projects.view');
@@ -67,7 +61,6 @@ export function useCostingScreen() {
   const [projectSelectorVisible, setProjectSelectorVisible] = useState(false);
   const [projectSearch, setProjectSearch] = useState('');
   const [collapsedChapterIds, setCollapsedChapterIds] = useState<Record<string, boolean>>({});
-  const [createProjectVisible, setCreateProjectVisible] = useState(false);
   const [createChapterVisible, setCreateChapterVisible] = useState(false);
 
   const [selectedExpense, setSelectedExpense] = useState<ExpenseRecord | null>(null);
@@ -92,14 +85,6 @@ export function useCostingScreen() {
   const [isSavingExpense, setIsSavingExpense] = useState(false);
   const [isDeletingExpense, setIsDeletingExpense] = useState(false);
 
-  const [newProjectName, setNewProjectName] = useState('');
-  const [newProjectAddress, setNewProjectAddress] = useState('');
-  const [newProjectClient, setNewProjectClient] = useState('');
-  const [newProjectBudgetId, setNewProjectBudgetId] = useState<string>('');
-  const [newProjectInitialBudget, setNewProjectInitialBudget] = useState('');
-  const [createProjectError, setCreateProjectError] = useState<string | null>(null);
-  const [isSavingProject, setIsSavingProject] = useState(false);
-  const savingProjectRef = useRef(false);
 
   const [newChapterName, setNewChapterName] = useState('');
   const [newChapterBaseCost, setNewChapterBaseCost] = useState('');
@@ -130,58 +115,6 @@ export function useCostingScreen() {
       }
     }, [activeProjectId, canViewCosting, fetchProjectCosting])
   );
-
-  const openCreateProjectModal = () => {
-    setProjectSelectorVisible(false);
-    setProjectSearch('');
-    setNewProjectName('');
-    setNewProjectAddress('');
-    setNewProjectClient('');
-    setNewProjectBudgetId('');
-    setNewProjectInitialBudget('');
-    setCreateProjectError(null);
-    setCreateProjectVisible(true);
-  };
-
-  const handleCreateProject = async () => {
-    if (savingProjectRef.current) return;
-    const trimmedName = newProjectName.trim();
-    if (trimmedName.length < 2) {
-      setCreateProjectError('Ingresa un nombre de obra válido (mínimo 2 caracteres).');
-      return;
-    }
-
-    const parsedBudget = parseInt(newProjectInitialBudget.replace(/[^0-9]/g, ''), 10);
-    if (newProjectBudgetId && linkedBudgetIds.has(newProjectBudgetId)) {
-      setCreateProjectError('Este presupuesto ya está vinculado a una obra.');
-      return;
-    }
-    savingProjectRef.current = true;
-    setIsSavingProject(true);
-    setCreateProjectError(null);
-    try {
-      await createProjectRemote({
-        name: trimmedName,
-        address: newProjectAddress.trim() || undefined,
-        clientName: newProjectClient.trim() || undefined,
-        budgetId: newProjectBudgetId || undefined,
-        initialBudget: !newProjectBudgetId && parsedBudget > 0 ? parsedBudget : undefined,
-      });
-      setCreateProjectVisible(false);
-    } catch (err) {
-      setCreateProjectError(
-        err instanceof ApiError && err.errorCode === 'BUDGET_ALREADY_HAS_PROJECT'
-          ? 'Este presupuesto ya está vinculado a una obra. Actualiza la lista e intenta con otro.'
-          : err instanceof Error
-            ? err.message
-            : 'No se pudo crear la obra en el servidor.'
-      );
-      void fetchProjects();
-    } finally {
-      savingProjectRef.current = false;
-      setIsSavingProject(false);
-    }
-  };
 
   const handleCreateChapter = async () => {
     if (!activeProjectId) return;
@@ -378,7 +311,6 @@ export function useCostingScreen() {
     costingError,
     budgets,
     linkedBudget,
-    linkedBudgetIds,
     canViewCosting,
     canManageCosting,
     canViewMargins,
@@ -389,8 +321,6 @@ export function useCostingScreen() {
     setProjectSearch,
     collapsedChapterIds,
     setCollapsedChapterIds,
-    createProjectVisible,
-    setCreateProjectVisible,
     createChapterVisible,
     setCreateChapterVisible,
     selectedExpense,
@@ -431,18 +361,6 @@ export function useCostingScreen() {
     deleteExpenseError,
     isSavingExpense,
     isDeletingExpense,
-    newProjectName,
-    setNewProjectName,
-    newProjectAddress,
-    setNewProjectAddress,
-    newProjectClient,
-    setNewProjectClient,
-    newProjectBudgetId,
-    setNewProjectBudgetId,
-    newProjectInitialBudget,
-    setNewProjectInitialBudget,
-    createProjectError,
-    isSavingProject,
     newChapterName,
     setNewChapterName,
     newChapterBaseCost,
@@ -450,8 +368,6 @@ export function useCostingScreen() {
     createChapterError,
     setCreateChapterError,
     isSavingChapter,
-    openCreateProjectModal,
-    handleCreateProject,
     handleCreateChapter,
     summary,
     chapterNameById,

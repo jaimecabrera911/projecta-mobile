@@ -12,7 +12,6 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { SelectChip } from '@/components/ui/SelectChip';
-import { useClientOptions } from '../hooks/use-client-options';
 import {
   findBudgetChapterByCostingName,
   findBudgetItemById,
@@ -37,12 +36,7 @@ const EXPENSE_CATEGORY_OPTIONS = (Object.keys(EXPENSE_CATEGORY_LABELS) as Expens
 const isProtectedReceiptPath = (uri: string) => uri.startsWith('/crm/') || uri.startsWith('/designs/');
 
 export function CostingModals({ costing }: { costing: ReturnType<typeof useCostingScreen> }) {
-  const { projects, activeProjectId, setActiveProjectId, fetchProjects, activeProject, projectsLoading, projectsError, budgets, linkedBudget, linkedBudgetIds, canManageCosting, canViewMargins, selectedReceipt, setSelectedReceipt, projectSelectorVisible, projectSearch, setProjectSearch, createProjectVisible, setCreateProjectVisible, createChapterVisible, setCreateChapterVisible, selectedExpense, setSelectedExpense, editingExpense, setEditingExpense, expenseToDelete, setExpenseToDelete, editConcept, setEditConcept, editQuantity, setEditQuantity, editUnit, setEditUnit, editUnitPrice, setEditUnitPrice, editTaxEnabled, setEditTaxEnabled, editTaxPercentage, setEditTaxPercentage, editVendor, setEditVendor, editCategory, setEditCategory, editChapterId, setEditChapterId, editBudgetItemId, setEditBudgetItemId, editNotes, setEditNotes, editFiles, setEditFiles, editSupplierId, setEditSupplierId, editPaymentMethod, setEditPaymentMethod,  editExpenseError, deleteExpenseError, isSavingExpense, isDeletingExpense, newProjectName, setNewProjectName, newProjectAddress, setNewProjectAddress, newProjectClient, setNewProjectClient, newProjectBudgetId, setNewProjectBudgetId, newProjectInitialBudget, setNewProjectInitialBudget, createProjectError, isSavingProject, newChapterName, setNewChapterName, newChapterBaseCost, setNewChapterBaseCost, createChapterError, setCreateChapterError, isSavingChapter, openCreateProjectModal, handleCreateProject, handleCreateChapter, chapterNameById, filteredProjects, closeProjectSelector, chapterOptions, openExpenseEdit,  requestDeleteExpense, handleSaveExpenseEdit, handleConfirmDeleteExpense } = costing;
-  const clientOptions = useClientOptions(createProjectVisible, newProjectClient);
-  const budgetOptions = budgets
-    .filter((b) => !linkedBudgetIds.has(b.id) && (b.status === 'approved' || b.status === 'frozen'))
-    .map((b) => ({ value: b.id, label: b.client_name ? `${b.title} · ${b.client_name}` : b.title }));
-
+  const { projects, activeProjectId, setActiveProjectId, fetchProjects, activeProject, projectsLoading, projectsError, budgets, linkedBudget, canManageCosting, canViewMargins, selectedReceipt, setSelectedReceipt, projectSelectorVisible, projectSearch, setProjectSearch, createChapterVisible, setCreateChapterVisible, selectedExpense, setSelectedExpense, editingExpense, setEditingExpense, expenseToDelete, setExpenseToDelete, editConcept, setEditConcept, editQuantity, setEditQuantity, editUnit, setEditUnit, editUnitPrice, setEditUnitPrice, editTaxEnabled, setEditTaxEnabled, editTaxPercentage, setEditTaxPercentage, editVendor, setEditVendor, editCategory, setEditCategory, editChapterId, setEditChapterId, editBudgetItemId, setEditBudgetItemId, editNotes, setEditNotes, editFiles, setEditFiles, editSupplierId, setEditSupplierId, editPaymentMethod, setEditPaymentMethod,  editExpenseError, deleteExpenseError, isSavingExpense, isDeletingExpense, newChapterName, setNewChapterName, newChapterBaseCost, setNewChapterBaseCost, createChapterError, setCreateChapterError, isSavingChapter, handleCreateChapter, chapterNameById, filteredProjects, closeProjectSelector, chapterOptions, openExpenseEdit,  requestDeleteExpense, handleSaveExpenseEdit, handleConfirmDeleteExpense } = costing;
   const editChapterName = editingExpense ? chapterNameById.get(editChapterId) ?? '' : '';
   const editBudgetChapter = linkedBudget
     ? findBudgetChapterByCostingName(linkedBudget.chapters, editChapterName)
@@ -146,7 +140,7 @@ export function CostingModals({ costing }: { costing: ReturnType<typeof useCosti
             >
               {projects.length === 0 ? (
                 <Text style={styles.emptyModalText}>
-                  No hay obras registradas aún. Crea una nueva obra para iniciar el control de costos.
+                  No hay obras registradas aún. Se crean al aprobar un presupuesto o desde un prospecto en el CRM.
                 </Text>
               ) : filteredProjects.length === 0 ? (
                 <View style={styles.emptySearchBox} testID="costing-project-search-empty">
@@ -194,137 +188,6 @@ export function CostingModals({ costing }: { costing: ReturnType<typeof useCosti
               )}
             </ScrollView>
 
-            {canManageCosting && (
-              <Button
-                label="Crear Nueva Obra"
-                onPress={openCreateProjectModal}
-                testID="costing-open-create-project-btn"
-                style={{ marginTop: Spacing.sm }}
-              />
-            )}
-          </View>
-        </View>
-      </Modal>
-
-      {/* Modal Crear Nueva Obra */}
-      <Modal
-        visible={createProjectVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setCreateProjectVisible(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard} testID="costing-create-project-modal">
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Nueva Obra</Text>
-              <TouchableOpacity
-                onPress={() => setCreateProjectVisible(false)}
-                style={styles.modalCloseBtn}
-                testID="create-project-close-btn"
-              >
-                <Ionicons name="close" size={22} color={Colors.text} />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView showsVerticalScrollIndicator={false}>
-              {createProjectError && (
-                <View style={styles.errorBanner} testID="create-project-error">
-                  <Ionicons name="alert-circle" size={16} color={Colors.danger} />
-                  <Text style={styles.errorBannerText}>{createProjectError}</Text>
-                </View>
-              )}
-
-              <Input
-                label="Nombre de la obra *"
-                placeholder="Ej. Remodelación Apto 502 Chicó"
-                value={newProjectName}
-                onChangeText={setNewProjectName}
-                testID="create-project-name-input"
-              />
-              <Input
-                label="Dirección"
-                placeholder="Ej. Calle 127 # 15-40"
-                value={newProjectAddress}
-                onChangeText={setNewProjectAddress}
-                testID="create-project-address-input"
-              />
-              {clientOptions.available ? (
-                <SearchableSelect
-                  label="Cliente"
-                  options={clientOptions.options}
-                  value={clientOptions.selected}
-                  placeholder="Busca y selecciona un cliente"
-                  onChange={(id) =>
-                    setNewProjectClient(clientOptions.options.find((o) => o.value === id)?.label ?? '')
-                  }
-                  testID="create-project-client-select"
-                />
-              ) : (
-                <Input
-                  label="Cliente"
-                  placeholder="Ej. Arq. Mariana Silva"
-                  value={newProjectClient}
-                  onChangeText={setNewProjectClient}
-                  testID="create-project-client-input"
-                />
-              )}
-
-              {budgetOptions.length > 0 && (
-                <SearchableSelect
-                  label="Vincular presupuesto (opcional)"
-                  options={budgetOptions}
-                  value={newProjectBudgetId}
-                  placeholder="Sin presupuesto · busca por título o cliente"
-                  onChange={(id) => {
-                    setNewProjectBudgetId(id);
-                    const picked = budgets.find((b) => b.id === id);
-                    if (picked && !newProjectClient.trim() && picked.client_name) {
-                      setNewProjectClient(picked.client_name);
-                    }
-                  }}
-                  testID="create-project-budget-select"
-                />
-              )}
-              {newProjectBudgetId ? (
-                <TouchableOpacity
-                  onPress={() => setNewProjectBudgetId('')}
-                  style={{ minHeight: 48, justifyContent: 'center' }}
-                  accessibilityRole="button"
-                  accessibilityLabel="Quitar presupuesto vinculado"
-                  testID="create-project-budget-none"
-                >
-                  <Text style={{ color: Colors.primaryHover, fontWeight: '700' }}>Quitar presupuesto vinculado</Text>
-                </TouchableOpacity>
-              ) : null}
-
-              {!newProjectBudgetId && (
-                <Input
-                  label="Presupuesto inicial ($)"
-                  placeholder="Ej. 12000000"
-                  keyboardType="numeric"
-                  value={newProjectInitialBudget}
-                  onChangeText={setNewProjectInitialBudget}
-                  testID="create-project-initial-budget-input"
-                />
-              )}
-            </ScrollView>
-
-            <View style={styles.modalFooter}>
-              <Button
-                label="Cancelar"
-                variant="outline"
-                onPress={() => setCreateProjectVisible(false)}
-                testID="create-project-cancel-btn"
-                style={{ flex: 1 }}
-              />
-              <Button
-                label={isSavingProject ? 'Guardando...' : 'Crear Obra'}
-                onPress={handleCreateProject}
-                disabled={isSavingProject}
-                testID="create-project-submit-btn"
-                style={{ flex: 1 }}
-              />
-            </View>
           </View>
         </View>
       </Modal>

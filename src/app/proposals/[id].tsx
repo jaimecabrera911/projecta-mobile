@@ -215,6 +215,8 @@ export default function ProposalViewScreen() {
               useProjectStore
                 .getState()
                 .projects.find((p) => p.budget_id === budget.id)?.id ?? null;
+            // El servidor la creó al firmar: falta asignarle equipo.
+            if (projectId) useProjectStore.getState().promptTeam(projectId);
           } else {
             notify(`La propuesta quedó firmada, pero no se pudo crear la obra. ${errorMessage(err)}`, 'danger');
           }

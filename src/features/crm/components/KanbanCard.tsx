@@ -177,20 +177,18 @@ export function KanbanCard({
           </Text>
         </TouchableOpacity>
 
-        {onOpenProject && (
+        {onOpenProject && hasProject && (
           <TouchableOpacity
             onPress={() => onOpenProject(lead)}
             style={[styles.projectBtn, hasProject && styles.projectBtnActive]}
             accessibilityRole="button"
-            accessibilityLabel={
-              hasProject ? 'Ver proyecto y diseños' : 'Crear proyecto desde el CRM'
-            }
+            accessibilityLabel="Ver proyecto y diseños"
             testID={`lead-project-btn-${lead.id}`}
           >
             <Ionicons
-              name={hasProject ? 'folder-open-outline' : 'add-circle-outline'}
+              name="folder-open-outline"
               size={15}
-              color={hasProject ? Colors.successDark : Colors.primaryHover}
+              color={Colors.successDark}
             />
             <Text
               style={[
@@ -199,7 +197,7 @@ export function KanbanCard({
               ]}
               numberOfLines={1}
             >
-              {hasProject ? 'Ver Proyecto / Diseños' : 'Crear Proyecto'}
+              Ver Proyecto / Diseños
             </Text>
           </TouchableOpacity>
         )}

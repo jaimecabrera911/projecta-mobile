@@ -50,7 +50,7 @@ export default function CostingScreen() {
   const [teamVisible, setTeamVisible] = useState(false);
   const updateExpenseRemote = useCostingStore((st) => st.updateExpenseRemote);
   const canManageTeam = useAuthStore((st) => st.hasPermission('projects.manage'));
-  const { router, projects, activeProjectId, setActiveProjectId, fetchProjects, activeProject, projectsLoading, projectsError, chapters, expenses, changeOrders, fetchProjectCosting, approveChangeOrderRemote, costingLoading, costingError, budgets, linkedBudget, linkedBudgetIds, canViewCosting, canManageCosting, canViewMargins, selectedReceipt, setSelectedReceipt, projectSelectorVisible, projectSearch, setProjectSearch, createProjectVisible, setCreateProjectVisible, createChapterVisible, setCreateChapterVisible, selectedExpense, setSelectedExpense, editingExpense, setEditingExpense, expenseToDelete, setExpenseToDelete, editConcept, setEditConcept, editVendor, setEditVendor, editCategory, setEditCategory, editChapterId, setEditChapterId, editNotes, setEditNotes, editExpenseError, deleteExpenseError, isSavingExpense, isDeletingExpense, newProjectName, setNewProjectName, newProjectAddress, setNewProjectAddress, newProjectClient, setNewProjectClient, newProjectBudgetId, setNewProjectBudgetId, newProjectInitialBudget, setNewProjectInitialBudget, createProjectError, isSavingProject, newChapterName, setNewChapterName, newChapterBaseCost, setNewChapterBaseCost, createChapterError, setCreateChapterError, isSavingChapter, openCreateProjectModal, handleCreateProject, handleCreateChapter, summary, chapterNameById, filteredProjects, openProjectSelector, closeProjectSelector, chapterOptions, openExpenseDetail, openExpenseEdit, requestDeleteExpense, handleSaveExpenseEdit, handleConfirmDeleteExpense } = costing;
+  const { router, projects, activeProjectId, setActiveProjectId, fetchProjects, activeProject, projectsLoading, projectsError, chapters, expenses, changeOrders, fetchProjectCosting, approveChangeOrderRemote, costingLoading, costingError, budgets, linkedBudget, canViewCosting, canManageCosting, canViewMargins, selectedReceipt, setSelectedReceipt, projectSelectorVisible, projectSearch, setProjectSearch, createChapterVisible, setCreateChapterVisible, selectedExpense, setSelectedExpense, editingExpense, setEditingExpense, expenseToDelete, setExpenseToDelete, editConcept, setEditConcept, editVendor, setEditVendor, editCategory, setEditCategory, editChapterId, setEditChapterId, editNotes, setEditNotes, editExpenseError, deleteExpenseError, isSavingExpense, isDeletingExpense, newChapterName, setNewChapterName, newChapterBaseCost, setNewChapterBaseCost, createChapterError, setCreateChapterError, isSavingChapter, handleCreateChapter, summary, chapterNameById, filteredProjects, openProjectSelector, closeProjectSelector, chapterOptions, openExpenseDetail, openExpenseEdit, requestDeleteExpense, handleSaveExpenseEdit, handleConfirmDeleteExpense } = costing;
   const [signingOrder, setSigningOrder] = useState<ChangeOrder | null>(null);
   const [signingBusy, setSigningBusy] = useState(false);
   const [requesting, setRequesting] = useState(false);
@@ -139,7 +139,7 @@ export default function CostingScreen() {
               <Text style={styles.projectBannerAddress} numberOfLines={1}>
                 {activeProject
                   ? `${activeProject.address}${activeProject.client_name ? ` · ${activeProject.client_name}` : ''}`
-                  : 'Selecciona o crea una obra para iniciar el control de costos'}
+                  : 'Selecciona una obra para iniciar el control de costos'}
               </Text>
             </View>
             <Ionicons name="chevron-down" size={20} color={Colors.secondary} />
@@ -158,18 +158,6 @@ export default function CostingScreen() {
             </TouchableOpacity>
           )}
 
-          {canManageCosting && (
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={openCreateProjectModal}
-              style={styles.addProjectBtn}
-              testID="costing-add-project-btn"
-              accessibilityLabel="Agregar nueva obra"
-            >
-              <Ionicons name="add" size={18} color={Colors.textInverse} />
-              <Text style={styles.addProjectBtnText}>Obra</Text>
-            </TouchableOpacity>
-          )}
         </View>
 
         {(projectsLoading || costingLoading) && (

@@ -57,6 +57,8 @@ interface ProjectState {
   /** Obra recién creada a la que falta asignar equipo. */
   teamPromptProjectId: string | null;
   dismissTeamPrompt: () => void;
+  /** Pide asignar el equipo de una obra recién creada por el servidor. */
+  promptTeam: (projectId: string) => void;
   createProjectRemote: (input: {
     name: string;
     clientId?: string;
@@ -107,6 +109,7 @@ export const useProjectStore = create<ProjectState>()(
       activeProjectId: '',
       teamPromptProjectId: null,
       dismissTeamPrompt: () => set({ teamPromptProjectId: null }),
+      promptTeam: (projectId) => set({ teamPromptProjectId: projectId }),
       isLoading: false,
       error: null,
       fetchVersion: 0,
@@ -138,11 +141,11 @@ export const useProjectStore = create<ProjectState>()(
         set({ isLoading: true, error: null });
         try {
           const created = await costingApi.createProject(input);
-          if (get().fetchVersion !== version) set({ teamPromptProjectId: created.id });
-        return created;
+          if (get().fetchVersion !== version) return created;
           set((state) => ({
             projects: [created, ...state.projects.filter((p) => p.id !== created.id)],
             activeProjectId: created.id,
+            teamPromptProjectId: created.id,
             isLoading: false,
           }));
           return created;

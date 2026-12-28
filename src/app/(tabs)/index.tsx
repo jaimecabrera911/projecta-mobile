@@ -21,12 +21,11 @@ import { LeadCommentsModal } from '@/features/comments/components/LeadCommentsMo
 import { LeadDeleteConfirmModal } from '@/features/crm/components/LeadDeleteConfirmModal';
 import { CreateBudgetModal } from '@/features/budgets/components/CreateBudgetModal';
 import { CreateDesignProjectModal } from '@/features/designs/components/CreateDesignProjectModal';
-import { CreateProjectFromLeadModal } from '@/features/crm/components/CreateProjectFromLeadModal';
 import { KanbanDragGhost, useCrmScreen, useKanbanNativeDrag } from '@/features/crm';
 import { crmStyles as styles } from '@/features/crm/components/crm-styles';
 
 export default function CRMScreen() {
-  const { assignees, assigneeNameById, assignLead, setAssignLead, handleAssignLead, router, leads, setLocalDealMeta, crmClientsCount, crmLoading, crmRefreshing, crmError, updateDeal, updateClient, moveDealStage, isPlatformContext, canViewDeals, canManageDeals, canViewClients, canManageClients, loadCrm, selectedFilter, setSelectedFilter, viewMode, setViewMode, listSearch, setListSearch, listPage, setListPage, listLimit, setListLimit, draggedLeadId, setDraggedLeadId, hoveredColumnStage, setHoveredColumnStage, quickMoveLead, setQuickMoveLead, publicCaptureModalVisible, setPublicCaptureModalVisible, stageModalLead, setStageModalLead, editingLead, setEditingLead, createBudgetModalVisible, setCreateBudgetModalVisible, budgetLead, setBudgetLead, actionMenuLead, setActionMenuLead, deleteConfirmLead, setDeleteConfirmLead, designModalLead, setDesignModalLead, designModalInitialSpaces, projectModalLead, setProjectModalLead, commentsLead, setCommentsLead, designLeadIds, projectLeadIds, toastVisible, setToastVisible, toastMessage, toastType, showToast, handleDeleteLead, handleConfirmDeleteLead, handleOpenCreateBudget, handleOpenDesign, handleOpenProject, handleCreateProjectFromLead, handleCreateDesignProject, handleBudgetCreated, webLeadsCount, filterOptions, filteredLeads, listFilteredLeads, listTotalPages, listSafePage, paginatedListLeads, totalPipelineValue, activeLeadsCount, filteredStageValue, handleCall, handleWhatsApp, handleDropLead, kanbanStages } = useCrmScreen();
+  const { assignees, assigneeNameById, assignLead, setAssignLead, handleAssignLead, router, leads, setLocalDealMeta, crmClientsCount, crmLoading, crmRefreshing, crmError, updateDeal, updateClient, moveDealStage, isPlatformContext, canViewDeals, canManageDeals, canViewClients, canManageClients, loadCrm, selectedFilter, setSelectedFilter, viewMode, setViewMode, listSearch, setListSearch, listPage, setListPage, listLimit, setListLimit, draggedLeadId, setDraggedLeadId, hoveredColumnStage, setHoveredColumnStage, quickMoveLead, setQuickMoveLead, publicCaptureModalVisible, setPublicCaptureModalVisible, stageModalLead, setStageModalLead, editingLead, setEditingLead, createBudgetModalVisible, setCreateBudgetModalVisible, budgetLead, setBudgetLead, actionMenuLead, setActionMenuLead, deleteConfirmLead, setDeleteConfirmLead, designModalLead, setDesignModalLead, designModalInitialSpaces, commentsLead, setCommentsLead, designLeadIds, projectLeadIds, toastVisible, setToastVisible, toastMessage, toastType, showToast, handleDeleteLead, handleConfirmDeleteLead, handleOpenCreateBudget, handleOpenDesign, handleOpenProject, handleCreateDesignProject, handleBudgetCreated, webLeadsCount, filterOptions, filteredLeads, listFilteredLeads, listTotalPages, listSafePage, paginatedListLeads, totalPipelineValue, activeLeadsCount, filteredStageValue, handleCall, handleWhatsApp, handleDropLead, kanbanStages } = useCrmScreen();
   const {
     attachBoard,
     attachOverlay,
@@ -685,15 +684,6 @@ export default function CRMScreen() {
         assignees={assignees}
         onClose={() => setAssignLead(null)}
         onSelect={(l, userId) => void handleAssignLead(l, userId)}
-      />
-
-      {/* Modal de 2 pasos: Crear Proyecto padre desde un Lead del CRM */}
-      <CreateProjectFromLeadModal
-        visible={Boolean(projectModalLead)}
-        lead={projectModalLead}
-        assignees={assignees}
-        onClose={() => setProjectModalLead(null)}
-        onSubmit={handleCreateProjectFromLead}
       />
 
       {/* Modal Nuevo Proyecto de Diseño desde Card del CRM */}

@@ -231,18 +231,12 @@ export function LeadsDataTable({
                         badgeCount: photosCount,
                         onPress: () => onVisit(lead.id),
                       },
-                      ...(onOpenProject
+                      ...(onOpenProject && projectLeadIds?.has(lead.id)
                         ? [
                             {
                               key: 'project',
-                              label: projectLeadIds?.has(lead.id)
-                                ? 'Ver Proyecto / Diseños'
-                                : 'Crear Proyecto',
-                              icon: (projectLeadIds?.has(lead.id)
-                                ? 'folder-open-outline'
-                                : 'add-circle-outline') as
-                                | 'folder-open-outline'
-                                | 'add-circle-outline',
+                              label: 'Ver Proyecto / Diseños',
+                              icon: 'folder-open-outline' as const,
                               iosIcon: 'folder' as const,
                               tone: 'primary' as const,
                               onPress: () => onOpenProject(lead),
