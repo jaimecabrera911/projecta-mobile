@@ -1,4 +1,5 @@
 // Cliente HTTP del módulo de Cobros (/api/v1/payments).
+import { byName } from '@/lib/search';
 import { apiRequest, apiRequestBlob } from '@/lib/api-client';
 import { deliverBlob } from '@/lib/deliver-file';
 import type {
@@ -54,7 +55,7 @@ export const paymentsApi = {
 export const banksApi = {
   list: () =>
     apiRequest<{ data: Bank[] }>('/banks', { method: 'GET', requiresAuth: true }).then(
-      (res) => res.data ?? [],
+      (res) => (res.data ?? []).sort(byName),
     ),
 
   create: (name: string) =>

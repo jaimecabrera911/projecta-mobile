@@ -1,4 +1,6 @@
 // Medios de pago de la empresa: crear, editar, desactivar y eliminar.
+import { ListLayout } from '@/components/ui/ListLayout';
+import { FormModal } from '@/components/ui/FormModal';
 import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/components/ui/Button';
@@ -9,8 +11,9 @@ import { Colors, Spacing, Typography } from '@/theme/tokens';
 import { paymentMethodsApi, type PaymentMethod } from '../api';
 import { TreasuryRow } from './TreasuryRow';
 
-export function PaymentMethodsList({ canManage }: { canManage: boolean }) {
+export function PaymentMethodsList({ canManage, header, fill }: { canManage: boolean; header?: React.ReactNode; fill?: boolean }) {
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
+  const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [bank, setBank] = useState<'yes' | 'no'>('no');
@@ -26,6 +29,8 @@ export function PaymentMethodsList({ canManage }: { canManage: boolean }) {
   }, [load]);
 
   const reset = () => {
+    setFormOpen(false);
+    setError(null);
     setEditingId(null);
     setName('');
     setBank('no');
@@ -55,7 +60,14 @@ export function PaymentMethodsList({ canManage }: { canManage: boolean }) {
   };
 
   return (
-    <View style={styles.wrap} testID="payment-methods">
+    <ListLayout
+      fill={fill}
+      header={header}
+      testID={"payment-methods"}
+      action={canManage ? (
+        <Button label="Nuevo medio de pago" size="md" onPress={() => setFormOpen(true)} testID="payment-method-new" />
+      ) : null}
+    >
       {methods.map((method) => (
         <TreasuryRow
           key={method.id}
@@ -64,6 +76,8 @@ export function PaymentMethodsList({ canManage }: { canManage: boolean }) {
           subtitle={method.requiresBank ? 'Pide banco y cuenta' : 'Sin banco'}
           active={method.isActive}
           onEdit={canManage ? () => {
+            setFormOpen(true);
+            setError(null);
             setEditingId(method.id);
             setName(method.name);
             setBank(method.requiresBank ? 'yes' : 'no');
@@ -72,10 +86,8 @@ export function PaymentMethodsList({ canManage }: { canManage: boolean }) {
           onDelete={canManage ? () => void run(() => paymentMethodsApi.remove(method.id)) : undefined}
         />
       ))}
-      {error && <Text style={styles.error} testID="payment-methods-error">{error}</Text>}
-      {canManage && (
-        <View>
-          <Text style={styles.heading}>{editingId ? 'Editar medio de pago' : 'Agregar medio de pago'}</Text>
+      {error && !formOpen && <Text style={styles.error} testID="payment-methods-error">{error}</Text>}
+      <FormModal title={editingId ? 'Editar medio de pago' : 'Nuevo medio de pago'} visible={formOpen} onClose={reset} testID="payment-method-form">
           <Input label="Nombre" value={name} onChangeText={setName} maxLength={60} placeholder="Ej. PSE" testID="payment-method-name" />
           <SelectChip
             label="¿Pide banco y cuenta?"
@@ -84,19 +96,17 @@ export function PaymentMethodsList({ canManage }: { canManage: boolean }) {
             onSelect={(v) => setBank(v as 'yes' | 'no')}
             testID="payment-method-bank"
           />
+          {error && <Text style={styles.error} testID="payment-method-form-error">{error}</Text>}
           <View style={styles.actions}>
-            {editingId && <Button label="Cancelar" variant="outline" size="md" onPress={reset} testID="payment-method-cancel" />}
-            <Button label={editingId ? 'Guardar cambios' : 'Agregar medio'} size="md" loading={saving} onPress={save} testID="payment-method-save" />
+            <Button label="Cancelar" variant="outline" size="md" onPress={reset} testID="payment-method-cancel" />
+            <Button label={editingId ? 'Guardar cambios' : 'Guardar medio'} size="md" loading={saving} onPress={save} testID="payment-method-save" />
           </View>
-        </View>
-      )}
-    </View>
+      </FormModal>
+    </ListLayout>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: Spacing.sm },
-  heading: { ...Typography.bodyBold, color: Colors.text, marginVertical: Spacing.sm },
   error: { ...Typography.caption, color: Colors.danger },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: Spacing.sm },
 });

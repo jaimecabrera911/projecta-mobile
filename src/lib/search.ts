@@ -9,3 +9,6 @@ export function matchesSearch(query: string, ...fields: (string | null | undefin
 /** Un proveedor se muestra con sus dos nombres, para reconocerlo por cualquiera. */
 export const supplierTitle = (s: { name: string; tradeName?: string | null }) =>
   s.tradeName ? `${s.name} · ${s.tradeName}` : s.name;
+
+/** Orden alfabético en español: ignora tildes y mayúsculas. */
+export const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' });

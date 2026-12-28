@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { router, useGlobalSearchParams, usePathname } from 'expo-router';
+import { router, useGlobalSearchParams, usePathname, type Href } from 'expo-router';
 import { Modal, Pressable, ScrollView, StyleSheet, Text as NativeText, useWindowDimensions } from 'react-native';
 import { Text, XStack, YStack } from 'tamagui';
+import { TREASURY_SECTIONS } from '@/features/treasury/sections';
 import { canAccessAdminPanel, isPlatformSuperAdminContext, useAuthStore } from '@/stores/auth-store';
 import { Colors, Radii, Spacing } from '@/theme/tokens';
 
@@ -20,148 +21,166 @@ const navigationItems = [
   { name: 'platform', label: 'Admin', icon: 'shield-checkmark-outline', activeIcon: 'shield-checkmark', href: '/(tabs)/platform' },
 ] as const;
 
+type IconName = keyof typeof Ionicons.glyphMap;
+
+interface Entry {
+  testID: string;
+  label: string;
+  accessibilityLabel: string;
+  icon: IconName;
+  activeIcon: IconName;
+  selected: boolean;
+  go: () => void;
+}
+
+interface Group {
+  id: string;
+  label: string;
+  icon: IconName;
+  entries: Entry[];
+}
+
 function NavigationItems({ onSelect, collapsed = false }: { onSelect?: () => void; collapsed?: boolean }) {
   const pathname = usePathname();
   const { view } = useGlobalSearchParams<{ view?: string }>();
   const user = useAuthStore((s) => s.user);
   const activeTenant = useAuthStore((s) => s.activeTenant);
   const hasPermission = useAuthStore((s) => s.hasPermission);
-  const [catalogOpen, setCatalogOpen] = useState(
-    pathname === '/catalog' ||
-      pathname === '/designs/catalog' ||
-      pathname === '/suppliers' ||
-      pathname === '/procurement' ||
-      (pathname === '/budgets' && view === 'catalog')
-  );
+  // Lo que la persona abre o cierra; sin elegir, se abren Obra y el grupo de la pantalla actual.
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const isPlatformContext = isPlatformSuperAdminContext(user, activeTenant);
-  const canViewClients = hasPermission('crm.clients.view');
-  const canViewDeals = hasPermission('crm.deals.view') || hasPermission('crm.activities.view');
-  const canViewDesigns = hasPermission('designs.view');
-  const canViewBudgets = hasPermission('budgets.view');
   const canViewPayments = hasPermission('payments.view');
   const canViewProjects = hasPermission('projects.view');
-  const canViewSchedule = canViewProjects && hasPermission('schedule.view');
-  const canViewDailyLogs = canViewProjects && hasPermission('dailylogs.view');
-  const canViewCosting = canViewProjects && hasPermission('costing.view');
   const canViewCatalog = hasPermission('catalog.view');
-  const canViewAnyCatalog = !isPlatformContext && (canViewCatalog || canViewDesigns);
-  const items = navigationItems.filter((item) => {
-    if (isPlatformContext) return item.name === 'platform';
-    if (item.name === 'index') return canViewDeals;
-    if (item.name === 'clients') return canViewClients;
-    if (item.name === 'projects') return canViewProjects;
-    if (item.name === 'designs') return canViewDesigns;
-    if (item.name === 'budgets') return canViewBudgets;
-    if (item.name === 'payments') return canViewPayments;
-    if (item.name === 'schedule') return canViewSchedule;
-    if (item.name === 'daily-logs') return canViewDailyLogs;
-    if (item.name === 'timeclock') return hasPermission('timeclock.clock') || hasPermission('timeclock.approve');
-    if (item.name === 'costing') return canViewCosting;
-    if (item.name === 'platform') return canAccessAdminPanel(user, activeTenant);
-    return true;
-  });
-
-  const renderItem = (item: (typeof items)[number]) => {
-    const selected = item.name === 'index'
-      ? pathname === '/' || pathname.startsWith('/leads/')
-      : (pathname === `/${item.name}` || pathname.startsWith(`/${item.name}/`) ||
-          (item.name === 'budgets' && pathname.startsWith('/proposals/')) ||
-          (item.name === 'costing' && (pathname.startsWith('/expenses/') || pathname.startsWith('/change-orders/')))) &&
-        !(item.name === 'budgets' && pathname === '/budgets' && view === 'catalog') &&
-        !(item.name === 'designs' && pathname === '/designs/catalog');
-    return (
-          <Pressable
-            key={item.name}
-            testID={`sidebar-${item.name}`}
-            accessibilityRole="button"
-            accessibilityLabel={`Ir a ${item.label}`}
-            accessibilityState={{ selected }}
-            onPress={() => {
-              onSelect?.();
-              if (item.name === 'budgets') {
-                router.navigate({ pathname: '/(tabs)/budgets', params: { view: 'budgets' } });
-              } else {
-                router.navigate(item.href);
-              }
-            }}
-            style={[styles.item, collapsed && styles.collapsedItem, selected && styles.selectedItem]}
-          >
-            <Ionicons name={selected ? item.activeIcon : item.icon} size={22} color={selected ? Colors.primaryHover : Colors.textSecondary} />
-            {!collapsed && <Text style={[styles.itemLabel, selected && styles.selectedLabel]}>{item.label}</Text>}
-          </Pressable>
-    );
+  const canViewAnyCatalog = canViewCatalog || hasPermission('designs.view');
+  const allowed: Record<(typeof navigationItems)[number]['name'], boolean> = {
+    index: hasPermission('crm.deals.view') || hasPermission('crm.activities.view'),
+    clients: hasPermission('crm.clients.view'),
+    projects: canViewProjects,
+    designs: hasPermission('designs.view'),
+    budgets: hasPermission('budgets.view'),
+    payments: canViewPayments,
+    schedule: canViewProjects && hasPermission('schedule.view'),
+    'daily-logs': canViewProjects && hasPermission('dailylogs.view'),
+    timeclock: hasPermission('timeclock.clock') || hasPermission('timeclock.approve'),
+    costing: canViewProjects && hasPermission('costing.view'),
+    platform: canAccessAdminPanel(user, activeTenant),
   };
+
+  const module = (name: (typeof navigationItems)[number]['name']): Entry[] => {
+    const item = navigationItems.find((i) => i.name === name)!;
+    if (!allowed[name] || (isPlatformContext && name !== 'platform')) return [];
+    const selected = name === 'index'
+      ? pathname === '/' || pathname.startsWith('/leads/')
+      : (pathname === `/${name}` || pathname.startsWith(`/${name}/`) ||
+          (name === 'budgets' && pathname.startsWith('/proposals/')) ||
+          (name === 'costing' && (pathname.startsWith('/expenses/') || pathname.startsWith('/change-orders/')))) &&
+        !(name === 'budgets' && pathname === '/budgets' && view === 'catalog') &&
+        !(name === 'designs' && pathname === '/designs/catalog');
+    return [{
+      testID: `sidebar-${name}`,
+      label: item.label,
+      accessibilityLabel: `Ir a ${item.label}`,
+      icon: item.icon,
+      activeIcon: item.activeIcon,
+      selected,
+      go: () =>
+        name === 'budgets'
+          ? router.navigate({ pathname: '/(tabs)/budgets', params: { view: 'budgets' } })
+          : router.navigate(item.href),
+    }];
+  };
+
+  const link = (visible: boolean, testID: string, label: string, accessibilityLabel: string, icon: IconName, path: string): Entry[] =>
+    visible && !isPlatformContext
+      ? [{ testID, label, accessibilityLabel, icon, activeIcon: icon, selected: pathname === path, go: () => router.navigate(path as Href) }]
+      : [];
+
+  const canManageTreasury = hasPermission('treasury.manage');
+  const groups: Group[] = [
+    { id: 'commercial', label: 'Comercial', icon: 'briefcase-outline', entries: [...module('index'), ...module('clients')] },
+    { id: 'planning', label: 'Diseño y presupuesto', icon: 'create-outline', entries: [...module('designs'), ...module('budgets')] },
+    {
+      id: 'site',
+      label: 'Obra',
+      icon: 'construct-outline',
+      entries: [...module('projects'), ...module('schedule'), ...module('daily-logs'), ...module('timeclock'), ...module('costing')],
+    },
+    {
+      id: 'catalog',
+      label: 'Catálogos',
+      icon: 'library-outline',
+      entries: canViewAnyCatalog
+        ? [
+            ...link(canViewCatalog, 'sidebar-catalog-unificado', 'Insumos y acabados', 'Catálogo de insumos y acabados', 'library-outline', '/catalog'),
+            ...link(canViewProjects, 'sidebar-catalog-proveedores', 'Proveedores', 'Directorio de proveedores', 'storefront-outline', '/suppliers'),
+            ...link(canViewProjects, 'sidebar-catalog-comparador', 'Compras y Cotizar', 'Comparador de compras y presupuesto', 'cart-outline', '/procurement'),
+          ]
+        : [],
+    },
+    {
+      id: 'treasury',
+      label: 'Tesorería',
+      icon: 'wallet-outline',
+      entries: [
+        ...module('payments'),
+        ...TREASURY_SECTIONS.flatMap((section) =>
+          link(
+            canViewPayments || (section.id !== 'banks' && canManageTreasury),
+            `sidebar-treasury-${section.id}`,
+            section.label,
+            section.title,
+            section.icon,
+            `/treasury/${section.id}`,
+          ),
+        ),
+      ],
+    },
+    { id: 'admin', label: 'Admin', icon: 'shield-checkmark-outline', entries: module('platform') },
+  ];
+
+  const renderEntry = (entry: Entry, nested: boolean) => (
+    <Pressable
+      key={entry.testID}
+      testID={entry.testID}
+      accessibilityRole="button"
+      accessibilityLabel={entry.accessibilityLabel}
+      accessibilityState={{ selected: entry.selected }}
+      onPress={() => {
+        onSelect?.();
+        entry.go();
+      }}
+      style={[styles.item, nested && !collapsed && styles.submenuItem, collapsed && styles.collapsedItem, entry.selected && styles.selectedItem]}
+    >
+      <Ionicons name={entry.selected ? entry.activeIcon : entry.icon} size={22} color={entry.selected ? Colors.primaryHover : Colors.textSecondary} />
+      {!collapsed && <Text style={[styles.itemLabel, entry.selected && styles.selectedLabel]}>{entry.label}</Text>}
+    </Pressable>
+  );
 
   return (
     <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
-      {items.filter((item) => ['index', 'clients', 'projects', 'designs'].includes(item.name)).map(renderItem)}
-      {canViewAnyCatalog && (
-        <Pressable
-          testID="sidebar-catalog-toggle"
-          accessibilityRole="button"
-          accessibilityLabel="Catálogos"
-          accessibilityState={{ expanded: catalogOpen }}
-          onPress={() => setCatalogOpen((value) => !value)}
-          style={[styles.item, collapsed && styles.collapsedItem]}
-        >
-          <Ionicons name="library-outline" size={22} color={Colors.textSecondary} />
-          {!collapsed && <Text style={styles.itemLabel}>Catálogos</Text>}
-          {!collapsed && <Ionicons name={catalogOpen ? 'chevron-up' : 'chevron-down'} size={18} color={Colors.textSecondary} />}
-        </Pressable>
-      )}
-      {canViewAnyCatalog && catalogOpen && (
-        <>
-          {canViewCatalog && (
+      {groups.map((group) => {
+        // Un grupo con un solo destino no aporta: se muestra suelto.
+        if (group.entries.length < 2) return group.entries.map((entry) => renderEntry(entry, false));
+        const open = toggled[group.id] ?? (group.id === 'site' || group.entries.some((entry) => entry.selected));
+        return (
+          <React.Fragment key={group.id}>
             <Pressable
-              testID="sidebar-catalog-unificado"
+              testID={`sidebar-${group.id}-toggle`}
               accessibilityRole="button"
-              accessibilityLabel="Catálogo de insumos y acabados"
-              accessibilityState={{ selected: pathname === '/catalog' }}
-              onPress={() => {
-                onSelect?.();
-                router.navigate('/catalog' as any);
-              }}
-              style={[styles.item, !collapsed && styles.submenuItem, collapsed && styles.collapsedItem, pathname === '/catalog' && styles.selectedItem]}
+              accessibilityLabel={group.label}
+              accessibilityState={{ expanded: open }}
+              onPress={() => setToggled((current) => ({ ...current, [group.id]: !open }))}
+              style={[styles.item, collapsed && styles.collapsedItem]}
             >
-              <Ionicons name="library-outline" size={22} color={pathname === '/catalog' ? Colors.primaryHover : Colors.textSecondary} />
-              {!collapsed && <Text style={[styles.itemLabel, pathname === '/catalog' && styles.selectedLabel]}>Insumos y acabados</Text>}
+              <Ionicons name={group.icon} size={22} color={Colors.textSecondary} />
+              {!collapsed && <Text style={[styles.itemLabel, styles.groupLabel]}>{group.label}</Text>}
+              {!collapsed && <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={Colors.textSecondary} />}
             </Pressable>
-          )}
-          {canViewProjects && (
-            <Pressable
-              testID="sidebar-catalog-proveedores"
-              accessibilityRole="button"
-              accessibilityLabel="Directorio de proveedores"
-              accessibilityState={{ selected: pathname === '/suppliers' }}
-              onPress={() => {
-                onSelect?.();
-                router.navigate('/suppliers' as any);
-              }}
-              style={[styles.item, !collapsed && styles.submenuItem, collapsed && styles.collapsedItem, pathname === '/suppliers' && styles.selectedItem]}
-            >
-              <Ionicons name="storefront-outline" size={22} color={pathname === '/suppliers' ? Colors.primaryHover : Colors.textSecondary} />
-              {!collapsed && <Text style={[styles.itemLabel, pathname === '/suppliers' && styles.selectedLabel]}>Proveedores</Text>}
-            </Pressable>
-          )}
-          {canViewProjects && (
-            <Pressable
-              testID="sidebar-catalog-comparador"
-              accessibilityRole="button"
-              accessibilityLabel="Comparador de compras y presupuesto"
-              accessibilityState={{ selected: pathname === '/procurement' }}
-              onPress={() => {
-                onSelect?.();
-                router.navigate('/procurement' as any);
-              }}
-              style={[styles.item, !collapsed && styles.submenuItem, collapsed && styles.collapsedItem, pathname === '/procurement' && styles.selectedItem]}
-            >
-              <Ionicons name="cart-outline" size={22} color={pathname === '/procurement' ? Colors.primaryHover : Colors.textSecondary} />
-              {!collapsed && <Text style={[styles.itemLabel, pathname === '/procurement' && styles.selectedLabel]}>Compras y Cotizar</Text>}
-            </Pressable>
-          )}
-        </>
-      )}
-      {items.filter((item) => !['index', 'clients', 'projects', 'designs'].includes(item.name)).map(renderItem)}
+            {open && group.entries.map((entry) => renderEntry(entry, true))}
+          </React.Fragment>
+        );
+      })}
     </ScrollView>
   );
 }
@@ -247,6 +266,7 @@ const styles = StyleSheet.create({
   submenuItem: { paddingLeft: Spacing.xxl },
   selectedItem: { backgroundColor: Colors.primaryLight },
   itemLabel: { fontSize: 15, fontWeight: '600', color: Colors.text },
+  groupLabel: { flex: 1 },
   selectedLabel: { fontWeight: '700', color: Colors.primaryHover },
   sidebar: { width: 248, flexShrink: 0, backgroundColor: Colors.surface, borderRightWidth: 1, borderRightColor: Colors.border },
   collapsedSidebar: { width: 80 },

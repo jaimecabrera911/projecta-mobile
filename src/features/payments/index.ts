@@ -4,7 +4,6 @@ export * from './api';
 export * from './hooks/use-payments-overview';
 export * from './hooks/use-project-payments';
 export * from './components/BankField';
-export * from './components/BanksCatalogModal';
 export * from './components/PaymentFormModal';
 export * from './components/PaymentVoidModal';
 export * from './components/PaymentsOverviewCard';

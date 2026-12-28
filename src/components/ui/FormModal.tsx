@@ -1,4 +1,4 @@
-// Marco común de los modales de Tesorería.
+// Ventana para un formulario corto: título, cerrar y contenido con scroll.
 import React from 'react';
 import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -12,7 +12,7 @@ interface Props {
   children: React.ReactNode;
 }
 
-export function TreasuryModal({ title, visible, onClose, testID, children }: Props) {
+export function FormModal({ title, visible, onClose, testID, children }: Props) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.overlay}>
@@ -23,7 +23,7 @@ export function TreasuryModal({ title, visible, onClose, testID, children }: Pro
               <Ionicons name="close" size={24} color={Colors.textSecondary} />
             </TouchableOpacity>
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled">{visible ? children : null}</ScrollView>
+          <ScrollView keyboardShouldPersistTaps="handled">{children}</ScrollView>
         </View>
       </View>
     </Modal>
@@ -32,7 +32,7 @@ export function TreasuryModal({ title, visible, onClose, testID, children }: Pro
 
 const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'center', alignItems: 'center', padding: Spacing.md },
-  card: { width: '100%', maxWidth: 520, maxHeight: '90%', backgroundColor: Colors.surface, borderRadius: Radii.xl, padding: Spacing.lg, ...Shadows.modal },
+  card: { width: '100%', maxWidth: 480, maxHeight: '90%', backgroundColor: Colors.surface, borderRadius: Radii.xl, padding: Spacing.lg, ...Shadows.modal },
   header: { flexDirection: 'row', alignItems: 'center', marginBottom: Spacing.sm },
   title: { ...Typography.bodyBold, color: Colors.text, fontSize: 18, flex: 1 },
   close: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },

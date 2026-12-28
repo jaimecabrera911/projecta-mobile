@@ -1,4 +1,6 @@
 // Cuentas bancarias de la empresa o de un proveedor: banco, ahorros o corriente y número.
+import { ListLayout } from '@/components/ui/ListLayout';
+import { FormModal } from '@/components/ui/FormModal';
 import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/components/ui/Button';
@@ -16,11 +18,14 @@ interface Props {
   supplierId?: string;
   canManage: boolean;
   testID: string;
+  header?: React.ReactNode;
+  fill?: boolean;
 }
 
-export function BankAccountsSection({ supplierId, canManage, testID }: Props) {
+export function BankAccountsSection({ supplierId, canManage, testID, header, fill }: Props) {
   const [accounts, setAccounts] = useState<BankAccount[]>([]);
   const [banks, setBanks] = useState<Bank[]>([]);
+  const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [bankId, setBankId] = useState('');
   const [accountType, setAccountType] = useState<AccountType>('savings');
@@ -39,6 +44,8 @@ export function BankAccountsSection({ supplierId, canManage, testID }: Props) {
   }, [load, canManage]);
 
   const reset = () => {
+    setFormOpen(false);
+    setError(null);
     setEditingId(null);
     setBankId('');
     setAccountType('savings');
@@ -70,7 +77,14 @@ export function BankAccountsSection({ supplierId, canManage, testID }: Props) {
   };
 
   return (
-    <View style={styles.wrap} testID={testID}>
+    <ListLayout
+      fill={fill}
+      header={header}
+      testID={testID}
+      action={canManage ? (
+        <Button label="Nueva cuenta" size="md" onPress={() => setFormOpen(true)} testID={`${testID}-new`} />
+      ) : null}
+    >
       {accounts.length === 0 && <Text style={styles.empty}>No hay cuentas registradas.</Text>}
       {accounts.map((account) => (
         <TreasuryRow
@@ -80,6 +94,8 @@ export function BankAccountsSection({ supplierId, canManage, testID }: Props) {
           subtitle={supplierId ? 'Cuenta del proveedor' : 'Cuenta de la empresa'}
           active={account.isActive}
           onEdit={canManage ? () => {
+            setFormOpen(true);
+            setError(null);
             setEditingId(account.id);
             setBankId(account.bankId);
             setAccountType(account.accountType);
@@ -89,10 +105,8 @@ export function BankAccountsSection({ supplierId, canManage, testID }: Props) {
           onDelete={canManage ? () => void run(() => bankAccountsApi(supplierId).remove(account.id)) : undefined}
         />
       ))}
-      {error && <Text style={styles.error} testID={`${testID}-error`}>{error}</Text>}
-      {canManage && (
-        <View>
-          <Text style={styles.heading}>{editingId ? 'Editar cuenta' : 'Agregar cuenta'}</Text>
+      {error && !formOpen && <Text style={styles.error} testID={`${testID}-error`}>{error}</Text>}
+      <FormModal title={editingId ? 'Editar cuenta' : 'Nueva cuenta'} visible={formOpen} onClose={reset} testID={`${testID}-form`}>
           <SearchableSelect
             label="Banco"
             placeholder="Buscar banco"
@@ -111,19 +125,17 @@ export function BankAccountsSection({ supplierId, canManage, testID }: Props) {
             placeholder="Ej. 123-456789-00"
             testID={`${testID}-number`}
           />
+          {error && <Text style={styles.error} testID={`${testID}-form-error`}>{error}</Text>}
           <View style={styles.actions}>
-            {editingId && <Button label="Cancelar" variant="outline" size="md" onPress={reset} testID={`${testID}-cancel`} />}
-            <Button label={editingId ? 'Guardar cambios' : 'Agregar cuenta'} size="md" loading={saving} onPress={save} testID={`${testID}-save`} />
+            <Button label="Cancelar" variant="outline" size="md" onPress={reset} testID={`${testID}-cancel`} />
+            <Button label={editingId ? 'Guardar cambios' : 'Guardar cuenta'} size="md" loading={saving} onPress={save} testID={`${testID}-save`} />
           </View>
-        </View>
-      )}
-    </View>
+      </FormModal>
+    </ListLayout>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: Spacing.sm },
-  heading: { ...Typography.bodyBold, color: Colors.text, marginVertical: Spacing.sm },
   empty: { ...Typography.body, color: Colors.textMuted },
   error: { ...Typography.caption, color: Colors.danger },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: Spacing.sm },

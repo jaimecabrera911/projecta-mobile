@@ -66,7 +66,7 @@ export function visibleModules(permissions: string[]): string[] {
     ['Diseño', has('designs.view')],
     ['Catálogos', has('catalog.view') || has('designs.view')],
     ['Presupuestos', has('budgets.view')],
-    ['Cobros', has('payments.view')],
+    ['Tesorería', has('payments.view') || has('treasury.manage')],
     ['Cronograma', project('schedule.view')],
     ['Bitácora', project('dailylogs.view')],
     ['Horas', has('timeclock.clock') || has('timeclock.approve')],

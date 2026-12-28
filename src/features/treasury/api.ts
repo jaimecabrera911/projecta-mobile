@@ -1,4 +1,5 @@
 import { apiRequest } from '@/lib/api-client';
+import { byName } from '@/lib/search';
 
 export interface PaymentMethod {
   id: string;
@@ -31,7 +32,7 @@ export const accountTitle = (a: BankAccount) =>
 const auth = { requiresAuth: true } as const;
 
 export const paymentMethodsApi = {
-  list: () => apiRequest<{ data: PaymentMethod[] }>('/payment-methods', { method: 'GET', ...auth }).then((r) => r.data),
+  list: () => apiRequest<{ data: PaymentMethod[] }>('/payment-methods', { method: 'GET', ...auth }).then((r) => r.data.sort(byName)),
   create: (body: { name: string; requiresBank: boolean }) => apiRequest<PaymentMethod>('/payment-methods', { method: 'POST', body, ...auth }),
   update: (id: string, body: Partial<Pick<PaymentMethod, 'name' | 'requiresBank' | 'isActive'>>) =>
     apiRequest<PaymentMethod>(`/payment-methods/${id}`, { method: 'PATCH', body, ...auth }),
