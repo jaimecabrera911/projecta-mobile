@@ -20,7 +20,7 @@ type FormState = typeof EMPTY;
 const FIELDS: { key: Exclude<keyof FormState, 'isPrimary'>; label: string; max: number; keyboard?: 'phone-pad' | 'email-address' }[] = [
   { key: 'name', label: 'Nombre completo *', max: 120 },
   { key: 'jobTitle', label: 'Cargo', max: 120 },
-  { key: 'phone', label: 'Teléfono', max: 40, keyboard: 'phone-pad' },
+  { key: 'phone', label: 'Teléfono', max: 30, keyboard: 'phone-pad' },
   { key: 'email', label: 'Correo electrónico', max: 160, keyboard: 'email-address' },
   { key: 'address', label: 'Dirección', max: 250 },
 ];
